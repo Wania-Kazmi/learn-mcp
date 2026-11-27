@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-01",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The day this step was created. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-11-27"
+}
