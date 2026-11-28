@@ -13,7 +13,16 @@ Stockroom's first feature: account notes for sales reps. It is a remote MCP serv
 | `get_note` | Returns one note in full |
 | `delete_note` | Deletes one note for good |
 
-It works in Claude (`claude.png` to `claude-4.png`) and in ChatGPT (`chatgpt.png`, `chatgpt-2.png`).
+It works in Claude and in ChatGPT. The screenshots:
+
+| Picture | What it shows |
+| --- | --- |
+| `claude.png` | Claude saving a note with `create_note`, with the request and response open |
+| `chatgpt.png` | ChatGPT saving two notes |
+| `screenshots/claude-list-notes.png` | Claude listing the notes with `list_notes` |
+| `screenshots/claude-get-note.png` | Claude fetching one note with `get_note` |
+| `screenshots/claude-delete-note.png` | Claude deleting a note with `delete_note` |
+| `screenshots/chatgpt-get-and-delete.png` | ChatGPT fetching a note, then asking before it deletes one |
 
 ## How it works
 
