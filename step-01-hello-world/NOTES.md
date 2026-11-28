@@ -9,7 +9,17 @@ A minimal remote MCP server for Stockroom, running on Cloudflare Workers. It has
 - `greet` takes a name and returns a friendly greeting.
 - `get_time` returns the current time in UTC, or in an IANA time zone such as `Asia/Karachi`.
 
-It works in Claude and in ChatGPT. See `claude.png` and `chatgpt.png`.
+It works in Claude and in ChatGPT.
+
+## Screenshots
+
+**Claude calling `greet`** (`claude.png`)
+
+![Claude calling the greet tool with the name Wania, and the greeting it returned](claude.png)
+
+**ChatGPT calling `greet`** (`chatgpt.png`)
+
+![ChatGPT using the Stockroom Step 01 plugin and returning the server's greeting](chatgpt.png)
 
 ## How it works
 

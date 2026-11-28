@@ -13,16 +13,33 @@ Stockroom's first feature: account notes for sales reps. It is a remote MCP serv
 | `get_note` | Returns one note in full |
 | `delete_note` | Deletes one note for good |
 
-It works in Claude and in ChatGPT. The screenshots:
+It works in Claude and in ChatGPT.
 
-| Picture | What it shows |
-| --- | --- |
-| `claude.png` | Claude saving a note with `create_note`, with the request and response open |
-| `chatgpt.png` | ChatGPT saving two notes |
-| `screenshots/claude-list-notes.png` | Claude listing the notes with `list_notes` |
-| `screenshots/claude-get-note.png` | Claude fetching one note with `get_note` |
-| `screenshots/claude-delete-note.png` | Claude deleting a note with `delete_note` |
-| `screenshots/chatgpt-get-and-delete.png` | ChatGPT fetching a note, then asking before it deletes one |
+## Screenshots
+
+**Claude saving a note with `create_note`, with the request and response open** (`claude.png`)
+
+![Claude calling create_note for Lahore Traders, showing the request and the saved note](claude.png)
+
+**Claude listing the notes with `list_notes`** (`screenshots/claude-list-notes.png`)
+
+![Claude calling list_notes and showing two notes, newest first](screenshots/claude-list-notes.png)
+
+**Claude fetching one note with `get_note`** (`screenshots/claude-get-note.png`)
+
+![Claude calling get_note with a note id and showing the full Karachi Foods note](screenshots/claude-get-note.png)
+
+**Claude deleting a note with `delete_note`** (`screenshots/claude-delete-note.png`)
+
+![Claude calling delete_note for the Lahore Traders note](screenshots/claude-delete-note.png)
+
+**ChatGPT saving two notes** (`chatgpt.png`)
+
+![ChatGPT saving a visit note for Multan Mart and an email note for Quetta Stores](chatgpt.png)
+
+**ChatGPT fetching a note, then asking before it deletes one** (`screenshots/chatgpt-get-and-delete.png`)
+
+![ChatGPT showing the Multan Mart note, then asking for confirmation before deleting the Quetta Stores note](screenshots/chatgpt-get-and-delete.png)
 
 ## How it works
 
@@ -44,7 +61,7 @@ It works in Claude and in ChatGPT. The screenshots:
 ## What I saw in testing
 
 - **Claude** picked the right tool for all five test prompts: two saves, a list, a fetch and a delete.
-- **ChatGPT**, on a Free plan, saved two notes, fetched one and deleted one. It asked me to confirm before deleting.
+- **ChatGPT**, on a paid plan, saved two notes, fetched one and deleted one. It asked me to confirm before deleting.
 - **KV's delay is real.** After a delete, the note stayed in the list for about 30 seconds. The `list_notes` description now says the list can lag by up to a minute.
 - **A bare date was misleading.** A note saved early in the morning in Pakistan showed the previous day's date, because the server stores time in UTC. The text now gives the time and says UTC.
 
