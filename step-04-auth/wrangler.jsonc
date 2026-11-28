@@ -1,0 +1,54 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-04",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The day this step was created, in UTC. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-11-28",
+
+  // This Worker answers at one public address only: its workers.dev address.
+  // Preview addresses are off, because a sign-in server should not also be
+  // reachable at other addresses that nobody is watching.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Workers KV: a key-value store that every copy of this Worker can read.
+  // The notes live here, not in the Worker's memory. The code reaches it as env.NOTES.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "29d4115207db41318fd7d83d705e458c"
+    }
+  ],
+
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
+  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
+  // The table definitions are the SQL files in migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "e10554f2-bca4-4770-884c-2a3417244641",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // The public address of this Worker. Every token is made for this exact
+  // address, so it must match the URL that clients connect to.
+  // On your own computer, .dev.vars replaces it with http://localhost:8787.
+  // It is not a secret. The secret (BETTER_AUTH_SECRET) is never written here.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.translator.workers.dev"
+  },
+
+  // The names of the secrets this Worker needs. Only the names are written here.
+  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET"]
+  }
+}

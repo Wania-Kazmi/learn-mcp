@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars and fill in the values. Never commit .dev.vars.
+
+# Where the Worker runs on your own computer.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The sign-in server's secret key, at least 32 characters.
+# It is left empty on purpose: the Worker refuses to start until you put your
+# own here, so nobody can run with a secret that is printed in this file.
+# Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=

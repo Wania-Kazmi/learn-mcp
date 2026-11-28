@@ -1,0 +1,285 @@
+// The three pages a person sees while connecting: sign in, choose a company,
+// and allow the app.
+//
+// Each page is plain HTML with one small script. The script sends the person's
+// answer to Better Auth, and Better Auth replies with the address to go to next.
+// The pages hold no secrets and decide nothing themselves.
+
+import type { Company } from "./companies";
+
+/** Makes text safe to put inside HTML, so a name can never become markup. */
+export function escapeHtml(text: string): string {
+  const replacements: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return text.replace(/[&<>"']/g, (character) => replacements[character] ?? character);
+}
+
+const STYLE = `
+  :root { color-scheme: light dark; --ink: #17202a; --soft: #5d6b7a; --line: #d5dbe2; --card: #ffffff; --page: #f3f5f8; --brand: #1f5fbf; --alert: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #eef1f5; --soft: #a3aebb; --line: #38424e; --card: #1c232c; --page: #12171d; --brand: #7fb0ff; --alert: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px; }
+  .brand { margin: 0 0 20px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand); }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; }
+  p { margin: 0 0 16px; color: var(--soft); }
+  strong { color: var(--ink); }
+  label { display: block; margin: 0 0 14px; font-size: 14px; font-weight: 600; }
+  input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+  button { width: 100%; padding: 11px 14px; border: 1px solid var(--brand); border-radius: 8px; background: var(--brand); color: var(--card); font: inherit; font-weight: 600; cursor: pointer; }
+  button.plain { margin-top: 10px; background: transparent; color: var(--ink); border-color: var(--line); }
+  button.link { width: auto; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 600; text-decoration: underline; }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  ul { margin: 0 0 16px; padding-left: 20px; color: var(--ink); }
+  li { margin-bottom: 6px; }
+  .facts { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  .facts div + div { margin-top: 6px; }
+  .small { margin: 16px 0 0; font-size: 14px; }
+  [role="alert"] { margin: 0 0 14px; color: var(--alert); font-size: 14px; font-weight: 600; }
+  [hidden] { display: none; }
+`;
+
+// Shared by every page's script. The address of the page carries the request
+// that Better Auth signed, and each answer sends it back unchanged.
+const SCRIPT_HELPERS = `
+  const oauthQuery = location.search.slice(1);
+  const alertBox = document.querySelector('[role="alert"]');
+  function explain(message) {
+    alertBox.textContent = message;
+    alertBox.hidden = false;
+  }
+  async function send(path, body) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(function () { return {}; });
+    if (response.ok) return data;
+    if (data.error === "invalid_signature") {
+      throw new Error("This page has expired. Go back to Claude or ChatGPT and connect again.");
+    }
+    throw new Error(data.message || data.error_description || "That did not work. Please try again.");
+  }
+  async function run(button, work) {
+    alertBox.hidden = true;
+    button.disabled = true;
+    try {
+      await work();
+    } catch (error) {
+      explain(error.message);
+      button.disabled = false;
+    }
+  }
+`;
+
+/** Wraps a page body in a full HTML page, with headers that lock it down. */
+function page(title: string, body: string, script: string, status = 200): Response {
+  // The browser only runs a script that carries this one-time number, so
+  // nothing injected into the page could run.
+  const nonce = crypto.randomUUID();
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)} · Stockroom</title>
+<style nonce="${nonce}">${STYLE}</style>
+</head>
+<body>
+<main>
+<p class="brand">Stockroom</p>
+${body}
+</main>
+${script ? `<script nonce="${nonce}">${SCRIPT_HELPERS}${script}</script>` : ""}
+</body>
+</html>`;
+
+  return new Response(html, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      // Only this page's own style and script may run, and it may only talk to this Worker.
+      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      // No other site may show these pages inside a frame and trick a click out of someone.
+      "x-frame-options": "DENY",
+      // The address of these pages holds the signed request. Keep it out of caches and referrers.
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+/** A page with only a message, for when something cannot continue. */
+export function messagePage(title: string, message: string, status = 400): Response {
+  return page(title, `<h1>${escapeHtml(title)}</h1>\n<p>${escapeHtml(message)}</p>`, "", status);
+}
+
+/** Sign in, or create an account. */
+export function signInPage(): Response {
+  const body = `
+<h1 id="heading">Sign in</h1>
+<p id="intro">Sign in to connect your Stockroom notes.</p>
+<p role="alert" hidden></p>
+<form>
+  <label id="name-row" hidden>Your name
+    <input name="name" autocomplete="name" maxlength="80">
+  </label>
+  <label>Email
+    <input name="email" type="email" autocomplete="email" required>
+  </label>
+  <label>Password
+    <input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+  </label>
+  <button id="submit">Sign in</button>
+</form>
+<p class="small"><span id="switch-text">New to Stockroom?</span> <button class="link" id="switch" type="button">Create an account</button></p>`;
+
+  const script = `
+  const form = document.querySelector("form");
+  const nameRow = document.getElementById("name-row");
+  const submit = document.getElementById("submit");
+  let creating = false;
+
+  const switchButton = document.getElementById("switch");
+  switchButton.addEventListener("click", function () {
+    creating = !creating;
+    nameRow.hidden = !creating;
+    form.elements.name.required = creating;
+    form.elements.password.autocomplete = creating ? "new-password" : "current-password";
+    document.getElementById("heading").textContent = creating ? "Create an account" : "Sign in";
+    document.getElementById("intro").textContent = creating
+      ? "You get your own company, with you as its admin."
+      : "Sign in to connect your Stockroom notes.";
+    submit.textContent = creating ? "Create account" : "Sign in";
+    document.getElementById("switch-text").textContent = creating ? "Already have an account?" : "New to Stockroom?";
+    switchButton.textContent = creating ? "Sign in" : "Create an account";
+    alertBox.hidden = true;
+  });
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    run(submit, async function () {
+      const answer = { email: form.elements.email.value, password: form.elements.password.value };
+      if (creating) answer.name = form.elements.name.value;
+      if (oauthQuery) answer.oauth_query = oauthQuery;
+      const next = await send(creating ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email", answer);
+      if (next.redirect && next.url) {
+        location.href = next.url;
+        return;
+      }
+      document.querySelector("main").innerHTML =
+        '<p class="brand">Stockroom</p><h1>You are signed in</h1><p>Go back to Claude or ChatGPT and connect again.</p>';
+    });
+  });
+`;
+
+  return page("Sign in", body, script);
+}
+
+/** Shown after sign-in to a person who belongs to more than one company. */
+export function selectCompanyPage(companies: Company[]): Response {
+  const buttons = companies
+    .map(
+      (company) =>
+        `<button class="plain" type="button" data-company="${escapeHtml(company.id)}">${escapeHtml(company.name)} (${escapeHtml(company.role)})</button>`,
+    )
+    .join("\n");
+
+  const body = `
+<h1>Choose a company</h1>
+<p>You belong to more than one company. This connection will work in the one you choose, and in no other.</p>
+<p role="alert" hidden></p>
+${buttons}`;
+
+  const script = `
+  document.querySelectorAll("[data-company]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      run(button, async function () {
+        await send("/api/auth/organization/set-active", { organizationId: button.dataset.company });
+        const next = await send("/api/auth/oauth2/continue", { postLogin: true, oauth_query: oauthQuery });
+        location.href = next.url;
+      });
+    });
+  });
+`;
+
+  return page("Choose a company", body, script);
+}
+
+/** What the consent page says about the request it asks the person to allow. */
+export type ConsentRequest = {
+  /** The name the app gave itself. Anyone can choose any name. */
+  clientName: string;
+  /**
+   * Where the person is sent back to: a site's name, or a whole address when
+   * it is not a website. The app can not fake this, because Better Auth only
+   * sends people to an address the app registered.
+   */
+  returnTo: string;
+  companyName: string;
+  /**
+   * Set for a person with several companies: the id of the company shown
+   * above. The page sends it again when they press Allow.
+   */
+  companyToConfirm?: string;
+  userEmail: string;
+};
+
+/** Asks the signed-in person whether this app may use their notes. */
+export function consentPage(request: ConsentRequest): Response {
+  const body = `
+<h1>Allow ${escapeHtml(request.clientName)} to use your notes?</h1>
+<p>It will be able to:</p>
+<ul>
+  <li>read, add and delete <strong>your own</strong> notes</li>
+  <li>see your name and your email address</li>
+  <li>list the people in your company, if you are its admin</li>
+  <li>keep this access after you close this page, until you remove the connection in that app</li>
+</ul>
+<div class="facts">
+  <div>Company: <strong>${escapeHtml(request.companyName)}</strong></div>
+  <div>Signed in as: <strong>${escapeHtml(request.userEmail)}</strong></div>
+  <div>You will go back to: <strong>${escapeHtml(request.returnTo)}</strong></div>
+</div>
+<p role="alert" hidden></p>
+<button id="allow" type="button" data-company="${escapeHtml(request.companyToConfirm ?? "")}">Allow</button>
+<button id="cancel" class="plain" type="button">Cancel</button>
+<p class="small">Not you? <button class="link" id="sign-out" type="button">Sign out</button></p>`;
+
+  const script = `
+  const allow = document.getElementById("allow");
+  function answer(button, accept) {
+    run(button, async function () {
+      // Choose the company this page showed once more, in case the choice was
+      // changed in another tab while this page was open.
+      if (accept && allow.dataset.company) {
+        await send("/api/auth/organization/set-active", { organizationId: allow.dataset.company });
+      }
+      const next = await send("/api/auth/oauth2/consent", { accept: accept, oauth_query: oauthQuery });
+      location.href = next.url;
+    });
+  }
+  const cancel = document.getElementById("cancel");
+  const signOut = document.getElementById("sign-out");
+  allow.addEventListener("click", function () { answer(allow, true); });
+  cancel.addEventListener("click", function () { answer(cancel, false); });
+  signOut.addEventListener("click", function () {
+    run(signOut, async function () {
+      await send("/api/auth/sign-out", {});
+      location.href = "/sign-in" + location.search;
+    });
+  });
+`;
+
+  return page("Allow access", body, script);
+}
