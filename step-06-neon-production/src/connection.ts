@@ -1,0 +1,60 @@
+// One open line to the sales database, borrowed for one tool call.
+//
+// A Worker starts fresh for every request, so it cannot keep a pool of
+// database connections itself. Cloudflare Hyperdrive does that for it:
+// Hyperdrive keeps real connections to Neon open, close to the database, and
+// lends one to each request. env.HYPERDRIVE.connectionString is the address
+// of that service, not of Neon. The Worker never holds the database password.
+//
+// Hyperdrive was set up to connect as "stockroom_server", the database user
+// that cannot skip row-level security (see db/migrations/0007_server_role.sql).
+// So the deployed Worker has no way to connect as anybody else.
+//
+// ONLY for-tenant.ts MAY IMPORT THIS FILE. A query sent on a connection that
+// forTenant did not prepare runs with no company set, and a test fails if any
+// other file opens one.
+
+import { Client } from "pg";
+
+/** A borrowed connection. It runs statements one after another, and is closed once. */
+export type Connection = {
+  query(sql: string, params?: unknown[]): Promise<unknown[]>;
+  /**
+   * Ends the transaction and keeps its changes. Returns false when the
+   * database undid them instead. Postgres does that without reporting an
+   * error: when a statement failed earlier in the transaction, it answers
+   * COMMIT with the word ROLLBACK.
+   */
+  commit(): Promise<boolean>;
+  close(): Promise<void>;
+};
+
+/** How long to wait for the connection. This covers a database that is asleep and has to wake up. */
+const CONNECT_TIME_LIMIT_MS = 5_000;
+/**
+ * How long this side waits for any one answer before it gives up. The
+ * database has a shorter limit of its own for each query (see for-tenant.ts).
+ * This one also covers a database that does not answer at all.
+ */
+const ANSWER_TIME_LIMIT_MS = 10_000;
+
+/** Borrows a connection from Hyperdrive. */
+export async function openConnection(env: Env): Promise<Connection> {
+  const client = new Client({
+    connectionString: env.HYPERDRIVE.connectionString,
+    connectionTimeoutMillis: CONNECT_TIME_LIMIT_MS,
+    query_timeout: ANSWER_TIME_LIMIT_MS,
+  });
+  // A connection that drops while nobody is waiting for an answer reports it
+  // here. Without a listener that report would stop the whole request. The
+  // next query on the connection fails anyway, and that failure is handled.
+  client.on("error", () => undefined);
+
+  await client.connect();
+  return {
+    query: async (sql, params = []) => (await client.query(sql, params)).rows,
+    // "command" is the word the database answered with: COMMIT or ROLLBACK.
+    commit: async () => (await client.query("commit")).command === "COMMIT",
+    close: () => client.end(),
+  };
+}

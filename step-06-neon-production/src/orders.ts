@@ -1,0 +1,383 @@
+// Orders: paging through them, and recording a new one.
+//
+// The three rules of questions.ts hold here too:
+//   1. $1 is the caller's company, and every table is filtered by it.
+//   2. Every join also matches org_id, so a row can only meet rows of its own company.
+//   3. Results are cast to text, whole numbers or plain numbers (see db.ts).
+
+import type { Database } from "./db";
+import { ServerFault } from "./failures";
+import { type DateRange, addDays, asDay } from "./periods";
+import type { Cell } from "./results";
+
+// ---------------------------------------------------------------------------
+// Paging through orders
+// ---------------------------------------------------------------------------
+
+/** What list_orders may be asked to narrow the list down to. */
+export type OrderFilters = { range: DateRange; customer: string | null; product: string | null };
+
+/** Where a page starts: after this order. Null for the first page. */
+export type After = { day: string; orderNo: string } | null;
+
+/**
+ * The orders a search matches. $2 and $3 are the dates, $4 a part of the
+ * customer's name and $5 a part of a product's name. Each is skipped when null.
+ *
+ * position(a in b) finds one text inside another. Unlike LIKE, it has no
+ * wildcard characters, so a "%" in what the model sends is just a "%".
+ */
+const MATCHING_ORDERS = `
+      o.org_id = $1
+  and ($2::date is null or o.ordered_on >= $2::date)
+  and ($3::date is null or o.ordered_on <  $3::date)
+  and ($4::text is null or position(lower($4::text) in lower(cu.name)) > 0)
+  and ($5::text is null or exists (
+        select 1
+        from order_items line
+        join products p on p.org_id = line.org_id and p.product_id = line.product_id
+        where line.org_id = o.org_id and line.order_id = o.order_id
+          and position(lower($5::text) in lower(p.name)) > 0))`;
+
+/**
+ * One page, newest first. $6 and $7 are the date and the number of the last
+ * order on the page before, and $8 is how many to return.
+ *
+ * "(a, b, c) < (x, y, z)" compares three values in order, like sorting by
+ * three columns. It is true for exactly the orders that come after the given
+ * one in the "order by" below, so each page starts where the last one ended.
+ *
+ * IT WORKS IN TWO STEPS. The first part, "page", picks the orders of this one
+ * page and nothing else. It walks the index orders_newest_first_idx, which is
+ * kept in the same order, and stops as soon as it has enough. Only then are
+ * the lines of those few orders read and added up. Written as one step, the
+ * database would add up the lines of every matching order before it could
+ * pick a page.
+ *
+ * An order is listed when it has at least one line, which is also how the
+ * totals below count.
+ */
+export const ORDERS_PAGE_SQL = `
+  with page as (
+    select o.org_id, o.order_id, o.order_no, o.ordered_on, cu.name as customer, cu.city as city
+    from orders o
+    join customers cu on cu.org_id = o.org_id and cu.customer_id = o.customer_id
+    where ${MATCHING_ORDERS}
+      and exists (select 1 from order_items has where has.org_id = o.org_id and has.order_id = o.order_id)
+      and ($6::date is null
+           or (o.ordered_on, length(o.order_no), o.order_no) < ($6::date, length($7::text), $7::text))
+    order by o.ordered_on desc, length(o.order_no) desc, o.order_no desc
+    limit $8
+  )
+  select page.order_no                           as order_no,
+         to_char(page.ordered_on, 'YYYY-MM-DD')  as ordered_on,
+         page.customer                           as customer,
+         page.city                               as city,
+         count(*)::int                           as products,
+         sum(i.quantity)::int                    as units,
+         sum(i.quantity * i.unit_price)::float8  as total
+  from page
+  join order_items i on i.org_id = page.org_id and i.order_id = page.order_id
+  group by page.org_id, page.order_id, page.order_no, page.ordered_on, page.customer, page.city
+  order by page.ordered_on desc, length(page.order_no) desc, page.order_no desc`;
+
+/**
+ * Every order the search matches, added up. It gives the model the whole
+ * picture without the whole list. Unlike the page, this does read every
+ * matching order: that is what a total is.
+ */
+export const ORDERS_MATCHING_SQL = `
+  select count(distinct o.order_id)::int                      as orders,
+         coalesce(sum(i.quantity * i.unit_price), 0)::float8  as revenue,
+         to_char(min(o.ordered_on), 'YYYY-MM-DD')             as first_order_on,
+         to_char(max(o.ordered_on), 'YYYY-MM-DD')             as last_order_on
+  from orders o
+  join customers cu  on cu.org_id = o.org_id and cu.customer_id = o.customer_id
+  join order_items i on i.org_id = o.org_id and i.order_id = o.order_id
+  where ${MATCHING_ORDERS}`;
+
+export type OrderRow = {
+  order_no: string;
+  ordered_on: string;
+  customer: string;
+  city: string;
+  products: number;
+  units: number;
+  total: number;
+};
+
+export type OrdersPage = {
+  orders: OrderRow[];
+  /** True when the search matches more orders after this page. */
+  more: boolean;
+  matching: { orders: number; revenue: number; firstOrderOn: string | null; lastOrderOn: string | null };
+};
+
+const text = (cell: Cell | undefined): string => (cell === null || cell === undefined ? "" : String(cell));
+
+/** Reads one page of a company's orders, and the totals of everything the search matches. */
+export async function listOrders(
+  db: Database,
+  orgId: string,
+  filters: OrderFilters,
+  after: After,
+  limit: number,
+): Promise<OrdersPage> {
+  const search = [orgId, filters.range.from, filters.range.to, filters.customer, filters.product];
+
+  // One more than was asked for. If it comes back, there is a next page.
+  const page = await db(ORDERS_PAGE_SQL, [...search, after?.day ?? null, after?.orderNo ?? null, limit + 1]);
+  const totals = (await db(ORDERS_MATCHING_SQL, search)).rows[0];
+
+  return {
+    orders: page.rows.slice(0, limit).map((row) => ({
+      order_no: text(row.order_no),
+      ordered_on: text(row.ordered_on),
+      customer: text(row.customer),
+      city: text(row.city),
+      products: Number(row.products),
+      units: Number(row.units),
+      total: Number(row.total),
+    })),
+    more: page.rows.length > limit,
+    matching: {
+      orders: Number(totals?.orders ?? 0),
+      revenue: Number(totals?.revenue ?? 0),
+      firstOrderOn: totals?.first_order_on ? text(totals.first_order_on) : null,
+      lastOrderOn: totals?.last_order_on ? text(totals.last_order_on) : null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Recording an order
+// ---------------------------------------------------------------------------
+
+/** A customer by their exact name or by their email, whatever the capitals. */
+const FIND_CUSTOMER_SQL = `
+  select customer_id, name, email, city
+  from customers
+  where org_id = $1 and (lower(name) = lower($2::text) or lower(email) = lower($2::text))
+  order by name, email
+  limit 6`;
+
+const SIMILAR_CUSTOMERS_SQL = `
+  select name
+  from customers
+  where org_id = $1 and position(lower($2::text) in lower(name)) > 0
+  order by name
+  limit 5`;
+
+/** $2 is the list of product names that were asked for, as JSON text. */
+const FIND_PRODUCTS_SQL = `
+  select p.product_id, p.name, p.list_price::float8 as list_price
+  from products p
+  where p.org_id = $1
+    and lower(p.name) in (select lower(asked.name) from jsonb_array_elements_text($2::jsonb) as asked(name))
+  order by p.name`;
+
+const SIMILAR_PRODUCTS_SQL = `
+  select asked.name as asked, p.name as similar
+  from jsonb_array_elements_text($2::jsonb) as asked(name)
+  join products p on p.org_id = $1 and position(lower(asked.name) in lower(p.name)) > 0
+  order by asked.name, p.name
+  limit 15`;
+
+/**
+ * Makes everybody else who records an order for this company wait until this
+ * transaction ends. Without it, two orders recorded in the same moment would
+ * both read "the last number is SO-1123" and both try to be SO-1124.
+ * The lock belongs to the transaction and is released when it ends.
+ */
+const ONE_AT_A_TIME_SQL = "select pg_advisory_xact_lock(hashtextextended('order numbers of ' || $1::text, 0))";
+
+/** The next free order number of this company: one more than its highest "SO-" number. */
+const NEXT_NUMBER_SQL = `
+  select coalesce(max(substring(order_no from '^SO-([0-9]{1,9})$')::int), 1000) + 1 as next_number
+  from orders
+  where org_id = $1`;
+
+const INSERT_ORDER_SQL = `
+  insert into orders (org_id, order_no, customer_id, ordered_on, created_by, created_at)
+  values ($1, $2, $3, $4::date, $5, now())
+  returning order_id`;
+
+/**
+ * $3 is the order's lines as JSON text: [{"product_id": 7, "quantity": 10}, ...].
+ *
+ * THE PRICE IS COPIED HERE, by the database, in the same statement that adds
+ * the line: p.list_price is what the product costs right now. Nobody sends a
+ * price, so nobody can send a wrong one, and next month's price change will
+ * not touch this order (see migration 0004).
+ *
+ * THE TOTALS ARE WORKED OUT HERE TOO. Postgres multiplies and adds prices as
+ * exact decimal numbers. In JavaScript, 10.10 times 3 is 30.299999999999997.
+ */
+const INSERT_LINES_SQL = `
+  with added as (
+    insert into order_items (org_id, order_id, product_id, quantity, unit_price)
+    select $1, $2::int, p.product_id, line.quantity, p.list_price
+    from jsonb_to_recordset($3::jsonb) as line(product_id int, quantity int)
+    join products p on p.org_id = $1 and p.product_id = line.product_id
+    returning product_id, quantity, unit_price
+  )
+  select product_id,
+         quantity,
+         unit_price::float8                             as unit_price,
+         (quantity * unit_price)::float8                as line_total,
+         (sum(quantity * unit_price) over ())::float8   as order_total
+  from added`;
+
+/**
+ * Every query in this file, by name. A test sends each one and checks that it
+ * names the caller's company, so a new query cannot be added without that check.
+ */
+export const ORDER_QUERIES = {
+  ORDERS_PAGE_SQL,
+  ORDERS_MATCHING_SQL,
+  FIND_CUSTOMER_SQL,
+  SIMILAR_CUSTOMERS_SQL,
+  FIND_PRODUCTS_SQL,
+  SIMILAR_PRODUCTS_SQL,
+  ONE_AT_A_TIME_SQL,
+  NEXT_NUMBER_SQL,
+  INSERT_ORDER_SQL,
+  INSERT_LINES_SQL,
+};
+
+/** What create_order is asked to record. It has passed the tool's own checks already. */
+export type NewOrder = {
+  customer: string;
+  items: { product: string; quantity: number }[];
+  orderedOn: string;
+};
+
+export type RecordedOrder = {
+  order_no: string;
+  ordered_on: string;
+  customer: string;
+  city: string;
+  lines: { product: string; quantity: number; unit_price: number; line_total: number }[];
+  total: number;
+};
+
+/**
+ * Either the order that was recorded, or the reason it was not. A reason is
+ * for the model: it says what was wrong and what to send instead. When there
+ * is a reason, nothing was written.
+ */
+export type RecordOutcome = { order: RecordedOrder } | { problem: string };
+
+/** The days an order may be dated: from a year back until tomorrow. */
+export function allowedOrderDays(today: Date): { earliest: string; latest: string } {
+  // Tomorrow is allowed because the server's clock is in UTC. For a user east
+  // of it, such as in Pakistan, today can already be the server's tomorrow.
+  return { earliest: addDays(asDay(today), -366), latest: addDays(asDay(today), 1) };
+}
+
+const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(", ");
+
+/**
+ * Records one order with its lines, or nothing at all.
+ *
+ * It must run inside a write transaction (see forTenant). Every check comes
+ * first and returns a reason without writing. Once writing starts, any
+ * failure throws, and the transaction undoes the order and every line
+ * together. So there is never an order without its lines.
+ */
+export async function recordOrder(db: Database, orgId: string, userId: string, order: NewOrder): Promise<RecordOutcome> {
+  // 1. The customer. "Not found" reads the same whether no company has such a
+  //    customer or another company has: this query can only see the caller's own.
+  const customers = (await db(FIND_CUSTOMER_SQL, [orgId, order.customer])).rows;
+  const byEmail = customers.filter((row) => text(row.email).toLowerCase() === order.customer.toLowerCase());
+  const customer = customers.length === 1 ? customers[0] : byEmail.length === 1 ? byEmail[0] : undefined;
+  if (!customer) {
+    if (customers.length > 1) {
+      const choices = customers.map((row) => `${text(row.name)} (${text(row.email)})`).join(", ");
+      return { problem: `More than one customer is named "${order.customer}": ${choices}. Send the email of the one you mean as customer.` };
+    }
+    const similar = (await db(SIMILAR_CUSTOMERS_SQL, [orgId, order.customer])).rows.map((row) => text(row.name));
+    const hint =
+      similar.length > 0
+        ? `Customers whose name contains it: ${quoted(similar)}.`
+        : "No customer's name contains it. get_sales_summary with group_by customer lists the customers who have ordered.";
+    return {
+      problem: `No customer "${order.customer}" was found. Send the customer's full name or email exactly. ${hint} This tool records orders for existing customers only.`,
+    };
+  }
+
+  // 2. The products. Every name must be exactly one product of this company.
+  const asked = JSON.stringify(order.items.map((item) => item.product));
+  const products = (await db(FIND_PRODUCTS_SQL, [orgId, asked])).rows;
+  const lines: { product_id: number; product: string; quantity: number }[] = [];
+  const missing: string[] = [];
+  for (const item of order.items) {
+    const sameName = products.filter((row) => text(row.name).toLowerCase() === item.product.toLowerCase());
+    const exact = sameName.filter((row) => row.name === item.product);
+    const product = sameName.length === 1 ? sameName[0] : exact.length === 1 ? exact[0] : undefined;
+    if (!product) {
+      if (sameName.length > 1) {
+        return { problem: `More than one product is named "${item.product}": ${quoted(sameName.map((row) => text(row.name)))}. Send the name with the same capitals as the one you mean.` };
+      }
+      missing.push(item.product);
+      continue;
+    }
+    lines.push({ product_id: Number(product.product_id), product: text(product.name), quantity: item.quantity });
+  }
+  if (missing.length > 0) {
+    const similar = (await db(SIMILAR_PRODUCTS_SQL, [orgId, JSON.stringify(missing)])).rows;
+    const hints = missing.map((name) => {
+      const close = similar.filter((row) => row.asked === name).map((row) => text(row.similar));
+      return close.length > 0 ? `Products whose name contains "${name}": ${quoted(close)}.` : `No product's name contains "${name}".`;
+    });
+    return {
+      problem: `No product ${quoted(missing)} was found. Send each product's full name exactly. ${hints.join(" ")} answer_business_question with slow_products lists every product.`,
+    };
+  }
+  // Two names can turn out to be the same product, such as "tea 250g" and "Tea 250g".
+  const repeated = lines.find((line, index) => lines.findIndex((other) => other.product_id === line.product_id) !== index);
+  if (repeated) {
+    return { problem: `${repeated.product} is listed twice. Put each product once, with the total quantity.` };
+  }
+
+  // 3. The writing. From here on, a failure undoes everything.
+  await db(ONE_AT_A_TIME_SQL, [orgId]);
+  const next = (await db(NEXT_NUMBER_SQL, [orgId])).rows[0];
+  const orderNo = `SO-${Number(next?.next_number)}`;
+
+  const inserted = (await db(INSERT_ORDER_SQL, [orgId, orderNo, Number(customer.customer_id), order.orderedOn, userId])).rows[0];
+  const orderId = Number(inserted?.order_id);
+
+  const written = (
+    await db(INSERT_LINES_SQL, [
+      orgId,
+      orderId,
+      JSON.stringify(lines.map((line) => ({ product_id: line.product_id, quantity: line.quantity }))),
+    ])
+  ).rows;
+  // Every line must have found its product. If one did not, stop: throwing
+  // here undoes the order as well.
+  if (written.length !== lines.length) throw new ServerFault("An order line could not be written.");
+
+  const recordedLines = lines.map((line) => {
+    const saved = written.find((row) => Number(row.product_id) === line.product_id);
+    return {
+      product: line.product,
+      quantity: line.quantity,
+      unit_price: Number(saved?.unit_price),
+      line_total: Number(saved?.line_total),
+    };
+  });
+
+  return {
+    order: {
+      order_no: orderNo,
+      ordered_on: order.orderedOn,
+      customer: text(customer.name),
+      city: text(customer.city),
+      lines: recordedLines,
+      // The same on every row: the database's own total of the order.
+      total: Number(written[0]?.order_total),
+    },
+  };
+}

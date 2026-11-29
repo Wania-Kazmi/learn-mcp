@@ -1,0 +1,82 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-06",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The day this step was created, in UTC. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-11-28",
+
+  // This Worker answers at one public address only: its workers.dev address.
+  // Preview addresses are off, because a sign-in server should not also be
+  // reachable at other addresses that nobody is watching.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
+  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
+  // The table definitions are the SQL files in migrations/.
+  // This step has its own database, so nothing here can change an earlier step's sign-in data.
+  //
+  // The sales data is not here. It lives in Postgres on Neon, which the code
+  // reaches through Hyperdrive, below. Its tables are the SQL files in db/migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "94a2cca4-e411-447e-928c-68c71b878382",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Hyperdrive: Cloudflare's service that keeps connections to the sales
+  // database on Neon open and lends one to each request. A Worker starts
+  // fresh for every request, so it cannot keep connections itself.
+  //
+  // This Hyperdrive configuration holds the address and password of
+  // "stockroom_server", the database user that cannot skip row-level security
+  // (see db/migrations/0007_server_role.sql). The Worker only ever sees
+  // Hyperdrive's own address, as env.HYPERDRIVE.connectionString, so it has no
+  // way to connect as anybody else. Its query cache is off: see NOTES.md.
+  //
+  // "npm run db:server-access -- --hyperdrive" makes the configuration and
+  // writes its id here. The id is not a secret.
+  // On your own computer there is no Hyperdrive: "wrangler dev" connects
+  // straight to the address in .env (see .env.example).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "c82c0bcff5e84eef97255e5bff870d4f"
+    }
+  ],
+
+  // Where the Worker runs: next to the sales database, which is in Neon's
+  // Singapore region on AWS. One tool call makes several trips to the
+  // database (begin, set the company, the queries, commit). From a Cloudflare
+  // location near the client, every one of those trips crosses the distance to
+  // Singapore. From here only the first trip, from the client, is long.
+  // Hyperdrive shortens opening a connection. This shortens every query.
+  "placement": {
+    "region": "aws:ap-southeast-1"
+  },
+
+  // The public address of this Worker. Every token is made for this exact
+  // address, so it must match the URL that clients connect to.
+  // On your own computer, .dev.vars replaces it with http://localhost:8787.
+  // It is not a secret. The secrets below are never written here.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.translator.workers.dev"
+  },
+
+  // The names of the secrets this Worker needs. Only the names are written here.
+  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
+  //   BETTER_AUTH_SECRET  protects sessions and the token signing keys.
+  // There is no database password among them: Hyperdrive holds it.
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET"]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-05",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The day this step was created, in UTC. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-11-28",
+
+  // This Worker answers at one public address only: its workers.dev address.
+  // Preview addresses are off, because a sign-in server should not also be
+  // reachable at other addresses that nobody is watching.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
+  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
+  // The table definitions are the SQL files in migrations/.
+  // This step has its own database, so nothing here can change Step 04's sign-in data.
+  //
+  // The sales data is not here. It lives in Postgres on Neon, which the code
+  // reaches with the DATABASE_URL secret below. Its tables are the SQL files in db/migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "631ddb35-2e62-4606-aff6-323cbb73236e",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // The public address of this Worker. Every token is made for this exact
+  // address, so it must match the URL that clients connect to.
+  // On your own computer, .dev.vars replaces it with http://localhost:8787.
+  // It is not a secret. The secrets below are never written here.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.translator.workers.dev"
+  },
+
+  // The names of the secrets this Worker needs. Only the names are written here.
+  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
+  //   BETTER_AUTH_SECRET  protects sessions and the token signing keys.
+  //   DATABASE_URL        the address and password of the sales database on Neon,
+  //                       for the user that may only read (see db/migrations/0005_reader_role.sql).
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "DATABASE_URL"]
+  }
+}
