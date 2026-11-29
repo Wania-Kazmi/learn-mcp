@@ -18,6 +18,40 @@ The Step 06 sales server, made multi-tenant by design:
 - **Helpers for later steps.** `tenantKey` for every key, `tenantObjectName` for Durable Objects, and a `TenantEnvelope` for work that runs later.
 - **A cross-tenant suite,** `tests/tenancy/`, with one company on each tier. Every attempt to reach the other company must fail.
 
+## Screenshots
+
+Two accounts, two companies. In Claude I am the admin of my first company, on the shared tables. In ChatGPT I am the admin of a second company, which has a database of its own. Both companies have an order numbered SO-1124, and they are different orders.
+
+**Claude, first company: a cross-company request is refused, and its own order is shown** (`claude.png`)
+
+![Claude using the tool "Get one order" twice. Asked for SO-1125, which exists only in the second company, it says the company has no order with that number. Asked for SO-1124, it shows the first company's own order: Lahore Traders, 10 Cooking Oil 5L, 31,500 rupees](claude.png)
+
+**ChatGPT, second company: it records an order and sees its own SO-1124** (`chatgpt.png`)
+
+![ChatGPT recording order SO-1125 for Quetta Stores, 1,600 rupees, then showing its own order SO-1124: Karachi Foods, 4 Basmati Rice 5kg, 7,400 rupees. Not the Lahore Traders order of the first company](chatgpt.png)
+
+**ChatGPT, second company: cross-company requests are refused** (`chatgpt-2.png`)
+
+![ChatGPT asking for order SO-1124 and being told the company has no such order, and asking to record an order for Quetta Stores and being told the company has no such customer. Both exist in the first company](chatgpt-2.png)
+
+This picture was taken while the second company was still empty and both companies sat in the same shared tables. SO-1124 and the customer Quetta Stores existed, in the first company, and the second company could see neither.
+
+**ChatGPT, second company: its own newest orders, and its own SO-1124 being recorded** (`chatgpt-3.png`)
+
+![ChatGPT showing the three newest orders of the second company, SO-1123 to SO-1121, then recording order SO-1124 for Karachi Foods, 7,400 rupees](chatgpt-3.png)
+
+**Claude, first company: settings set by its admin, and an order counted as a large sale** (`screenshots/claude-settings-and-large-sale.png`)
+
+![Claude saving the company settings: PKR, fiscal year from July, a large sale is over 20,000. Then recording order SO-1124 for Lahore Traders, 31,500 rupees, which Claude says counts as a large sale under that threshold](screenshots/claude-settings-and-large-sale.png)
+
+**Claude: one company, and no tool that switches** (`screenshots/claude-my-companies.png`)
+
+![Claude using the tool "List my companies": I belong to one company, as its admin, and it is the company this connection works in](screenshots/claude-my-companies.png)
+
+**Claude: one order by its number** (`screenshots/claude-own-order.png`)
+
+![Claude using the tool "Get one order" for SO-1124: Lahore Traders, 10 Cooking Oil 5L at 3,150, 31,500 rupees](screenshots/claude-own-order.png)
+
 ## What changed from Step 06
 
 | In Step 06 | In Step 07 | Why |
@@ -176,6 +210,20 @@ Three proofs, each from a different side:
 
 The two test companies, their orders and a guest account are still on the live server and on the `step-07` branch.
 
+### My own two companies, in Claude and ChatGPT
+
+On 30 November 2026 I connected Claude as one account and ChatGPT as another. The second company was then moved into its own database with `npm run tenant:tier`.
+
+| What I did | What happened |
+| --- | --- |
+| Claude, first company: set the settings, then recorded 10 Cooking Oil 5L for Lahore Traders | SO-1124, 31,500 rupees, counted as a large sale under my threshold of 20,000 |
+| ChatGPT, second company, while it was still empty | No orders. "No order SO-1124", and "no customer named Quetta Stores", though both existed in the first company |
+| ChatGPT, second company, after the move: recorded two orders | Its own SO-1124 (Karachi Foods, 7,400) and SO-1125 (Quetta Stores, 1,600) |
+| Claude, first company: asked for SO-1125 | "Your company has no order numbered SO-1125" |
+| Both: asked for SO-1124 | Each got its own order: Lahore Traders in Claude, Karachi Foods in ChatGPT |
+
+Counted on Neon afterwards: the first company's 124 orders are in the shared database and nowhere else. The second company's 125 orders are in its own database and nowhere else. The server was connected to both, each time through Cloudflare Hyperdrive.
+
 ## The files
 
 | File | What it holds |
@@ -197,14 +245,14 @@ The two test companies, their orders and a guest account are still on the live s
 
 ## Tests
 
-410 tests in 22 files, all passing. 90 of them are in `tests/tenancy/`. They need no Neon account: two Postgres databases run inside the test.
+420 tests in 23 files, all passing. 90 of them are in `tests/tenancy/`. They need no Neon account: two Postgres databases run inside the test.
 
 ## How to run, test and deploy
 
 ```bash
 cd step-07-multi-tenancy
 npm install
-npm test            # 410 tests
+npm test            # 420 tests
 npm run typecheck   # wrangler types, then tsc
 ```
 
@@ -260,6 +308,22 @@ npm run auth:remote
 npm run deploy
 ```
 
+## Found while testing in ChatGPT
+
+While I connected ChatGPT to the Step 05 server, the page that asks "Allow this app?" ended once in Cloudflare's raw error page. This step had the same pages, so it got the same three fixes.
+
+- **What most likely happened.** To say which app is asking, the sign-in server reads the app's own description from the app's website on every request. That time ChatGPT's website did not answer within five seconds. No log was kept that day, so the cause was worked out from the timing.
+- **Fix 1: keep trusting what was stored.** When an app's description cannot be fetched for a moment, the server keeps using what it stored when it last read it, for at most a day.
+- **Fix 2: no raw error page, anywhere.** If a page still cannot be shown, the person gets the server's own page that says to connect again. If the door of `/mcp` cannot check who is calling, the app gets a proper error and is not told to sign in again.
+- **Fix 3: a record for next time.** One log line records the kind of failure only. Workers Logs are on, and they keep the address of a request without the part after "?", which here can also carry the key of an invitation.
+- **The page for joining got the same net.** When an invitation cannot be read for a moment, the page says to open the link again. It says "this invitation cannot be used" only when the sign-in server really refuses it.
+
+Ten new tests cover it (`test/sign-in-pages.test.ts`). Each fix was taken away once, 20 ways in all, and a test failed every time.
+
+Deployed with these fixes on 30 November 2026, and checked again on the live server: all 12 tools answer, and ChatGPT's connecting steps pass the page that asks to allow it.
+
+**Still true:** ChatGPT's public keys are fetched from its website on every token request. If that fails for a moment, that one request gets a proper error and the app tries again.
+
 ## What is not covered
 
 - **No email.** An invitation is a link that the admin sends, and no address is verified.
@@ -273,11 +337,11 @@ npm run deploy
 
 ## End-of-step check
 
-All 410 tests pass, the type-check passes, and the live server was checked right after the deploy. The work went through two rounds. In the first, building the cross-tenant suite found five faults in the step's own code, listed in [TENANCY.md](TENANCY.md#what-the-tests-found). They are fixed, and each has a test. In the second, 86 planted bugs showed that the tests can fail.
+All 420 tests pass, the type-check passes, and the live server was checked right after the deploy. The work went through two rounds. In the first, building the cross-tenant suite found five faults in the step's own code, listed in [TENANCY.md](TENANCY.md#what-the-tests-found). They are fixed, and each has a test. In the second, 86 planted bugs showed that the tests can fail.
 
 | Area | Grade | Evidence |
 | --- | --- | --- |
-| Correctness | 9.5 | 410 tests pass, and all 86 planted bugs fail one. On the live server every tool gives the right figures on both tiers. `get_order` agrees with `list_orders` on every one of a company's 123 orders, and money is still worked out by the database |
+| Correctness | 9.5 | 420 tests pass, and all 86 planted bugs fail one. On the live server every tool gives the right figures on both tiers. `get_order` agrees with `list_orders` on every one of a company's 123 orders, and money is still worked out by the database |
 | Security and tenant isolation | 9.0 | The cross-tenant suite passes for a shared-tier and a dedicated-tier company, with a trap in each database. No tool takes a company or a user as input. A removed member is refused on the very next call. On the live server, 100 calls at once for two companies on two tiers each got their own totals, and each company's rows are in its own database only. It is not higher because an invitation is a link and no address is verified, and because no second model has reviewed this step |
 | Clarity | 9.0 | One job per file. Comments say why. `TENANCY.md` holds the decision, every place that touches company data, and the results |
 
@@ -290,17 +354,17 @@ All 410 tests pass, the type-check passes, and the live server was checked right
 | Item | State |
 | --- | --- |
 | My fork is level with the bootcamp repo | Yes, checked against the bootcamp's `main` on 30 November 2026 |
-| All code for this step is in its folder | Yes. Not committed or pushed yet |
+| All code for this step is in its folder | Yes, pushed to my fork on 30 November 2026 |
 | No secrets are committed | Yes. `.env` and `.dev.vars` are ignored by git, and a scan of the files found no address or password |
 | The server is deployed and `/mcp` works | Yes. Without a token it answers 401, and with one it answers all 12 tools |
 | `TENANCY.md` has the comparison, the decision and the test results | Yes |
 | Tenant isolation: the suite passes for both tiers, and no tool accepts a company or user ID | Yes |
 | The notes start with the live `/mcp` URL | Yes |
-| It works in Claude, and in ChatGPT | Still to do |
-| Screenshots `claude.png` and `chatgpt.png` | Still to do |
-| Tagged `step-07-done` and pushed | Still to do |
+| It works in Claude, and in ChatGPT | Yes, on 30 November 2026, as two accounts in two companies on two tiers. Each saw only its own data, and each was refused the other's order |
+| Screenshots `claude.png` and `chatgpt.png` | Yes, with `chatgpt-2.png`, `chatgpt-3.png` and three more of Claude in `screenshots/` |
+| Tagged `step-07-done` and pushed | Yes: this commit carries the tag |
 
-**Not verified:** Claude and ChatGPT themselves, and Claude Desktop. No independent review by a second model was done for this step. The real database driver and the real Hyperdrive run only on the live server and on my computer, not in the tests, which use two Postgres databases inside the test. The page for joining was driven in a real Chrome on my computer, not on the live server.
+**Not verified:** Claude Desktop. Inviting, joining and removing a member were not tried by hand in Claude or ChatGPT: they were checked by the tests, by a script against the live server, and in a real Chrome on my computer. No independent review by a second model was done for this step. The real database driver and the real Hyperdrive run only on the live server and on my computer, not in the tests, which use two Postgres databases inside the test. The page for joining was driven in a real Chrome on my computer, not on the live server.
 
 ## What I did myself
 
@@ -308,3 +372,4 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 
 - Agreed to invite people by a link, because the bootcamp has no email service.
 - Deployed the server to Cloudflare with a command I ran myself. The same command set its secret and created its sign-in tables.
+- Connected Claude as one account and ChatGPT as a second one, and ran the test prompts in both: settings, recording orders, and asking each company for the other's order.

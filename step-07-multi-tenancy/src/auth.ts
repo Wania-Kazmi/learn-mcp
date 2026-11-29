@@ -25,6 +25,12 @@ export const ACCESS_TOKEN_SECONDS = 600;
 /** What a person is told when the admin who invited them may no longer invite. */
 export const INVITER_LOST_THE_RIGHT = "The admin who invited you can no longer invite people to this company. Ask one of its admins for a new link.";
 
+/**
+ * How long a stored app is still trusted when its metadata document cannot
+ * be fetched just now (see cimd below).
+ */
+export const STORED_APP_IS_TRUSTED_FOR = "24h";
+
 /** The longest name a person may sign up with. It is shown on pages and in tool results. */
 const LONGEST_NAME = 80;
 
@@ -201,6 +207,16 @@ export function authOptions(settings: AuthSettings) {
         },
         // Redirects are not followed, so a document cannot send the Worker elsewhere.
         fetchClientMetadataResource: (input, init) => fetch(input, { ...init, redirect: "manual" }),
+        // This Worker builds the sign-in server for every request, so nothing
+        // about an app is remembered in memory. The app's document is fetched
+        // from the app's own site each time the app is looked up: when a
+        // person connects, on the page that asks them to allow it, and each
+        // time the app renews its token. When that fetch fails for a moment
+        // (the site is slow, or answers with a server error), keep trusting
+        // what was stored when the document was last read, for at most a
+        // day. Without this, one slow answer from the app's site would stop a
+        // person from connecting. A day is the longest the library allows.
+        metadataStaleIfError: STORED_APP_IS_TRUSTED_FOR,
       }),
     ],
   } satisfies BetterAuthOptions;
@@ -216,7 +232,11 @@ export function createAuth(env: Env) {
   // Without its secret, Better Auth falls back to a value that anyone can look
   // up, and every session and token could then be forged. So stop instead.
   if (typeof env.BETTER_AUTH_SECRET !== "string" || env.BETTER_AUTH_SECRET.length < 32) {
-    throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters.");
+    // The front door logs the kind of a failure, never its message. So this
+    // one is given a name that says what is wrong.
+    const fault = new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters.");
+    fault.name = "MissingSecret";
+    throw fault;
   }
 
   /**

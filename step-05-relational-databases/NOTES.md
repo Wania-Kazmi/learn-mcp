@@ -12,6 +12,24 @@ The Step 04 server, with sign-in unchanged, now answering from a sales database 
 - **Three read-only tools.** `describe_schema`, `answer_business_question` and `compare_designs`.
 - **The notes are gone.** The notes tools, resources, prompt and the KV store from Steps 02 to 04 are removed. Sign-in data stays in D1.
 
+## Screenshots
+
+**Claude, signed in, naming the tables and answering a business question** (`claude.png`)
+
+![Claude using the tool "Answer a business question": it lists the five tables in one line, then shows the three best customers, Lahore Traders with 1,000,270 rupees, Faisalabad Wholesale with 740,830 and Karachi Foods with 679,720](claude.png)
+
+**ChatGPT, signed in as a second account, explaining the schema and answering a business question** (`chatgpt.png`)
+
+![ChatGPT using Stockroom Step 05: it explains the five tables and how they are linked, then lists the tables in one line and shows the three products that earned the most, Cooking Oil 5L with 1,410,400 rupees, Basmati Rice 5kg with 1,091,500 and Wheat Flour 10kg with 734,600](chatgpt.png)
+
+**Claude explaining the schema** (`screenshots/claude-explains-schema.png`)
+
+![Claude using the tool "Describe the sales database": a table of the five tables, what one row of each is, how many rows my company has, and the key columns](screenshots/claude-explains-schema.png)
+
+**Claude explaining how the tables are linked, and the design rules** (`screenshots/claude-how-tables-are-linked.png`)
+
+![Claude showing the chain from categories to products to order lines to orders to customers, and three design rules: each fact is stored once, every key starts with the company, and the price on an order is a deliberate copy](screenshots/claude-how-tables-are-linked.png)
+
 ## Tables, rows and keys
 
 - A **table** is a list of one kind of thing, such as customers. A **row** is one of them, and a **column** is one fact about it.
@@ -179,7 +197,7 @@ Each later step gets its own branch, so a later migration cannot break this step
 
 ## Tests
 
-140 tests pass. They need no Neon account and no internet: a real Postgres (PGlite) runs inside the test, with this project's own migrations and sample data. The server's queries run there as `stockroom_reader`, so a tool that tried to write would fail in the tests too.
+148 tests pass. They need no Neon account and no internet: a real Postgres (PGlite) runs inside the test, with this project's own migrations and sample data. The server's queries run there as `stockroom_reader`, so a tool that tried to write would fail in the tests too.
 
 | File | What it proves |
 | --- | --- |
@@ -197,7 +215,7 @@ To check that the tests can fail, 28 bugs were planted on purpose, one at a time
 ```bash
 cd step-05-relational-databases
 npm install
-npm test            # 140 tests, with no Neon account needed
+npm test            # 148 tests, with no Neon account needed
 npm run typecheck   # wrangler types, then tsc
 ```
 
@@ -229,6 +247,21 @@ npm run db:query -- "select name, city from customers order by name"
 
 It runs inside a transaction that is undone at the end, so a `delete` leaves the rows as they were. This guards against slips. It is not a lock: the script runs as the database's owner. It refuses SQL that would end the transaction itself, such as `commit`, and a sequence that gave out a number keeps counting.
 
+## Found while testing in ChatGPT
+
+While I connected ChatGPT, the page that asks "Allow this app?" ended once in Cloudflare's raw error page ("Error 1101, Worker threw exception"). I reported it, and it led to three fixes.
+
+- **What most likely happened.** To say which app is asking, the sign-in server reads the app's own description from the app's website on every request. That time ChatGPT's website did not answer within five seconds. The error came seven seconds after my account was created, which fits. No log was kept that day, so the cause was worked out from the timing.
+- **Fix 1: keep trusting what was stored.** When an app's description cannot be fetched for a moment, the server keeps using what it stored when it last read it, for at most a day.
+- **Fix 2: no raw error page, anywhere.** If a page still cannot be shown, the person gets the server's own page that says to connect again. If the door of `/mcp` cannot check who is calling, the app gets a proper error and is not told to sign in again.
+- **Fix 3: a record for next time.** One log line records the kind of failure only. Workers Logs are on, and they keep the address of a request without the part after "?", which can carry a signed sign-in request.
+
+Eight new tests cover it (`test/sign-in-pages.test.ts`). Each fix was taken away once, 14 ways in all, and a test failed every time.
+
+Deployed with these fixes on 30 November 2026, and checked again on the live server: the tools give the same figures as before, and ChatGPT's connecting steps pass the page that failed.
+
+**Still true:** ChatGPT's public keys are fetched from its website on every token request. If that fails for a moment, that one request gets a proper error and the app tries again. Step 04, which is already tagged, still has the old pages.
+
 ## What is not covered
 
 - **Dates are in UTC.** "This month" and "last month" follow the server's clock, not Pakistan's.
@@ -255,11 +288,11 @@ Claude Opus 5.5, a different model from the one I built this step with, reviewed
 
 ## End-of-step check
 
-All 140 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds: my own check with planted bugs, the independent review above, and a second run of planted bugs after its fixes.
+All 148 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds: my own check with planted bugs, the independent review above, and a second run of planted bugs after its fixes.
 
 | Area | Grade | Evidence |
 | --- | --- | --- |
-| Correctness | 9.5 | 140 tests pass. All ten questions and all four comparisons are pinned to exact figures, and three of them were worked out a second way, straight from the spreadsheet rows. The live server gives the same figures. The migrations ran on an empty Neon branch, and every table there has the same fingerprint as a new run |
+| Correctness | 9.5 | 148 tests pass. All ten questions and all four comparisons are pinned to exact figures, and three of them were worked out a second way, straight from the spreadsheet rows. The live server gives the same figures. The migrations ran on an empty Neon branch, and every table there has the same fingerprint as a new run |
 | Security and tenant isolation | 9.0 | The company comes only from the verified token, and the role is read from the database on every call. No tool takes a company, a user or SQL. The server's database user can only read. Our answers do not change by one figure when a rival with the same ids arrives. 27 of 28 planted bugs fail a test, and the 28th cannot change an answer. The reviewer found no leak |
 | Clarity | 9.0 | One job per file, comments that say why, and notes that follow the data from the spreadsheet to third normal form. The review's corrections to the explanations are in |
 
@@ -272,15 +305,15 @@ All 140 tests pass, the type-check passes, and the live server was checked again
 | Item | State |
 | --- | --- |
 | My fork is level with the bootcamp repo | Yes, checked against the bootcamp's `main` |
-| All code for this step is in its folder | Yes. Not committed or pushed yet |
+| All code for this step is in its folder | Yes, pushed to my fork on 30 November 2026 |
 | No secrets are committed | Yes. `.env` and `.dev.vars` are ignored by git, and a scan of the files found no address or password |
 | The server is deployed and `/mcp` works | Yes. Without a token it answers 401, and with one it answers every tool |
 | The migrations run cleanly on a fresh Neon branch | Yes |
 | The notes have the 1NF, 2NF and 3NF walkthrough and the ER diagram | Yes |
 | The notes start with the live `/mcp` URL | Yes |
-| It works in Claude, and in ChatGPT | Still to do |
-| Screenshots `claude.png` and `chatgpt.png` | Still to do |
-| Tagged `step-05-done` and pushed | Still to do |
+| It works in Claude, and in ChatGPT | Yes, on 30 November 2026, with two accounts in two companies. Claude explained the schema with my company's own row counts and named the three best customers with the right amounts. ChatGPT explained the schema and named the three products that earned the most, also with the right amounts |
+| Screenshots `claude.png` and `chatgpt.png` | Yes, with two more of Claude in `screenshots/` |
+| Tagged `step-05-done` and pushed | Yes: this commit carries the tag |
 
 **Not verified:** Claude Desktop, and how the server behaves with far more data than the sample company has.
 
@@ -293,3 +326,6 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Approved the plan for the database before any code was written.
 - Created the sign-in database on Cloudflare, set the secrets and deployed the server, with commands I ran myself.
 - Asked for the independent review by a second model.
+- Connected the server in Claude, created my account, and asked it to explain the schema and to name our three best customers.
+- Connected the server in ChatGPT with a second account, and asked it to explain the schema and to name the three products that earned the most.
+- Reported the error page I got while connecting ChatGPT, which led to a fix (see "Found while testing in ChatGPT").

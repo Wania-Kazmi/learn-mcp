@@ -170,10 +170,11 @@ Both companies hold a copy of the sample data, so their rows have the same ids a
 
 Run on 30 November 2026.
 
-- **`npm test`: 410 tests in 22 files, all passing.** 90 of them are in `tests/tenancy/`: 40 in the cross-tenant suite, 27 on a company's life, 19 on the helpers and 4 on the databases and their bindings.
+- **`npm test`: 420 tests in 23 files, all passing.** 90 of them are in `tests/tenancy/`: 40 in the cross-tenant suite, 27 on a company's life, 19 on the helpers and 4 on the databases and their bindings.
 - **Planted bugs: 86 of 86 caught.** Each was planted alone in a copy of the step, and the whole suite ran each time. The list is in `NOTES.md`. A query that forgets its company is caught by the data matrix, which runs every query with row-level security out of the way. The cross-tenant suite alone cannot see it, because row-level security still hides the other company's rows.
 - **On Neon, with the server running on my computer:** 34 checks, all passing, against two real databases on a trial branch. Alpha's 124 orders were in the shared database and nowhere else. Bravo's 124 were in its own database and nowhere else. Both companies recorded an order numbered SO-1124, and each saw only its own.
 - **In a real browser:** 19 checks of the invitation page in headless Chrome, all passing. The page's own script runs under its content security policy, signs a person in without sending the invitation's key anywhere else, and joins the company.
+- **In Claude and ChatGPT,** on 30 November 2026, as two accounts in two companies: the first company on the shared tables in Claude, the second in its own database in ChatGPT. Both have an order numbered SO-1124, and each saw only its own. Claude was refused the second company's SO-1125. ChatGPT was refused the first company's SO-1124 and its customer, while both companies still sat in the same shared tables. On Neon, the first company's 124 orders are in the shared database only and the second company's 125 in its own only.
 - **On the live server,** on 30 November 2026, right after the deploy: the same 34 checks hold, with two test companies on two tiers. Alpha's 124 orders are in the shared database only, and Bravo's 124 in its own only. Both have an order SO-1124, and `get_order` shows each company its own. 100 calls at the same moment, 50 for each company, each got its own company's total. Neon's list of connections showed the server's user connected to both databases, every time through Cloudflare Hyperdrive.
 
 ### What the tests found

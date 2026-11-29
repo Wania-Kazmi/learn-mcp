@@ -6,6 +6,15 @@
 //   /sign-in-error                the page shown when connecting cannot continue
 //
 // Anything else gets "Not found".
+//
+// NO REQUEST ENDS IN THE PLATFORM'S RAW ERROR PAGE. If showing a page fails,
+// the person gets this Worker's own page, which says to connect again. If
+// the door of /mcp fails before the MCP server is reached, the app gets an
+// error in the form it understands, and is not told to sign in again. If
+// anything else fails unexpectedly, the caller gets a short answer in JSON.
+// Each of them writes one line to the log, with the kind of failure only.
+// What fails inside the MCP server is handled there (see onerror below, and
+// the tools' own messages).
 
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
@@ -63,23 +72,103 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname === "/mcp") return protectedMcp(request, env);
-
-    // The discovery documents, and the open sign-in routes.
-    if (url.pathname.startsWith("/.well-known/") || OPEN_AUTH_ROUTES.has(url.pathname)) {
-      return createAuth(env).handler(request);
+    if (url.pathname === "/mcp") {
+      try {
+        // Awaited here, so that a failure of the door is caught below. Waiting
+        // for the answer does not read its body, so an answer that is sent
+        // piece by piece still is.
+        return await protectedMcp(request, env);
+      } catch (error) {
+        // The door itself failed before the MCP server was reached: for
+        // example, the keys that check a token could not be read. The app
+        // gets "internal error", in the form it understands, with status 500.
+        //
+        // NOT a 401, and no WWW-Authenticate header. Nothing is known to be
+        // wrong with the token: it could not be checked. A 401 would make the
+        // app ask the person to sign in again, for nothing.
+        console.error(JSON.stringify({ event: "mcp_door_failed", ...failureToLog(error) }));
+        return Response.json(
+          {
+            jsonrpc: "2.0",
+            error: { code: -32603, message: "The server could not check who is calling just now. Try again in a moment." },
+            id: null,
+          },
+          { status: 500 },
+        );
+      }
     }
 
-    if (request.method === "GET") {
-      if (url.pathname === "/sign-in") return signInPage();
-      if (url.pathname === "/select-company") return showCompanyPicker(request, env, createAuth(env));
-      if (url.pathname === "/consent") return showConsent(request, env, createAuth(env));
-      if (url.pathname === "/sign-in-error") return showError(url);
-    }
+    try {
+      // The discovery documents, and the open sign-in routes. The answer is
+      // awaited here, so that a failure is caught below.
+      if (url.pathname.startsWith("/.well-known/") || OPEN_AUTH_ROUTES.has(url.pathname)) {
+        return await createAuth(env).handler(request);
+      }
 
-    return new Response("Not found", { status: 404 });
+      if (request.method === "GET") {
+        if (url.pathname === "/sign-in") return signInPage();
+        if (url.pathname === "/select-company") {
+          return await shownOrTryAgain("select-company", () => showCompanyPicker(request, env, createAuth(env)));
+        }
+        if (url.pathname === "/consent") {
+          return await shownOrTryAgain("consent", () => showConsent(request, env, createAuth(env)));
+        }
+        if (url.pathname === "/sign-in-error") return showError(url);
+      }
+
+      return new Response("Not found", { status: 404 });
+    } catch (error) {
+      // The last net, for a failure nobody expected. Without it the caller
+      // would get the platform's raw error page, and nothing would say why.
+      console.error(JSON.stringify({ event: "request_failed", ...failureToLog(error) }));
+      return Response.json(
+        { error: "server_error", error_description: "The server could not answer just now. Try again in a moment." },
+        { status: 500 },
+      );
+    }
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * Shows one of this Worker's own pages. If showing it fails, the person gets
+ * this Worker's page that says so, never the platform's raw error page.
+ *
+ * A page can fail for a reason that passes by itself. The usual one: to say
+ * which app is asking, the sign-in server reads the app's own description
+ * from the app's website (see cimd in auth.ts), and that website did not
+ * answer in time. So the page tells the person to connect again, and the
+ * answer is 503, "not available just now".
+ */
+async function shownOrTryAgain(page: string, show: () => Promise<Response>): Promise<Response> {
+  try {
+    return await show();
+  } catch (error) {
+    console.error(JSON.stringify({ event: "page_failed", page, ...failureToLog(error) }));
+    return messagePage(
+      "This page could not be shown right now",
+      "Go back to Claude or ChatGPT and connect again.",
+      503,
+    );
+  }
+}
+
+/**
+ * What may be written down about a failure: the kind of error and, for an
+ * error from the sign-in server, its two fixed words, such as BAD_REQUEST
+ * and invalid_client. Never its message or its description: those can quote
+ * an address, or what somebody typed.
+ */
+function failureToLog(error: unknown): Record<string, string> {
+  const details: Record<string, string> = {};
+  if (typeof error !== "object" || error === null) return details;
+
+  const { name, status, body } = error as { name?: unknown; status?: unknown; body?: unknown };
+  if (typeof name === "string" && /^[A-Za-z0-9_]{1,60}$/.test(name)) details.kind = name;
+  if (typeof status === "string" && /^[A-Z_]{2,40}$/.test(status)) details.status = status;
+  const reason = typeof body === "object" && body !== null ? (body as { error?: unknown }).error : undefined;
+  if (typeof reason === "string" && /^[a-z_]{2,40}$/.test(reason)) details.reason = reason;
+  return details;
+}
 
 /**
  * The door to /mcp. A request passes three checks, in this order:

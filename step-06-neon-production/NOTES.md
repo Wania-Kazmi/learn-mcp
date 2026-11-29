@@ -15,6 +15,26 @@ The Step 05 sales server, made ready for real customers:
 - **One helper, `forTenant`.** Every tool call is one transaction, with the company set for that transaction only.
 - **A data matrix.** It tries every route from one company's rows to another's, and 55 planted bugs prove it can fail.
 
+## Screenshots
+
+**Claude paging through my company's orders** (`claude.png`)
+
+![Claude using the tool "List orders" twice: the five newest orders, SO-1123 to SO-1119, of 123 orders worth 6,406,310 rupees, then, with the cursor of that page, orders 6 to 10, SO-1118 to SO-1114, with none repeated](claude.png)
+
+**Claude recording an order, and the order at the top of the list** (`claude-2.png`)
+
+![Claude using the tool "Record an order": order SO-1124 for Lahore Traders, 10 Cooking Oil 5L at 3,150 and 5 Sugar 5kg at 800, 35,500 rupees in all. Then the three newest orders with SO-1124 on top, and 124 orders worth 6,441,810 rupees](claude-2.png)
+
+**ChatGPT, signed in as a second account: the next page of orders, and recording an order** (`chatgpt.png`)
+
+![ChatGPT showing the next three orders, SO-1120 to SO-1118, then recording order SO-1124 for Karachi Foods, four Basmati Rice 5kg at 1,850 each, 7,400 rupees in all](chatgpt.png)
+
+**ChatGPT's first page, before and after the second company got its data** (`chatgpt-2.png`)
+
+![ChatGPT using Stockroom Step 06: first it says the company has no orders yet, because a new account's company starts empty. Asked again after the sample data was copied in, it shows the three newest orders, SO-1123 to SO-1121](chatgpt-2.png)
+
+Two accounts, two companies. The order recorded in Claude, SO-1124 for Lahore Traders, never appeared in ChatGPT. The second company gave its own first order the same number, SO-1124.
+
 ## What changed from Step 05
 
 | In Step 05 | In Step 06 | Why |
@@ -292,7 +312,7 @@ Measured from my computer, on the live server:
 
 ## Tests
 
-299 tests pass, with no Neon account and no internet.
+307 tests pass, with no Neon account and no internet.
 
 | File | What it proves |
 | --- | --- |
@@ -310,7 +330,7 @@ Measured from my computer, on the live server:
 ```bash
 cd step-06-neon-production
 npm install
-npm test            # 299 tests, with no Neon account needed
+npm test            # 307 tests, with no Neon account needed
 npm run typecheck   # wrangler types, then tsc
 ```
 
@@ -364,6 +384,21 @@ npx wrangler secret list                                                        
 npm run db:query -- "select usename, application_name, count(*) from pg_stat_activity where usename = 'stockroom_server' group by 1, 2"
 ```
 
+## Found while testing in ChatGPT
+
+While I connected ChatGPT to the Step 05 server, the page that asks "Allow this app?" ended once in Cloudflare's raw error page. This step had the same pages, so it got the same three fixes.
+
+- **What most likely happened.** To say which app is asking, the sign-in server reads the app's own description from the app's website on every request. That time ChatGPT's website did not answer within five seconds. No log was kept that day, so the cause was worked out from the timing.
+- **Fix 1: keep trusting what was stored.** When an app's description cannot be fetched for a moment, the server keeps using what it stored when it last read it, for at most a day.
+- **Fix 2: no raw error page, anywhere.** If a page still cannot be shown, the person gets the server's own page that says to connect again. If the door of `/mcp` cannot check who is calling, the app gets a proper error and is not told to sign in again.
+- **Fix 3: a record for next time.** One log line records the kind of failure only. Workers Logs are on, and they keep the address of a request without the part after "?".
+
+Eight new tests cover it (`test/sign-in-pages.test.ts`). Each fix was taken away once, 14 ways in all, and a test failed every time.
+
+Deployed with these fixes on 30 November 2026, and checked again on the live server: the tools give the same figures as before, and ChatGPT's connecting steps pass the page that asks to allow it.
+
+**Still true:** ChatGPT's public keys are fetched from its website on every token request. If that fails for a moment, that one request gets a proper error and the app tries again.
+
 ## What is not covered
 
 - **A repeated call records a second order.** The tool says so in its description, and its annotation tells a client not to repeat it by itself.
@@ -396,11 +431,11 @@ Claude Opus 5.5, a different model from the one I built this step with, reviewed
 
 ## End-of-step check
 
-All 299 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds: my own check with planted bugs, the independent review above, and a second run of planted bugs after its fixes.
+All 307 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds: my own check with planted bugs, the independent review above, and a second run of planted bugs after its fixes.
 
 | Area | Grade | Evidence |
 | --- | --- | --- |
-| Correctness | 9.5 | 299 tests pass, and all 55 planted bugs fail one. On the live server every tool gives the right figures, every order is paged through exactly once, and 20 and then 50 orders recorded at the same moment got numbers in a row. Money is worked out by the database, and a test shows the page query reads one page |
+| Correctness | 9.5 | 307 tests pass, and all 55 planted bugs fail one. On the live server every tool gives the right figures, every order is paged through exactly once, and 20 and then 50 orders recorded at the same moment got numbers in a row. Money is worked out by the database, and a test shows the page query reads one page |
 | Security and tenant isolation | 9.5 | Row-level security is forced on every table with company data, and the role check finds no way around it on both Neon branches. The two locks are each tested with the other out of the way, figure for figure. On the live server, 100 calls at once for two companies each got only their own totals, and a new company sees nothing. The reviewer found no leak by any route |
 | Clarity | 9.0 | One job per file, with each tool in a file of its own. Comments say why. These notes follow one tool call through the transaction, the policies and the two locks |
 
@@ -413,14 +448,14 @@ All 299 tests pass, the type-check passes, and the live server was checked again
 | Item | State |
 | --- | --- |
 | My fork is level with the bootcamp repo | Yes, checked against the bootcamp's `main` |
-| All code for this step is in its folder | Yes. Not committed or pushed yet |
+| All code for this step is in its folder | Yes, pushed to my fork on 30 November 2026 |
 | No secrets are committed | Yes. `.env` and `.dev.vars` are ignored by git, and a scan of the files found no address or password |
 | The server is deployed and `/mcp` works | Yes. Without a token it answers 401, and with one it answers every tool |
 | Row-level security is forced on every business table, and the data matrix passes and caught each planted bug | Yes |
 | The notes start with the live `/mcp` URL | Yes |
-| It works in Claude, and in ChatGPT | Still to do |
-| Screenshots `claude.png` and `chatgpt.png` | Still to do |
-| Tagged `step-06-done` and pushed | Still to do |
+| It works in Claude, and in ChatGPT | Yes, on 30 November 2026, with two accounts in two companies. Each paged through its own orders and recorded an order. Claude's was SO-1124 for 35,500 rupees and ChatGPT's was its own SO-1124 for 7,400 rupees, the numbers and totals I expected |
+| Screenshots `claude.png` and `chatgpt.png` | Yes, with `claude-2.png` and `chatgpt-2.png` |
+| Tagged `step-06-done` and pushed | Yes: this commit carries the tag |
 
 **Deployed again on 30 November 2026,** after the three tools were moved into a file each, with no change to what they do. The live server gave the same figures as before: 240 orders worth 6,558,360 rupees for the test company, and it still runs in Singapore.
 
@@ -432,3 +467,5 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 
 - Deployed the server to Cloudflare with a command I ran myself.
 - Asked for the independent review by a second model.
+- Connected the server in Claude, created my account, paged through the orders and recorded an order.
+- Connected the server in ChatGPT with a second account, saw that its new company was empty, then paged through its orders and recorded an order.
