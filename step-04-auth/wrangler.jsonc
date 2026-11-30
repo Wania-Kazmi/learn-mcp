@@ -17,6 +17,24 @@
   "workers_dev": true,
   "preview_urls": false,
 
+  // Workers Logs. Cloudflare keeps the lines this Worker writes to its log,
+  // and the outcome of each request, for a few days. They can be read in the
+  // dashboard afterwards. Without this, a failure can only be seen by
+  // somebody who is watching at that moment (wrangler tail). On 30 November
+  // 2026 a person got the platform's raw error page while connecting to the
+  // Step 05 server, which has these same pages, and its cause could only be
+  // worked out from the timing.
+  //
+  // The address of a request is kept without the part after "?". That part
+  // can carry a signed sign-in request or a one-time code. The lines the
+  // Worker writes itself never hold a token, an input or a note.
+  // On the Free plan this costs nothing: past the plan's daily limit, lines
+  // are simply not kept.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+
   // Workers KV: a key-value store that every copy of this Worker can read.
   // The notes live here, not in the Worker's memory. The code reaches it as env.NOTES.
   "kv_namespaces": [

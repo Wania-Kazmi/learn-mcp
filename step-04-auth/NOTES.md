@@ -163,7 +163,7 @@ What remains: the requests of one connection (about ten, at 15 to 75 ms each) ar
 
 ## Tests
 
-99 tests pass, inside the Workers runtime. They get their tokens from the real sign-in flow, so nothing is faked.
+107 tests pass, inside the Workers runtime. They get their tokens from the real sign-in flow, so nothing is faked.
 
 | File | What it proves |
 | --- | --- |
@@ -247,13 +247,28 @@ Gaps, accepted for now:
 - **The signing keys never rotate.**
 - **A note's text could contain instructions aimed at the model.** The prompt tells the model to treat notes as data, and step 16 hardens this further.
 
+## Found while testing in ChatGPT, after the tag
+
+This was found on 30 November 2026, after `step-04-done` was tagged. The fix is in the commit that follows it and will carry the tag `step-04-done-v2`.
+
+While I connected ChatGPT to the Step 05 server, the page that asks "Allow this app?" ended once in Cloudflare's raw error page ("Error 1101, Worker threw exception"). This step has the same pages, so it got the same three fixes.
+
+- **What most likely happened.** To say which app is asking, the sign-in server reads the app's own description from the app's website on every request. That time ChatGPT's website did not answer within five seconds. No log was kept that day, so the cause was worked out from the timing.
+- **Fix 1: keep trusting what was stored.** When an app's description cannot be fetched for a moment, the server keeps using what it stored when it last read it, for at most a day.
+- **Fix 2: no raw error page, anywhere.** If a page still cannot be shown, the person gets the server's own page that says to connect again. If the door of `/mcp` cannot check who is calling, the app gets a proper error and is not told to sign in again.
+- **Fix 3: a record for next time.** One log line records the kind of failure only. Workers Logs are on, and they keep the address of a request without the part after "?".
+
+Eight new tests cover it (`test/sign-in-pages.test.ts`). Each fix was taken away once, 14 ways in all, and a test failed every time.
+
+**Still true:** ChatGPT's public keys are fetched from its website on every token request. If that fails for a moment, that one request gets a proper error and the app tries again.
+
 ## End-of-step check
 
-All 99 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds of review: one by Claude Code, one by a second Claude in a separate chat, and one by ChatGPT.
+All 107 tests pass, the type-check passes, and the live server was checked again after the last deploy. The work went through three rounds of review: one by Claude Code, one by a second Claude in a separate chat, and one by ChatGPT.
 
 | Area | Grade | Evidence |
 | --- | --- | --- |
-| Correctness | 9.5 | 99 tests pass. On the live server, Claude and ChatGPT each signed in, saved a note and listed it. Both outside reviewers found that it does what the README's prompts 1 to 8 ask |
+| Correctness | 9.5 | 107 tests pass. On the live server, Claude and ChatGPT each signed in, saved a note and listed it. Both outside reviewers found that it does what the README's prompts 1 to 8 ask |
 | Security and tenant isolation | 9.0 | Neither outside reviewer found a way to read another user's notes or to get past sign-in. Two real accounts on the live server each saw only their own note. Every fix has a test that fails without it |
 | Clarity | 9.0 | One job per file, comments that say why, and a guide that follows one note read and one sign-in through the files |
 
@@ -275,7 +290,7 @@ npm install
 cp .dev.vars.example .dev.vars   # then put a real random secret in it
 npm run db:local    # creates the sign-in tables in the local database
 npm run dev         # local server at http://localhost:8787/mcp
-npm test            # 99 tests, inside the Workers runtime
+npm test            # 107 tests, inside the Workers runtime
 npm run typecheck   # wrangler types, then tsc
 ```
 
