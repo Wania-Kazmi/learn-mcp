@@ -16,8 +16,8 @@ Each step's notes have the same parts:
 | 1 | [Hello World](step-01-hello-world.md) | Explain what an MCP server is, build a tool (name, description, schema, reply, errors, annotations), explain why the server is stateless, and deploy it |
 | 2 | [Designing Good Tools](step-02-tool-design.md) | Store data in Workers KV, keep storage in one file, write descriptions and input rules the model uses well, page results, and handle failures safely |
 | 3 | [Resources and Prompts](step-03-resources-and-prompts.md) | Explain tools, resources and prompts and who chooses each, give data an address, announce changes to clients, and choose the right one for a new feature and a real client |
-| 4 | Auth | *Next* |
-| 5 | Relational Databases | |
+| 4 | [Sign-in, Companies and Roles](step-04-auth.md) | Explain authentication vs authorization, access tokens and how each call is checked, the OAuth sign-in flow with PKCE, KV vs D1, and how the company and role keep each user's notes private |
+| 5 | Relational Databases | *Next* |
 | 6 | Neon in Production | |
 | 7 | Multi-Tenancy | |
 
@@ -28,6 +28,7 @@ Each step's notes have the same parts:
 | 1–2 Dec 2026 | 1 | 9 lessons, decision cards 1–2 | Traced a tool call from description to reply; worked out which gate stops each input; wrote the JSON request Claude sends; explained the shared-server failure from a timeline; practised my defence answer on statelessness |
 | 2 Dec 2026 | 2 | 8 lessons, decision cards 3–4 | Worked out newest-first ids by hand; drafted a description for a new `count_notes` tool; found four of the nine mistakes in the deliberately bad tool on my own; reasoned about safe retries and why tests fake failures |
 | 2 Dec 2026 | 3 | 6 lessons, decision card 5 | Matched features to who chooses them; explained why two doors share one formatting function; traced how the model carries out a prompt and where its tag goes; classified three new features as tool, resource or prompt; chose a tool-first design for a ChatGPT-only client; checked a claim about ChatGPT against my own screenshot and OpenAI's documentation, and made it precise |
+| 2–3 Dec 2026 | 4 | All of Step 4, decision cards 6–8 | Sorted sign-in situations into authentication and authorization; traced what my server answers to a call without a token; worked out why a stolen sign-in code is useless (PKCE); routed visitors through the front door; compared KV and D1 and chose the right store for settings and for members; traced what happens when a token expires; prepared my tenant-isolation chain for the Step 4 defence |
 
 ## Decision cards so far
 
@@ -38,3 +39,6 @@ Each step's notes have the same parts:
 | 3 | Workers KV for the notes | 2 |
 | 4 | Four small tools, not one big one | 2 |
 | 5 | Tools as the main door; resources and one prompt as extras | 3 |
+| 6 | Better Auth inside the Worker | 4 |
+| 7 | The role is read from the database on every call | 4 |
+| 8 | The company comes only from the token | 4 |
