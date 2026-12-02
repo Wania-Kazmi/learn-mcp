@@ -15,8 +15,8 @@ Each step's notes have the same parts:
 | --- | --- | --- |
 | 1 | [Hello World](step-01-hello-world.md) | Explain what an MCP server is, build a tool (name, description, schema, reply, errors, annotations), explain why the server is stateless, and deploy it |
 | 2 | [Designing Good Tools](step-02-tool-design.md) | Store data in Workers KV, keep storage in one file, write descriptions and input rules the model uses well, page results, and handle failures safely |
-| 3 | [Resources and Prompts](step-03-resources-and-prompts.md) (in progress) | Explain tools, resources and prompts and who chooses each, give data an address, and announce changes to clients |
-| 4 | Auth | |
+| 3 | [Resources and Prompts](step-03-resources-and-prompts.md) | Explain tools, resources and prompts and who chooses each, give data an address, announce changes to clients, and choose the right one for a new feature and a real client |
+| 4 | Auth | *Next* |
 | 5 | Relational Databases | |
 | 6 | Neon in Production | |
 | 7 | Multi-Tenancy | |
@@ -27,7 +27,7 @@ Each step's notes have the same parts:
 | --- | --- | --- | --- |
 | 1–2 Dec 2026 | 1 | 9 lessons, decision cards 1–2 | Traced a tool call from description to reply; worked out which gate stops each input; wrote the JSON request Claude sends; explained the shared-server failure from a timeline; practised my defence answer on statelessness |
 | 2 Dec 2026 | 2 | 8 lessons, decision cards 3–4 | Worked out newest-first ids by hand; drafted a description for a new `count_notes` tool; found four of the nine mistakes in the deliberately bad tool on my own; reasoned about safe retries and why tests fake failures |
-| 2 Dec 2026 | 3 | Lessons 1–3 of 6 | Matched features to who chooses them; explained why two doors share one formatting function |
+| 2 Dec 2026 | 3 | 6 lessons, decision card 5 | Matched features to who chooses them; explained why two doors share one formatting function; traced how the model carries out a prompt and where its tag goes; classified three new features as tool, resource or prompt; chose a tool-first design for a ChatGPT-only client |
 
 ## Decision cards so far
 
@@ -37,3 +37,4 @@ Each step's notes have the same parts:
 | 2 | Cloudflare Workers and TypeScript | 1 |
 | 3 | Workers KV for the notes | 2 |
 | 4 | Four small tools, not one big one | 2 |
+| 5 | Tools as the main door; resources and one prompt as extras | 3 |
