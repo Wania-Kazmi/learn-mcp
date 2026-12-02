@@ -288,7 +288,20 @@ flowchart LR
 | 4. Start of every key | `org:<orgId>:user:<userId>:note:<id>`; save, read, list and delete all use `noteKey` | `userKeyPrefix`, `src/caller.ts:72`; `noteKey`, `src/notes.ts:53` |
 | 5. Proven by tests | Another user's note id → "not found", word for word like a missing note (line 41); one person's notes kept apart company by company (line 146); a company the person is not in cannot be chosen (line 165) | `test/isolation.test.ts` |
 
-**Why a known id does not help:** if Bilal calls `get_note` with Ayesha's id, his own company and user are always at the front of the key — `org:BilalsCompany:user:Bilal:note:<her id>` — so the lookup finds nothing.
+**Why a known id does not help.** Bilal learns that Ayesha's note id is `note_123` and calls `get_note({ id: "note_123" })`. The server takes **Bilal's** user and company from **his** stamped pass, and builds this key:
+
+```
+org:BilalsCompany:user:Bilal:note:note_123
+└─ from his pass ─┘└ from pass┘    └ the id he typed ┘
+```
+
+Ayesha's note is stored under **her** key:
+
+```
+org:KarachiFoods:user:Ayesha:note:note_123
+```
+
+The two keys are different, so his lookup finds nothing and he gets "not found". **Knowing the id doesn't help, because the front of the key always comes from your own pass.**
 
 > **In one sentence:** the company is never typed by the model — the server stamps it on the pass, re-checks it in D1 on every call, and builds it into every key, so a user can only open their own drawer, and the tests prove it.
 
