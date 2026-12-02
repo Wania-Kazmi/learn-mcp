@@ -27,7 +27,7 @@ Each step's notes have the same parts:
 | --- | --- | --- | --- |
 | 1–2 Dec 2026 | 1 | 9 lessons, decision cards 1–2 | Traced a tool call from description to reply; worked out which gate stops each input; wrote the JSON request Claude sends; explained the shared-server failure from a timeline; practised my defence answer on statelessness |
 | 2 Dec 2026 | 2 | 8 lessons, decision cards 3–4 | Worked out newest-first ids by hand; drafted a description for a new `count_notes` tool; found four of the nine mistakes in the deliberately bad tool on my own; reasoned about safe retries and why tests fake failures |
-| 2 Dec 2026 | 3 | 6 lessons, decision card 5 | Matched features to who chooses them; explained why two doors share one formatting function; traced how the model carries out a prompt and where its tag goes; classified three new features as tool, resource or prompt; chose a tool-first design for a ChatGPT-only client |
+| 2 Dec 2026 | 3 | 6 lessons, decision card 5 | Matched features to who chooses them; explained why two doors share one formatting function; traced how the model carries out a prompt and where its tag goes; classified three new features as tool, resource or prompt; chose a tool-first design for a ChatGPT-only client; checked a claim about ChatGPT against my own screenshot and OpenAI's documentation, and made it precise |
 
 ## Decision cards so far
 

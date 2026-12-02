@@ -20,11 +20,13 @@
 - **What the change notice is for.** After a save or a delete, the server tells listening **client apps** that the list of notes changed, so they can refresh. A read changes nothing, so it sends nothing. It is only a hint: the truth is always in KV.
 - **What a prompt really does.** The server does not write the summary. It hands over a ready-made message of instructions, and the model follows them: it lists every page of notes, keeps only the matching ones itself (the tools cannot filter), fetches each in full with `get_note`, and writes the summary.
 - **How to choose between a tool, a resource and a prompt** for a new feature — and why prompts are rare today and become skills in Step 10.
-- **Designing for the client a customer really uses.** My own tests showed ChatGPT shows only tools, so for a ChatGPT-only client I would offer a price list through a tool, with a resource as a bonus for Claude users.
+- **Designing for the client a customer really uses.** My own tests showed ChatGPT does not show a server's resources or prompts to the person — it shows the tools, and uses resources only behind the scenes for app screens. So for a ChatGPT-only client I would offer a price list through a tool, with a resource as a bonus for Claude users.
 
 **A question I asked that deepened my understanding:**
 
 - *We added a tag — where is it used?* — It goes to no tool. The server pastes it into the prompt's message, like filling the blank in a letter template, and the model does the filtering when it reads "Keep only the notes whose account or kind matches…".
+
+**A claim I checked:** I challenged the statement that ChatGPT works only with tools, because ChatGPT can attach files such as PDFs. Checking it against my own screenshot and OpenAI's documentation made it precise: ChatGPT shows a person only the server's **tools**; it uses **resources** behind the scenes for app screens; and attaching a file is ChatGPT's own feature, which never reaches the server (section 6).
 
 **Practice I did:** classified three new features for a client — `mark_order_shipped` (tool), a price list document (resource), "Prepare the Monday sales report" (prompt, better a skill) — and chose a tool-first design for a ChatGPT-only client.
 
@@ -221,6 +223,28 @@ Tested on 28 November 2026 (`NOTES.md:97`):
 
 **Lesson:** a server cannot count on every client showing everything — which is why tools stay the main door.
 
+### Attaching a file is not an MCP resource
+
+I questioned the claim "ChatGPT works only with tools", because ChatGPT can attach files such as PDFs. Checking it showed that two different things look alike:
+
+| | 🎒 Attaching my own file | 🏪 A server's resource |
+| --- | --- | --- |
+| Picture | Bringing my own bag into the shop | Picking an item off the shop's shelf |
+| Where it comes from | My computer | My MCP server (`note://…`) |
+| Whose feature | ChatGPT's (and Claude's) own | MCP |
+| Does my server see it? | No | Yes — the server serves it |
+| Always current? | No — it is the copy I uploaded | Yes — read live from the server |
+| In ChatGPT | ✅ | ❌ the person cannot browse or attach it |
+
+What I checked (2 December 2026):
+
+- **My own test** (`step-03-resources-and-prompts/screenshots/chatgpt-tools-only.png`): ChatGPT's page for the server lists only *Write 2* (`create_note`, `delete_note`) and *Read 2* (`get_note`, `list_notes`) — no resources, no prompt.
+- **OpenAI's documentation** for custom MCP servers talks about tools (*"ChatGPT supports both read and write tools from your server"*) and never mentions a person browsing or attaching resources, or prompts.
+- **Where ChatGPT does use resources:** behind the scenes, for **app screens**. *"The MCP server returns UI resources for selected tools"* — `ui://…` pages with the type `text/html;profile=mcp-app` (developers.openai.com/plugins/build/chatgpt-ui). That is how Step 9's widgets appear in ChatGPT.
+- **A file can reach a tool in ChatGPT** through ChatGPT-only extras (file parameters and `window.openai` file functions). This bootcamp avoids client-only APIs, so the standard way to bring files to a server is left for later (Step 12's notes look at the MCP File Uploads extension).
+
+So the precise statement: **ChatGPT shows the person a server's tools; it uses resources only behind the scenes for app screens; and its own file upload is a separate ChatGPT feature that does not go through the server's resources.**
+
 **Tests:** `test/resources.test.ts` (9 tests) and `test/prompts.test.ts` (5 tests), for example:
 
 - *"gives the same text whether the note is read as a resource or fetched with a tool"* — proves the two doors match.
@@ -235,7 +259,7 @@ Tested on 28 November 2026 (`NOTES.md:97`):
 
 | | |
 | --- | --- |
-| **Problem** | Clients differ: some show resources and prompts; ChatGPT shows only tools |
+| **Problem** | Clients differ: some show resources and prompts to the person; ChatGPT shows only the tools |
 | **Options** | Resources only · tools only · both |
 | **Choice** | Both: tools are the main door that works everywhere; resources and **one** prompt are extras |
 | **Who decided** | 📘 The Step 3 README asked for `note://{id}` and `summarize_notes`; 🤖 Claude kept `get_note` beside them and put the shared text in `format.ts` |
@@ -299,5 +323,11 @@ A person must pick them, clients differ (ChatGPT shows none), and they are one f
 <details>
 <summary>9. A client's users only use ChatGPT. Offer the price list as a resource only?</summary>
 
-No — ChatGPT shows only tools. Offer it through a tool, with a resource as a bonus for Claude users.
+No — ChatGPT does not let the person attach a server's resources. Offer it through a tool, with a resource as a bonus for Claude users. (They could upload a PDF of the price list themselves, but that is a stale copy; the tool reads the current prices from the server.)
+</details>
+
+<details>
+<summary>10. How is attaching a PDF in ChatGPT different from an MCP resource?</summary>
+
+No. Attaching a file is ChatGPT's own feature: the file comes from the person's computer and the server never sees it. An MCP resource is served by the server at an address. ChatGPT uses MCP resources only behind the scenes, for app screens (`ui://…`, Step 9).
 </details>
