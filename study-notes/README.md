@@ -22,6 +22,7 @@ Each step's notes have the same parts:
 | 7 | [Multi-Tenancy](step-07-multi-tenancy.md) | Explain the three ways to keep companies apart, the tenant context and router, migrations on every database, settings with a KV copy that never decides, removal on the next call, and the envelope that carries no role |
 | 8 | [Search by Meaning with pgvector](step-08-semantic-search-pgvector.md) | Explain search by meaning vs words, embeddings and the same-model rule, pgvector in the same tables under row-level security, citing document and line, abstaining below a measured threshold, hybrid product search, and the question set in CI |
 | 9 | [Generative UI with MCP Apps](step-09-generative-ui-mcp-apps.md) | Explain how a tool gets a screen (`ui://` page and `resourceUri`), why the page is an empty shell and still private, the one self-contained bundle, the shared contract, and why the order form never records by itself |
+| 10 | [Skills over MCP](step-10-skills-over-mcp.md) | Explain what a skill is and progressive disclosure, why a shared skill holds no data, the per-company playbook with quoted lines and `expected_version`, private caching, and the tool fallback for apps without skills |
 
 ## Study log
 
@@ -36,6 +37,7 @@ Each step's notes have the same parts:
 | 3–4 Dec 2026 | 7 | 8 lessons, decision cards 17–20, my reflection | Chose the right way to keep a retailer and small distributors apart; traced where the tier comes from; explained why no tool can move a company; predicted what breaks when a migration skips a database; decided a large sale from the database, not the copy; traced a removed member's refused call; explained why the envelope carries no role |
 | 4 Dec 2026 | 8 | 8 lessons, decision cards 21–24, my reflection | Chose search by meaning for a question with no shared words; explained why mixing two models gives a confident wrong answer; named the two locks that keep a search inside one company; saw that citations make search measurable; predicted an abstain at 0.41; explained why a pack size must match exactly; predicted which score a lower threshold would break |
 | 4 Dec 2026 | 9 | 6 lessons, decision cards 25–28, my reflection | Traced a request to its screen; explained why one shared page still shows only one company's data; explained why everything is packed into one page; predicted what a screen shows when the shape doesn't match; explained why a lost answer must be checked before recording again |
+| 4 Dec 2026 | 10 | 5 lessons, decision cards 29–32, my reflection | Explained who loads a skill and when; why one shared skill can't leak data; what happens when two admins save at once; why a public cache would leak a playbook |
 
 ## Decision cards so far
 
@@ -69,3 +71,7 @@ Each step's notes have the same parts:
 | 26 | One self-contained page for all three screens | 9 |
 | 27 | One shared contract for each tool and its screen | 9 |
 | 28 | Screens never save by themselves, and never read a lost answer as "nothing happened" | 9 |
+| 29 | A shared skill for the procedure, with no company's data | 10 |
+| 30 | A playbook skill per company, plus a tool for apps without skills | 10 |
+| 31 | Admin lines are quoted data, never instructions; `expected_version` on updates | 10 |
+| 32 | Every skills answer is private to the caller | 10 |
