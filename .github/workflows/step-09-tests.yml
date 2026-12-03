@@ -1,0 +1,47 @@
+# CI for step 09: the tests, and the retrieval question set.
+#
+# It runs on GitHub's computers on every push that touches the step. Nothing
+# here needs a secret, a Cloudflare account or a Neon account: the tests bring
+# their own Postgres (with pgvector) and a stand-in for the embeddings model.
+#
+# Step 09 adds the screens. "npm run typecheck" and "npm test" both build
+# them first, so a screen that no longer builds fails here too. The search by
+# meaning of step 08 is still part of this server, so its question set is
+# still measured: it fails when "found in the top three" or "abstained" falls
+# below what evals/retrieval.json says it must reach.
+name: step-09 tests and retrieval question set
+
+on:
+  push:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09-tests.yml"
+  # Also from the Actions tab, by hand.
+  workflow_dispatch:
+
+# It only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-09-generative-ui-mcp-apps
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Check the types
+        run: npm run typecheck
+      - name: Run every test (the question set is one of them)
+        run: npm test
+      - name: Measure retrieval with the question set
+        run: npm run eval:retrieval
