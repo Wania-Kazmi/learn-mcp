@@ -18,7 +18,7 @@ Each step's notes have the same parts:
 | 3 | [Resources and Prompts](step-03-resources-and-prompts.md) | Explain tools, resources and prompts and who chooses each, give data an address, announce changes to clients, and choose the right one for a new feature and a real client |
 | 4 | [Sign-in, Companies and Roles](step-04-auth.md) | Explain authentication vs authorization, access tokens and how each call is checked, the OAuth sign-in flow with PKCE, KV vs D1, and how the company and role keep each user's notes private |
 | 5 | [Relational Databases with Neon](step-05-relational-databases.md) | Explain tables and keys, the three spreadsheet problems, 1NF to 3NF, why the model never writes SQL, and why the Worker's database user only reads |
-| 6 | Neon in Production | *Next* |
+| 6 | [Neon in Production](step-06-neon-production.md) (in progress) | Explain row-level security, how the database decides from the company note, shared connections through Hyperdrive, and why the note is wiped after every call |
 | 7 | Multi-Tenancy | |
 
 ## Study log
