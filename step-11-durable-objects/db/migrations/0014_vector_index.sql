@@ -1,0 +1,37 @@
+-- Migration 0014: a vector index on the policy passages.
+--
+-- WHAT AN INDEX IS FOR HERE. Without one, a search compares the question
+-- with every passage of the company and keeps the nearest three. That is
+-- exact, and for a few hundred passages it takes a fraction of a
+-- millisecond. An HNSW index is a web of links between embeddings that lets
+-- the database jump to the near ones without looking at the rest. It is
+-- faster on a large table, and it pays for that in two ways: it is
+-- APPROXIMATE (now and then it misses a passage that is truly nearer), and
+-- it takes more room than the table itself.
+--
+-- AT THIS SIZE IT IS NOT USED, AND THAT IS RIGHT. EXPLAIN shows the planner
+-- reading the company's passages through the primary key, which starts with
+-- the company, and sorting them: an exact search. NOTES.md has the plans.
+-- The index starts to matter when ONE company has many thousands of
+-- passages. It is created now, while the table is small and creating it
+-- takes a moment, so that it is there on that day.
+--
+-- "vector_cosine_ops" must match the sign the search uses, "<=>" (cosine
+-- distance). An index made for another distance would never be used.
+--
+-- ONE INDEX SERVES EVERY COMPANY, AND IT DOES NOT KNOW ABOUT COMPANIES. It
+-- finds the nearest passages of anybody, and the database then throws away
+-- the ones that are not the caller's. Nothing leaks: the "where org_id = $1"
+-- and row-level security are applied to what the index finds, as to any
+-- other row. But after that filter there can be FEWER than three left. So a
+-- search also sets "hnsw.iterative_scan" for its transaction, which tells
+-- the index to keep looking for the company's own passages (see
+-- for-tenant.ts, and the trial in NOTES.md). It does not look for ever:
+-- pgvector stops after "hnsw.max_scan_tuples" passages, 20,000 unless that
+-- is changed. A company far larger than this table is today would need its
+-- own index, or a table of its own.
+create index policy_passages_embedding_hnsw on policy_passages using hnsw (embedding vector_cosine_ops);
+
+-- The products get no vector index. A catalogue has hundreds of products,
+-- not hundreds of thousands, and comparing all of one company's
+-- descriptions is exact and fast.

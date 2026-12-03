@@ -1,0 +1,31 @@
+// Arguments that are right for each tool of this server.
+//
+// Tests that try something on EVERY tool use them: with right arguments, the
+// thing being tried is the only reason a call can be refused. A test in
+// tests/tenancy/cross-tenant.test.ts checks that this list names exactly the
+// tools the server has, so a new tool cannot be left out.
+
+export const GOOD_ARGUMENTS: Record<string, Record<string, unknown>> = {
+  describe_schema: {},
+  answer_business_question: { question: "monthly_revenue" },
+  list_orders: {},
+  get_order: { order_no: "SO-1001" },
+  get_sales_summary: { group_by: "month" },
+  create_order: { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] },
+  list_company_members: {},
+  list_my_companies: {},
+  get_company_settings: {},
+  update_company_settings: { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 20_000 },
+  get_company_playbook: {},
+  update_company_playbook: { sales_targets: ["A target that is only here for this test"], product_terms: [], sign_off_steps: [], expected_version: 0 },
+  invite_member: { email: "somebody@example.com" },
+  remove_member: { email: "somebody@example.com" },
+  search_sales_policy: { question: "How much discount can I give?" },
+  find_products: { looking_for: "something to wash clothes with" },
+  add_policy_document: { document_id: "trial", title: "Trial policy", text: "1. A rule that is only here for this test." },
+  open_order_form: {},
+  add_to_draft: { items: [{ product: "Cooking Oil 5L", quantity: 1 }] },
+  view_draft: {},
+  clear_draft: {},
+  submit_draft: {},
+};
