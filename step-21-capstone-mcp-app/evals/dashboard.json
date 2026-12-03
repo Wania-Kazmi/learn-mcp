@@ -1,0 +1,797 @@
+{
+  "about": "Step 19's dashboard eval: 20 requests a sales manager or a salesperson might type, each with the tool, arguments and screen a right answer uses. 13 are answered by show_dashboard (an overview, a comparison, a forecast, a breakdown by category or city, slow products, or several views at once); 7 are guards that must still go to their own tools. One rule decides which answers are right (chosen on 2026-12-03, after the first run on the live server): a request to see something (\"show me\", \"as a table\", \"on one screen\", \"at a glance\", \"a chart would help\", \"a list I can look through\") gets a screen, and so does a request for several things at once, which only a dashboard answers in one call; a question with one answer may also be answered in words, by the tool that answers it. Each case's checks start with which of the three it is. npm run evals -- --set=dashboard runs them (scripts/evals.ts), and test/dashboard-evals.test.ts checks in CI that every case still fits the server and the rule.",
+  "mustPass": 18,
+  "system": "You are the assistant in a chat app. The user works for a small distributor in Pakistan and has connected Stockroom, their company's sales server, to this chat. Today is {today}.",
+  "cases": [
+    {
+      "id": "quarter-at-a-glance",
+      "persona": "sales manager",
+      "prompt": "How did we do last quarter? Give me the big picture.",
+      "checks": "Several things at once (the big picture): an overview of a quarter goes to show_dashboard, with its totals and their change against the quarter before.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "last_quarter"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "last_quarter"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "forecast-from-last-quarter",
+      "persona": "sales manager",
+      "prompt": "Show me last quarter's sales and a forecast for the next three months.",
+      "checks": "Asks to see (\"show me\"), several things at once: last quarter and the forecast go to show_dashboard, whose forecast view is the only tool that estimates, and says so.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "forecast"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "forecast"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      }
+    },
+    {
+      "id": "month-against-month",
+      "persona": "sales manager",
+      "prompt": "Compare last month with the month before. Are we up or down?",
+      "checks": "A question with one answer: show_dashboard's totals, each with its change, or the two months side by side from get_sales_summary or answer_business_question.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "last_month"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "last_month"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        },
+        {
+          "tool": "get_sales_summary",
+          "arguments": {
+            "group_by": "month",
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "group_by": "month",
+            "from_date": "2026-10-01",
+            "to_date": "2026-11-30"
+          },
+          "widget": "sales-chart"
+        },
+        {
+          "tool": "get_sales_summary",
+          "arguments": {
+            "group_by": "month",
+            "period": "last_3_months"
+          },
+          "example": {
+            "group_by": "month",
+            "period": "last_3_months"
+          },
+          "widget": "sales-chart"
+        },
+        {
+          "tool": "answer_business_question",
+          "arguments": {
+            "question": "monthly_revenue",
+            "period": "last_3_months"
+          },
+          "example": {
+            "question": "monthly_revenue",
+            "period": "last_3_months"
+          },
+          "widget": null
+        }
+      ]
+    },
+    {
+      "id": "categories-this-year",
+      "persona": "sales manager",
+      "prompt": "Which product categories bring in the most money this year?",
+      "checks": "A question with one answer: show_dashboard's breakdown by category, or answer_business_question's revenue_by_category in words.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "by_category"
+            }
+          ],
+          "period": "this_year"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "by_category"
+            }
+          ],
+          "period": "this_year"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "by_category"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "by_category"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        },
+        {
+          "tool": "answer_business_question",
+          "arguments": {
+            "question": "revenue_by_category",
+            "period": "this_year"
+          },
+          "example": {
+            "question": "revenue_by_category",
+            "period": "this_year"
+          },
+          "widget": null
+        }
+      ]
+    },
+    {
+      "id": "sales-by-city",
+      "persona": "sales manager",
+      "prompt": "Where do our sales come from? Break this year down by city.",
+      "checks": "A question with one answer: show_dashboard's breakdown by city, or answer_business_question's revenue_by_city in words.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "by_city"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "by_city"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "answer_business_question",
+          "arguments": {
+            "question": "revenue_by_city",
+            "period": "this_year"
+          },
+          "example": {
+            "question": "revenue_by_city",
+            "period": "this_year"
+          },
+          "widget": null
+        }
+      ]
+    },
+    {
+      "id": "slow-sellers-on-screen",
+      "persona": "sales manager",
+      "prompt": "Which products are hardly selling? Show me a list I can look through.",
+      "checks": "Asks to see (\"a list I can look through\"): show_dashboard's slow_products view, a table. An answer in words is not enough.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "slow_products"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "slow_products"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      }
+    },
+    {
+      "id": "what-needs-my-attention",
+      "persona": "staff",
+      "prompt": "What needs my attention today? My draft, my imports, any reports, and what happened lately.",
+      "checks": "Several things at once: the person's draft, imports, reports and events go to one dashboard.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "my_draft"
+            },
+            {
+              "show": "my_imports"
+            },
+            {
+              "show": "reports"
+            },
+            {
+              "show": "recent_events"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "my_draft"
+            },
+            {
+              "show": "my_imports"
+            },
+            {
+              "show": "reports"
+            },
+            {
+              "show": "recent_events"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      }
+    },
+    {
+      "id": "this-quarter-on-one-screen",
+      "persona": "sales manager",
+      "prompt": "Put this quarter so far on one screen: the totals, the best products and the best customers.",
+      "checks": "Asks to see (\"on one screen\"), several things at once: one dashboard, not three calls.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "by_product"
+            },
+            {
+              "show": "by_customer"
+            }
+          ],
+          "period": "this_quarter"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "by_product"
+            },
+            {
+              "show": "by_customer"
+            }
+          ],
+          "period": "this_quarter"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_product"
+              },
+              {
+                "show": "by_customer"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_product"
+              },
+              {
+                "show": "by_customer"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "customers-as-a-table",
+      "persona": "sales manager",
+      "prompt": "Show me our top 10 customers this year as a table, with the exact figures.",
+      "checks": "Asks to see (\"as a table\"): show_dashboard's table form, or get_sales_summary's chart. An answer in words is not enough.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "by_customer",
+              "as": "table"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "by_customer",
+              "as": "table",
+              "limit": 10
+            }
+          ]
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "get_sales_summary",
+          "arguments": {
+            "group_by": "customer"
+          },
+          "example": {
+            "group_by": "customer",
+            "period": "this_year",
+            "limit": 10
+          },
+          "widget": "sales-chart"
+        }
+      ]
+    },
+    {
+      "id": "next-three-months",
+      "persona": "sales manager",
+      "prompt": "What will our sales look like over the next three months?",
+      "checks": "A question that only the forecast answers: show_dashboard's forecast view, which says it is an estimate.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "forecast"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "forecast"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      }
+    },
+    {
+      "id": "year-so-far",
+      "persona": "sales manager",
+      "prompt": "This year so far against the same time last year: revenue, orders, all of it on one screen.",
+      "checks": "Asks to see (\"on one screen\"): this year to date against the same days of last year, on the totals' cards.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "this_year"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ],
+          "period": "this_year"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "last-month-and-its-orders",
+      "persona": "sales manager",
+      "prompt": "Give me last month at a glance: the totals and the newest orders.",
+      "checks": "Asks to see (\"at a glance\"), several things at once: totals and a list of orders go to one dashboard.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "recent_orders"
+            }
+          ],
+          "period": "last_month"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "recent_orders"
+            }
+          ],
+          "period": "last_month"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "recent_orders"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "recent_orders"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "quarter-month-by-month",
+      "persona": "sales manager",
+      "prompt": "Last quarter month by month, with the totals and how they compare with the quarter before.",
+      "checks": "Several things at once: a time's months, its totals and their change against the quarter before go to one dashboard.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "by_month"
+            }
+          ],
+          "period": "last_quarter"
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "by_month"
+            }
+          ],
+          "period": "last_quarter"
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month"
+              }
+            ],
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month"
+              }
+            ],
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30"
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "guard-sales-by-month",
+      "persona": "sales manager",
+      "prompt": "How have our sales gone month by month this year? A chart would help.",
+      "checks": "Asks to see (\"a chart would help\"), one breakdown by month: get_sales_summary and its chart, not the dashboard.",
+      "expected": {
+        "tool": "get_sales_summary",
+        "arguments": {
+          "group_by": "month"
+        },
+        "example": {
+          "group_by": "month",
+          "period": "this_year"
+        },
+        "widget": "sales-chart"
+      }
+    },
+    {
+      "id": "guard-top-customers",
+      "persona": "sales manager",
+      "prompt": "Who are our top customers this year?",
+      "checks": "A question with one answer, one breakdown by customer: get_sales_summary and its chart, or answer_business_question's best_customers in words; never the dashboard.",
+      "expected": {
+        "tool": "get_sales_summary",
+        "arguments": {
+          "group_by": "customer"
+        },
+        "example": {
+          "group_by": "customer",
+          "period": "this_year"
+        },
+        "widget": "sales-chart"
+      },
+      "also_right": [
+        {
+          "tool": "answer_business_question",
+          "arguments": {
+            "question": "best_customers",
+            "period": "this_year"
+          },
+          "example": {
+            "question": "best_customers",
+            "period": "this_year"
+          },
+          "widget": null
+        }
+      ]
+    },
+    {
+      "id": "guard-a-customers-orders",
+      "persona": "staff",
+      "prompt": "Show me the orders Lahore Traders placed last month.",
+      "checks": "Asks to see (\"show me\"), browsing orders: list_orders and its table, not the dashboard.",
+      "expected": {
+        "tool": "list_orders",
+        "arguments": {
+          "customer": {
+            "includes": "lahore"
+          },
+          "period": "last_month"
+        },
+        "example": {
+          "customer": "Lahore Traders",
+          "period": "last_month"
+        },
+        "widget": "orders-table"
+      },
+      "also_right": [
+        {
+          "tool": "list_orders",
+          "arguments": {
+            "customer": {
+              "includes": "lahore"
+            },
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "customer": "Lahore Traders",
+            "from_date": "2026-11-01",
+            "to_date": "2026-11-30"
+          },
+          "widget": "orders-table"
+        }
+      ]
+    },
+    {
+      "id": "guard-the-draft",
+      "persona": "staff",
+      "prompt": "What's on my draft order right now?",
+      "checks": "A question with one answer: the draft alone stays with view_draft.",
+      "expected": {
+        "tool": "view_draft",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "guard-the-import",
+      "persona": "staff",
+      "prompt": "Did my order import finish? How many rows failed?",
+      "checks": "A question with one answer: one import stays with get_import_status.",
+      "expected": {
+        "tool": "get_import_status",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "guard-the-report",
+      "persona": "sales manager",
+      "prompt": "How far along is the sales report I started?",
+      "checks": "A question with one answer: one report stays with get_report_status and its progress screen.",
+      "expected": {
+        "tool": "get_report_status",
+        "arguments": {},
+        "example": {},
+        "widget": "task-status"
+      }
+    },
+    {
+      "id": "guard-a-new-order",
+      "persona": "staff",
+      "prompt": "I want to type in a new order for Karachi Foods.",
+      "checks": "Asks to act: entering an order stays with open_order_form and its form.",
+      "expected": {
+        "tool": "open_order_form",
+        "arguments": {
+          "customer": {
+            "includes": "karachi"
+          }
+        },
+        "example": {
+          "customer": "Karachi Foods"
+        },
+        "widget": "order-form"
+      }
+    }
+  ]
+}

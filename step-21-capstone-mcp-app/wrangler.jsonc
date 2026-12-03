@@ -1,0 +1,350 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-21",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The screens (widgets/) are built into one page before Wrangler bundles
+  // the Worker, on "npm run dev" and on "npm run deploy". The Worker imports
+  // that page as text (see src/widgets.ts). While "npm run dev" runs, a
+  // change in widgets/ builds it again, and so does a change in src/, because
+  // the page also holds the contract (src/widget-contract.ts).
+  "build": {
+    "command": "npm run build:widgets",
+    "watch_dir": ["widgets", "src"]
+  },
+
+  // The shared skill is a folder of Markdown files (skills/). A Worker has
+  // no folder to read from when it runs, so the bundler hands each file to
+  // the code as text (see src/skill-files.ts).
+  //
+  // The pattern is "any .md file", not "skills/**/*.md". Wrangler matches a
+  // pattern against the path as seen from the folder of "main", which is
+  // src/, and from there the skills are at "../skills/...". The narrower
+  // pattern matched nothing, and the bundler stopped with "No loader is
+  // configured for .md files". The tests did not notice: they are bundled by
+  // another tool. Only "npm run dev" and a dry run of the deploy showed it.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
+  ],
+
+  // The day this step was created, in UTC. It needs the runtime of wrangler
+  // 4.170.0 (workerd of 2026-11-29): steps 17 and 18, on wrangler 4.168.0,
+  // had to stop at 2026-11-30, because "npm run dev" refuses a date the
+  // runtime does not know yet. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-12-03",
+
+  // This Worker answers at one public address only: its workers.dev address.
+  // Preview addresses are off, because a sign-in server should not also be
+  // reachable at other addresses that nobody is watching.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Workers Logs. Cloudflare keeps the lines this Worker writes to its log,
+  // and the outcome of each request, for a few days. They can be read in the
+  // dashboard afterwards. Without this, a failure can only be seen by
+  // somebody who is watching at that moment (wrangler tail). On 30 November
+  // 2026 a person got the platform's raw error page while connecting, and
+  // its cause could only be worked out from the timing.
+  //
+  // The address of a request is kept without the part after "?". That part
+  // can carry a signed sign-in request or a one-time code. The lines the
+  // Worker writes itself never hold a token, an input or a row.
+  // On the Free plan this costs nothing: past the plan's daily limit, lines
+  // are simply not kept.
+  //
+  // Traces (step 17): every request as a trace, with Cloudflare's own spans
+  // (fetch, D1, KV, the Durable Object, queue sends, the rate limiter) and
+  // the server's custom spans (src/spans.ts: each tool call, each Postgres
+  // connection and transaction, the Workflow, Workers AI). Since 1 December
+  // 2026 logs and traces share one allowance: on the Free plan 0.5 GB a day,
+  // kept seven days. Past it, Cloudflare stops taking more until 00:00 UTC,
+  // and charges nothing. Every request is traced (a rate of 1): a busier
+  // server would trace a share of them, with a lower head_sampling_rate.
+  // Where to look: OBSERVABILITY.md.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
+  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
+  // The table definitions are the SQL files in migrations/.
+  // This step has its own database, so nothing here can change an earlier step's sign-in data.
+  //
+  // The sales data is not here. It lives in Postgres on Neon, which the code
+  // reaches through Hyperdrive, below. Its tables are the SQL files in db/migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-21-auth",
+      "database_id": "made-by-wrangler-d1-create",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Hyperdrive: Cloudflare's service that keeps connections to the sales
+  // database on Neon open and lends one to each request. A Worker starts
+  // fresh for every request, so it cannot keep connections itself.
+  //
+  // This Hyperdrive configuration holds the address and password of
+  // "stockroom_server", the database user that cannot skip row-level security
+  // (see db/migrations/0007_server_role.sql). The Worker only ever sees
+  // Hyperdrive's own address, as env.HYPERDRIVE.connectionString, so it has no
+  // way to connect as anybody else. Its query cache is off: see NOTES.md.
+  //
+  // "npm run db:server-access -- --hyperdrive --env=production" makes the configuration and
+  // writes its id here. The id is not a secret.
+  // On your own computer there is no Hyperdrive: "wrangler dev" connects
+  // straight to the address in .env (see .env.example).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "made-by-db-server-access"
+    },
+    // The database of one enterprise company, which has asked for a database
+    // of its own (see TENANCY.md). It is a second Hyperdrive configuration,
+    // made by the same script, for the same limited user, with its cache off
+    // as well. Which company uses it is written in the "tenants" table, not here.
+    {
+      "binding": "HYPERDRIVE_DEDICATED_1",
+      "id": "made-by-db-server-access-dedicated-1"
+    }
+  ],
+
+  // Workers KV: a small, fast store for things that are read often and
+  // change rarely. Here it remembers, for each company, which database its
+  // data lives in and what its settings are, so that those are not read from
+  // the database on every request. Every key starts with the company
+  // ("org:<orgId>:...") and is built by one helper (see src/tenant.ts).
+  // The database stays the source of truth: KV only holds a copy.
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_KV",
+      "id": "made-by-wrangler-kv-namespace-create"
+    }
+  ],
+
+  // Rate limiting (step 16): a limit on all of a person's calls to /mcp, 120
+  // units a minute (see src/call-limit.ts). Cloudflare keeps the counts; there
+  // is nothing to create first. The namespace is a number of this account's
+  // own choosing: two bindings with the same number share their counts, even
+  // in two Workers. So each step takes its own: 1801 for step 18, 1901 for
+  // step 19, 2001 for step 20, 2101 for step 21.
+  "ratelimits": [
+    {
+      "name": "MCP_CALLS",
+      "namespace_id": "2101",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
+
+  // Durable Objects: a class of which Cloudflare runs one instance for each
+  // name, each with storage of its own. This Worker has one such class,
+  // UserState (src/user-state.ts): one instance for each person in each
+  // company, holding that person's draft order and their count of calls that
+  // change something. The code reaches it as env.USER_STATE, and always by
+  // the name "org:<orgId>:user:<userId>" (see src/my-state.ts).
+  //
+  // "bindings" gives the Worker the way to the class. "migrations" declares
+  // that the class exists and that its storage is SQLite, the kind the Free
+  // plan allows ("new_sqlite_classes"). Cloudflare makes the place for its
+  // objects on the first "wrangler deploy".
+  //
+  // WHY "migrations" AND NOT "exports" (step 18). Steps 11 to 17 declared the
+  // class under "exports", the newer way. But Cloudflare does not allow
+  // GRADUAL deployments for a Worker that uses "exports" ("wrangler versions
+  // upload" refuses it), and step 18 releases to production a share of the
+  // traffic at a time (see RELEASES.md). With "migrations", gradual
+  // deployments work, as long as no migration is waiting: a release that
+  // adds, renames or deletes a class goes out with a plain "npm run deploy".
+  // A Worker deployed with "migrations" can move to "exports" later (giving up
+  // gradual releases); one deployed with "exports" cannot come back. So this
+  // was chosen before step 18's first deploy.
+  //
+  // TO REMOVE THE CLASS LATER, a new migration with "deleted_classes" is
+  // added below the first. That deletes every object's storage for good.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_STATE",
+        "class_name": "UserState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserState"]
+    }
+  ],
+
+  // The year-end sales report (step 13): one run of this Workflow for each
+  // report (see src/sales-report-workflow.ts). The bootcamp calls it
+  // generate_sales_report. A Workflow's name is unique in the Cloudflare
+  // account, like a queue's, so it starts with the Worker's name.
+  "workflows": [
+    {
+      "name": "learn-mcp-step-21-generate-sales-report",
+      "binding": "SALES_REPORTS",
+      "class_name": "GenerateSalesReport"
+    }
+  ],
+
+  // Queues (step 12): background work for bulk imports of orders.
+  //
+  // bulk_import_orders puts the rows of a file on the first queue, 10 rows to
+  // a message, and answers at once. Cloudflare then hands the messages back
+  // to this same Worker's queue() handler, a few at a time, and the rows are
+  // imported in the background (see src/import-consumer.ts).
+  //
+  // The names carry the Worker's name, because a queue has one consumer and
+  // every step is its own Worker. They must be the names in
+  // src/import-queue.ts and src/event-queue.ts: a test checks that.
+  //
+  // Step 15 adds a second pair: the deliveries of the company's events to
+  // webhook subscriptions (see src/event-queue.ts).
+  "queues": {
+    "producers": [
+      {
+        "queue": "learn-mcp-step-21-order-imports",
+        "binding": "ORDER_IMPORTS"
+      },
+      {
+        "queue": "learn-mcp-step-21-events",
+        "binding": "EVENT_DELIVERIES"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-21-order-imports",
+        // One message (10 rows) for each invocation. On the Free plan one
+        // invocation has 10 ms of CPU time, 50 subrequests and 50 D1 queries,
+        // and every row costs a D1 query and a transaction (see src/csv.ts).
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        // At most two invocations at once. Rows of one company take turns at
+        // its order numbers, and a free Neon database is small: two at a
+        // time keep an import of 500 rows from crowding everything else out.
+        "max_concurrency": 2,
+        // A message that fails is tried again three times, waiting a little
+        // longer each time (see retryDelay in src/import-consumer.ts). Then it
+        // goes to the dead-letter queue.
+        "max_retries": 3,
+        "dead_letter_queue": "learn-mcp-step-21-order-imports-dlq"
+      },
+      {
+        // The dead-letter queue. Its consumer marks the import of each message
+        // as stalled, so that the import's status says what happened (see
+        // consumeDeadImports in src/import-consumer.ts).
+        "queue": "learn-mcp-step-21-order-imports-dlq",
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        "max_retries": 3
+      },
+      {
+        // Event deliveries. One message for each invocation: the Free plan
+        // allows 50 calls out of one invocation, and a hand-out takes about 20
+        // (three for each of its 5 people, the company's object, the database
+        // and the queue), a POST about 6 (the person's object twice, the
+        // sign-in database, two DNS lookups and the POST). A message waits at
+        // most a second, so an event goes out within seconds.
+        "queue": "learn-mcp-step-21-events",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_concurrency": 2,
+        // The consumer tries a failed POST again by itself, 5 times in all
+        // (DELIVERY_TRIES in src/event-queue.ts). These retries are for a
+        // message whose handling itself failed: then the dead-letter queue.
+        "max_retries": 5,
+        "dead_letter_queue": "learn-mcp-step-21-events-dlq"
+      },
+      {
+        // Its dead-letter queue: a delivery that kept failing is given up, so
+        // that it no longer holds back the subscription's cursor (see
+        // consumeDeadEvents in src/event-queue.ts).
+        "queue": "learn-mcp-step-21-events-dlq",
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        "max_retries": 3
+      }
+    ]
+  },
+
+  // Where the Worker runs: next to the sales database, which is in Neon's
+  // Singapore region on AWS. One tool call makes several trips to the
+  // database (begin, set the company, the queries, commit). From a Cloudflare
+  // location near the client, every one of those trips crosses the distance to
+  // Singapore. From here only the first trip, from the client, is long.
+  // Hyperdrive shortens opening a connection. This shortens every query.
+  "placement": {
+    "region": "aws:ap-southeast-1"
+  },
+
+  // Workers AI: Cloudflare runs the model that turns a text into an
+  // embedding, the 1,024 numbers that search by meaning compares (see
+  // src/embed.ts). The model is bge-m3. The Worker reaches it through this
+  // binding, as env.AI, so it holds no API key for it.
+  // It is never used in the tests: they use a stand-in that needs no
+  // network (see src/test-embedder.ts).
+  // On the Free plan the model has a daily allowance. Past it, a call fails
+  // with an error. It does not turn into a bill.
+  // "remote" says so openly: the model always runs on Cloudflare, also when
+  // the Worker itself runs on your own computer (npm run dev).
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+
+  // The public address of this Worker. Every token is made for this exact
+  // address, so it must match the URL that clients connect to.
+  // On your own computer, .dev.vars replaces it with http://localhost:8787.
+  // It is not a secret. The secrets below are never written here.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-21.translator4.workers.dev",
+    // The Stripe price of each paid plan (step 20, see src/plans.ts and src/stripe.ts). Not secrets: anyone who pays
+    // sees them. "npm run stripe:setup" makes the two prices in Stripe's test mode and writes their ids here. Until
+    // then, the server says payments are not set up and charges nothing.
+    "STRIPE_PRICE_PRO": "set-by-npm-run-stripe-setup",
+    "STRIPE_PRICE_TEAM": "set-by-npm-run-stripe-setup",
+    // The settings of Stripe's customer portal, where a company that pays already changes its plan, its card, or
+    // cancels (step 20). Made by "npm run stripe:setup" too; not a secret.
+    "STRIPE_PORTAL_CONFIGURATION": "set-by-npm-run-stripe-setup",
+    // Whether an admin is offered an upgrade: "on", or "off" for a listing that may not sell, such as a plugin in
+    // ChatGPT's directory (OpenAI's plugin guidelines, 5.1). The limits are the same either way. Apps from the sites in
+    // NO_OFFER_SITES (src/billing-links.ts) are never offered one (step 20).
+    "UPGRADE_OFFERS": "on"
+  },
+
+  // The names of the secrets this Worker needs. Only the names are written here.
+  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
+  //   BETTER_AUTH_SECRET   protects sessions and the token signing keys.
+  //   CONFIRMATION_SECRET  signs the confirmations of destructive tools (step 16,
+  //                        see src/confirmations.ts). A secret of its own, so
+  //                        that either can be replaced without the other.
+  //   STRIPE_SECRET_KEY    Stripe's TEST-mode secret key (step 20, see src/stripe.ts):
+  //                        it makes Checkout Sessions. A live key is refused.
+  //   STRIPE_WEBHOOK_SECRET  the signing secret of the webhook endpoint in
+  //                        Stripe's dashboard: it checks every event (step 20).
+  // There is no database password among them: Hyperdrive holds it.
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "CONFIRMATION_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+  }
+
+  // ONE ENVIRONMENT (steps 19 to 21, see PRODUCTION.md). Step 18 ran staging
+  // and production as two Workers that share nothing. Step 19 ran production
+  // only, because its Cloudflare account had no Hyperdrive configurations
+  // left for a staging, and step 20, a copy of it, kept that one
+  // environment. Step 21 starts as a copy of step 20, so it starts with one
+  // environment too: the capstone's brief asks for a staging again, and that
+  // comes with the product's own setup. "npm run deploy" deploys this, and
+  // "npm run dev" runs it on your own computer.
+}

@@ -1,0 +1,22 @@
+{
+  // The screens run in a browser, not in the Worker. They are checked with
+  // the browser's types (the DOM) and JSX, which the Worker's own tsconfig
+  // must not have: the two sets of types name the same things differently.
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "skipLibCheck": true,
+
+    // <Table /> in a .tsx file becomes a call into React, with no import needed.
+    "jsx": "react-jsx",
+    // No Worker types and no Node types in here.
+    "types": []
+  },
+  "include": ["."]
+}

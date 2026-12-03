@@ -1,0 +1,19 @@
+{
+  "about": "Product questions, measured with the real model only ('npm run eval:retrieval -- --real'). They are for choosing the product threshold and for deciding whether search by words is worth having beside search by meaning. Nothing fails on them. 'expect' is the product that should come back, or 'nothing'. The three marked 'code' ask by a pack size, as a user who reads it off a box would.",
+  "questions": [
+    { "lookingFor": "something to wash clothes with", "expect": "Laundry Detergent 3kg" },
+    { "lookingFor": "a cold drink for a party", "expect": "Mango Juice 1L x12" },
+    { "lookingFor": "what can I use to light the stove", "expect": "Matchboxes x10" },
+    { "lookingFor": "flour for making bread", "expect": "Wheat Flour 10kg" },
+    { "lookingFor": "something to make food spicy", "expect": "Red Chilli Powder 400g" },
+    { "lookingFor": "something to clean the plates after dinner", "expect": "Dish Soap 1L" },
+
+    { "lookingFor": "950g", "expect": "Black Tea 950g", "kind": "code" },
+    { "lookingFor": "x10", "expect": "Matchboxes x10", "kind": "code" },
+    { "lookingFor": "5L", "expect": "Cooking Oil 5L", "kind": "code" },
+
+    { "lookingFor": "a laptop charger", "expect": "nothing" },
+    { "lookingFor": "office chairs", "expect": "nothing" },
+    { "lookingFor": "something for keeping vaccines cold", "expect": "nothing" }
+  ]
+}

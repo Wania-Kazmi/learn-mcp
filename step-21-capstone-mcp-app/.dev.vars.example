@@ -1,0 +1,68 @@
+# Copy this file to .dev.vars and fill in the values. Never commit .dev.vars.
+# The Worker reads these when it runs on your own computer (npm run dev).
+
+# Where the Worker runs on your own computer.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The sign-in server's secret key, at least 32 characters.
+# It is left empty on purpose: the Worker refuses to start until you put your
+# own here, so nobody can run with a secret that is printed in this file.
+# Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# The key that signs the confirmations of destructive tools (step 16), at
+# least 32 characters, and not the same as the one above. Empty on purpose too.
+# Make one with: openssl rand -base64 32
+CONFIRMATION_SECRET=
+
+# Stripe, TEST MODE ONLY (step 20, see src/stripe.ts). Paste your own Stripe
+# test secret key here (it starts with sk_test_), never in a prompt or a chat,
+# and never commit it. The server refuses a live key. "npm run stripe:setup"
+# reads it from here to make the two plans' prices.
+STRIPE_SECRET_KEY=
+# The secret that signs Stripe's webhook events. On your own computer, any
+# long random value: the local tests and scripts sign their own events with
+# it. Make one with: echo "whsec_$(openssl rand -hex 32)"
+# On Cloudflare it is the signing secret Stripe shows for the webhook
+# endpoint, set with "npx wrangler secret put STRIPE_WEBHOOK_SECRET".
+STRIPE_WEBHOOK_SECRET=
+
+# There is no database address here. On your own computer the Worker reaches
+# the sales database with the line that "npm run db:server-access" writes
+# into .env (see .env.example).
+
+# ---- Only for "npm run evals" (step 17). The Worker never reads these. ----
+# An API key from the Claude Console (https://platform.claude.com), for the
+# automated eval run through the Claude API. Every run costs money
+# (scripts/evals.ts says how much each run cost). Not needed with
+# "npm run evals -- --via=claude-code", which uses your Claude login instead.
+# Empty on purpose: paste your own here, never in a prompt or a chat, and
+# never commit it.
+ANTHROPIC_API_KEY=
+
+# The person the evals sign in as, the app they connect as, and the
+# environment they exist on (EVAL_ENV). Do not make these up:
+# "npm run evals:user -- --env=production" signs up a new eval user, registers the
+# app, and writes all four lines for you. The scripts refuse to use them on
+# another environment than EVAL_ENV.
+EVAL_EMAIL=
+EVAL_PASSWORD=
+EVAL_CLIENT_ID=
+EVAL_ENV=
+
+# Step 18: the second company's admin, for "npm run check:isolation". Made by
+# "npm run evals:user -- --env=production --rival". Do not make these up either.
+# Steps 19 to 21 have production only, so the eval user and the rival live there, each
+# in a company of their own; they work only on the server they were made on.
+RIVAL_EMAIL=
+RIVAL_PASSWORD=
+
+# Optional. The model the evals ask (default claude-opus-5-5) and its effort
+# (default medium), and the server (default: the address in wrangler.jsonc).
+# EVAL_MODEL=claude-opus-5-5
+# EVAL_EFFORT=medium
+# EVAL_SERVER_URL is only for a server that is not in wrangler.jsonc, such as
+# one on your own computer (http://localhost:8787). For this step's server,
+# leave it out and pass --env=production: the scripts read the
+# address from wrangler.jsonc, and they refuse to run with both.
+# EVAL_SERVER_URL=http://localhost:8787
