@@ -1,0 +1,55 @@
+# CI for step 14: the types, the bundle, the tests, and the retrieval question set.
+#
+# It runs on GitHub's computers on every push that touches the step. Nothing
+# here needs a secret, a Cloudflare account or a Neon account: the tests bring
+# their own Postgres (with pgvector), a stand-in for the embeddings model, and
+# the Workers runtime, which runs the step's Durable Object, its queue
+# consumer and its Workflow.
+#
+# Step 14 puts the MCP Tasks extension on the Workflow of step 13: a report is
+# a task that a chat app follows with tasks/get, answers with tasks/update and
+# stops with tasks/cancel. The tests check what the server sends against the
+# extension's own package, @modelcontextprotocol/ext-tasks.
+#
+# The Workflow of step 13, the queue of step 12, the Durable Object of step 11,
+# the skills of step 10, the screens of step 9 and the search by meaning of
+# step 8 are still part of this server, so the bundle is still checked and the
+# question set is still measured.
+name: step-14 tests, bundle and retrieval question set
+
+on:
+  push:
+    paths:
+      - "step-14-tasks/**"
+      - ".github/workflows/step-14-tests.yml"
+  # Also from the Actions tab, by hand.
+  workflow_dispatch:
+
+# It only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-14-tasks
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-14-tasks/package-lock.json
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Check the types
+        run: npm run typecheck
+      - name: Bundle the Worker as a deploy would, without deploying
+        run: npm run check:bundle
+      - name: Run every test (the question set is one of them)
+        run: npm test
+      - name: Measure retrieval with the question set
+        run: npm run eval:retrieval
