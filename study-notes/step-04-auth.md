@@ -30,8 +30,6 @@
 - **Who is calling.** The user and company come from the verified token; the role is read from D1 on every call, so a removed or demoted person loses access on the very next call.
 - **How notes stay private.** Every key starts `org:<company>:user:<user>:`, built in one place; another user's note answers exactly like a missing one.
 
-**My defence chain for Step 4** (tenant isolation): company chosen when connecting → written into the token as `org_id` → read in `caller.ts` → placed at the start of every note's key → proven by `test/isolation.test.ts`.
-
 ---
 
 ## Lesson 1: Why sign-in? Who you are vs what you may do
@@ -506,10 +504,6 @@ if (caller.role !== "admin") → "Not allowed (403 Forbidden): only an admin of 
 | 7 | **Role read from D1 on every call**, not written on the pass | A removed or demoted person loses access on the **next call**, not when the pass expires |
 | 8 | **Company only from the pass**, never from tool input | Claude can't be tricked into asking for "company B's notes" |
 
-**🎥 For the Step 4 defence video.** The grader asks for **one tenant-isolation decision**. For Step 4, explain this chain in your own words:
-
-> company chosen when connecting → written on the pass (`org_id`) → read in `caller.ts` → put at the start of every note's label → proven by `test/isolation.test.ts`
-
 ### My discussion
 
 > **I asked:** "Explain it more: company chosen when connecting → written on the pass (org_id) → read in caller.ts → put at the start of every note's label → proven by test/isolation.test.ts"
@@ -687,12 +681,6 @@ The expiry check fails, the server answers `401`, and Claude uses its refresh to
 <summary>8. Why is the role not written into the token?</summary>
 
 A token cannot be taken back. Reading the role from D1 on every call means a removal or demotion applies on the next call.
-</details>
-
-<details>
-<summary>9. Explain one tenant-isolation decision for the defence.</summary>
-
-Company chosen when connecting → token `org_id` → `caller.ts` → start of every note key → proven by `test/isolation.test.ts`. *(In my own words — a read-out script does not count.)*
 </details>
 
 ---

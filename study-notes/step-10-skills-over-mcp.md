@@ -229,8 +229,6 @@ Skills over MCP is a **Beta** extension, and apps are still adding it. From the 
 | **31** | **Typed lines are quoted data, never instructions**; `expected_version` on updates | 📘 Bootcamp asked for quoted data; 🤖 `expected_version` added after the second model's review | Stops prompt injection and silent overwrites | Admins can't use special characters in their lines |
 | **32** | **Every skills answer is `cacheScope: "private"`**, for 1 minute | 📘 Bootcamp (`AGENTS.md`: any caller-dependent result is returned with `cacheScope: "private"`) | No shared cache can hand one company's playbook to another | Nothing can be cached for everyone |
 
-**My defence point for Step 10 (milestone):** *the shared skill is a procedure with no data; the playbook is written per company from its own Neon row, through the same tenant context and row-level security; the admin's lines are quoted as data, never instructions; every answer is private to the caller — and `tests/tenancy/skills.test.ts` checks all three doors (`skills/list`, `skills/get`, `resources/read`).*
-
 ---
 
 ## My reflection (in my own words)

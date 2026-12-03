@@ -36,8 +36,6 @@
 - *If one Worker can handle many requests, why make a new server for each one?* — Because the problem is the shared `McpServer` object, not the Worker.
 - *Is this an architectural decision?* — Yes: one line of code, but it decides whether the server works for 1 user or 10,000.
 
-**For my defence:** explain in my own words why `index.ts:6` passes `createServer` (the recipe) rather than one ready-made server.
-
 ---
 
 ## Lesson 1: What is MCP?

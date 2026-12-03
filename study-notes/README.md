@@ -23,6 +23,7 @@ Each step's notes have the same parts:
 | 8 | [Search by Meaning with pgvector](step-08-semantic-search-pgvector.md) | Explain search by meaning vs words, embeddings and the same-model rule, pgvector in the same tables under row-level security, citing document and line, abstaining below a measured threshold, hybrid product search, and the question set in CI |
 | 9 | [Generative UI with MCP Apps](step-09-generative-ui-mcp-apps.md) | Explain how a tool gets a screen (`ui://` page and `resourceUri`), why the page is an empty shell and still private, the one self-contained bundle, the shared contract, and why the order form never records by itself |
 | 10 | [Skills over MCP](step-10-skills-over-mcp.md) | Explain what a skill is and progressive disclosure, why a shared skill holds no data, the per-company playbook with quoted lines and `expected_version`, private caching, and the tool fallback for apps without skills |
+| 11 | [Per-user State with Durable Objects](step-11-durable-objects.md) | Explain what a Durable Object is and where state belongs, naming each object from verified ids, one draft becoming one order through a key, the exact per-person limit, and the alarm that cleans up |
 
 ## Study log
 
@@ -38,6 +39,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 8 | 8 lessons, decision cards 21–24, my reflection | Chose search by meaning for a question with no shared words; explained why mixing two models gives a confident wrong answer; named the two locks that keep a search inside one company; saw that citations make search measurable; predicted an abstain at 0.41; explained why a pack size must match exactly; predicted which score a lower threshold would break |
 | 4 Dec 2026 | 9 | 6 lessons, decision cards 25–28, my reflection | Traced a request to its screen; explained why one shared page still shows only one company's data; explained why everything is packed into one page; predicted what a screen shows when the shape doesn't match; explained why a lost answer must be checked before recording again |
 | 4 Dec 2026 | 10 | 5 lessons, decision cards 29–32, my reflection | Explained who loads a skill and when; why one shared skill can't leak data; what happens when two admins save at once; why a public cache would leak a playbook |
+| 4 Dec 2026 | 11 | 5 lessons, decision cards 33–36, my reflection | Explained why a draft can't live in KV; traced a person's two drafts in two companies; explained how a second press after a lost answer finds the first order; explained why Cloudflare's built-in limiter isn't exact enough |
 
 ## Decision cards so far
 
@@ -75,3 +77,7 @@ Each step's notes have the same parts:
 | 30 | A playbook skill per company, plus a tool for apps without skills | 10 |
 | 31 | Admin lines are quoted data, never instructions; `expected_version` on updates | 10 |
 | 32 | Every skills answer is private to the caller | 10 |
+| 33 | A Durable Object for drafts and counts | 11 |
+| 34 | Objects named from the verified company and person, in one place | 11 |
+| 35 | A key on every draft, and one order per key | 11 |
+| 36 | An exact per-person limit in the object | 11 |

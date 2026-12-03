@@ -222,3 +222,13 @@ Each finding was checked against the code before anything was changed.
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** Durable Objects that are one per name, one thing at a time; naming from verified ids. One draft becomes one order (the draft's key is saved on the order, and the database allows one order per key). They have the exact limit of 20 changes a minute per person, and drafts that are outdated are deleted by the Durable Object.
+
+**Hard:** How do Durable Objects behave, and what is their usage in our step? So what I learned is that Durable Objects are one tiny room with their own storage, and there is one room per name, where only one visitor at a time is allowed, and it sleeps and wakes.
+
+**Next on my own:** The Cloudflare Durable Objects docs (developers.cloudflare.com/durable-objects).
+
+The full version, and every lesson I studied for this step: [study-notes/step-11-durable-objects.md](../study-notes/step-11-durable-objects.md)

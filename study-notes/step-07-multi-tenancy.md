@@ -342,8 +342,6 @@ What the burglars try (12 groups, `TENANCY.md:156`), for example:
 | **19** | **The same migrations on every database** (`db:migrate:all`) | 📘 Bootcamp (`AGENTS.md`: migrations run across every tenant database) | Same tables, roles and rules everywhere, so the same code works in both | Every change must run on every database |
 | **20** | **One tenant context per request; helpers for every name; an envelope with no role** | 📘 Bootcamp (`AGENTS.md`: one tenant context per request, names built with the tenant helpers, the envelope re-checked) | The company can never be mistyped or forged, and later work re-checks authority | Later steps must always use the helpers |
 
-**My defence point for Step 7:** *the company comes only from the pass; the tenant router sends its queries to the right database; row-level security is on in both — and the cross-tenant suite, with a trap in each database, proves one company never reaches another.*
-
 ---
 
 ## My reflection (in my own words)

@@ -518,8 +518,6 @@ So if **one** rival row ever leaked into an answer, it would stand out at once.
 | **Why** | No tool changes or removes an order, so the Worker gets no right to |
 | **Trade-off** | A future tool that edits orders needs a new, carefully added right |
 
-**My defence point for Step 6:** *the company from the pass is set in the database for one transaction only, and row-level security refuses every other company's rows — the data matrix proves it, with each lock tested alone.*
-
 ---
 
 ## My reflection (in my own words)
@@ -608,5 +606,3 @@ That last `true` means **"for this transaction only"**. Connections are **shared
 | 14 | **The company set per transaction** (`set_config(..., true)`) | Shared connections never carry a company to the next caller |
 | 15 | **Hyperdrive with the cache off**, Worker in Singapore | Fast, and no cached answer crosses companies |
 | 16 | **A write-limited database user** (`stockroom_server`) | It can add orders but never change, delete or skip RLS |
-
-**Defence point (Step 6):** *"The company from the pass is set in the database for one transaction only, and the database's row-level security refuses every other company's rows. The data matrix proves it."*

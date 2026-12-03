@@ -350,8 +350,6 @@ This answers my Lesson 4 point: because every rule has a **document and a line**
 | **23** | **Abstain below a measured threshold** (0.55 for policies) | 📘 Bootcamp asked to abstain; 🤖 the value was measured with the real model | A confident wrong rule can cost money; "not covered" costs nothing | A real question phrased very oddly could be refused |
 | **24** | **A retrieval question set in CI** | 📘 Bootcamp (`AGENTS.md:174`: "measured by a retrieval question set in CI") | Search quality can't quietly get worse — a drop stops the change | The questions must be kept up to date with the policies |
 
-**My defence point for Step 8 (milestone):** *a question is turned into numbers with the same model as the stored rules; the search compares only my company's rules (the query's `org_id = $1` and row-level security); it returns the rule with its document and line, or abstains below a measured threshold — and the question set in CI proves the quality, while `tests/tenancy/search.test.ts` proves one company never finds another's rule.*
-
 ---
 
 ## My reflection (in my own words)

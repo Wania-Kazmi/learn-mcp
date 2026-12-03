@@ -234,8 +234,6 @@ A screen gets its data only from the company's **own** tool calls, and every but
 | **27** | **One shared contract** for each tool and its screen | 🤖 Built in this step (`src/widget-contract.ts`) | Tool and screen can't drift apart; a mismatch shows words, not a broken table | Every shape lives in one file both sides import |
 | **28** | **Screens never save by themselves, and never read a lost answer as "nothing happened"** | 📘 Bootcamp (the Step 9 README's form calls `create_order`); 🤖 the honest-retry design after the fresh-eyes test | Every write goes through the same checked tool; no double orders | More states for the form to handle |
 
-**My defence point for Step 9:** *the page is an empty shell — the same for every company; its data arrives only as the result of the company's own tool call, made with its own pass, so every Step 4–7 check applies; and the form never records by itself — it asks for `create_order`, and after a lost answer it looks for that exact order before recording again.*
-
 ---
 
 ## My reflection (in my own words)

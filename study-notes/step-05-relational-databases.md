@@ -35,8 +35,6 @@
 - *Why would the category change if the order changes?* — It would not, and that is exactly the 2NF test: a fact that does not change with the order does not depend on the order.
 - *Can I see the tables?* — Seeing `customers` and `orders` side by side, with orders pointing at "customer 6", showed why a move changes one row only.
 
-**My defence point:** Claude picks a question by name, the SQL is fixed, and the company comes from the token as `$1` — never from Claude.
-
 ---
 
 ## Lesson 1: Why a real database, and what Neon is
