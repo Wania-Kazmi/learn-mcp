@@ -231,3 +231,13 @@ On 30 November 2026 a second model reviewed this step: Claude Opus 5.5 at its hi
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** How search by meaning is different than search by words, and how an embedding turns meaning (text) into the numbers; a question is turned into numbers with the same model as the stored rules, otherwise they would fail. The search compares only the company's rules, using the WHERE filter and row-level security, and returns the rules with a proper reference of the document with its line number, so that the user can check the source. The search keeps the nearest rules that reach the threshold, and if none do, it says it doesn't know, ask the manager ("abstaining"). The question set in CI guards the quality, and the tenancy tests prove, for the cases they test, that one company does not find another company's rule.
+
+**Hard:** It was thought-provoking how it set the certain threshold level. I understood the threshold using: right rules scored 0.63+, off-topic ones 0.47 or less, and 0.55 sits in the middle, which makes sense to me.
+
+**Next on my own:** The pgvector docs on Neon (neon.com/docs), and book lessons 19.13–19.16.
+
+The full version, and every lesson I studied for this step: [study-notes/step-08-semantic-search-pgvector.md](../study-notes/step-08-semantic-search-pgvector.md)

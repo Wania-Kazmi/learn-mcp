@@ -20,6 +20,7 @@ Each step's notes have the same parts:
 | 5 | [Relational Databases with Neon](step-05-relational-databases.md) | Explain tables and keys, the three spreadsheet problems, 1NF to 3NF, why the model never writes SQL, and why the Worker's database user only reads |
 | 6 | [Neon in Production](step-06-neon-production.md) | Explain row-level security, how the database decides from the company note, shared connections through Hyperdrive, why the note is wiped after every transaction, all-or-nothing saving, honest replies, cursor paging, and how the data matrix proves isolation |
 | 7 | [Multi-Tenancy](step-07-multi-tenancy.md) | Explain the three ways to keep companies apart, the tenant context and router, migrations on every database, settings with a KV copy that never decides, removal on the next call, and the envelope that carries no role |
+| 8 | [Search by Meaning with pgvector](step-08-semantic-search-pgvector.md) | Explain search by meaning vs words, embeddings and the same-model rule, pgvector in the same tables under row-level security, citing document and line, abstaining below a measured threshold, hybrid product search, and the question set in CI |
 
 ## Study log
 
@@ -32,6 +33,7 @@ Each step's notes have the same parts:
 | 3 Dec 2026 | 5 | 8 lessons, decision cards 9–12 | Explained why KV cannot answer a business question; predicted the database's refusals (a missing customer, another company's customer, a `DELETE` from a read-only user); split a two-product cell for 1NF; used the "change one part of the key" test to place facts for 2NF; worked out that a customer's move changes one row after 3NF; calculated revenue from the price actually paid; showed which gate stops SQL from the model; argued the trade-off of fixed questions |
 | 3 Dec 2026 | 6 | 10 lessons, decision cards 13–16, my reflection | Explained how the database decides from the company note; traced a leak through a shared connection; worked out what the `true` in `set_config` protects; predicted a rollback when one line of an order fails; decided what Claude must check before retrying an unconfirmed save; showed that a borrowed cursor pages only through the caller's own orders; explained why the rival's quantities are a thousand times bigger |
 | 3–4 Dec 2026 | 7 | 8 lessons, decision cards 17–20, my reflection | Chose the right way to keep a retailer and small distributors apart; traced where the tier comes from; explained why no tool can move a company; predicted what breaks when a migration skips a database; decided a large sale from the database, not the copy; traced a removed member's refused call; explained why the envelope carries no role |
+| 4 Dec 2026 | 8 | 8 lessons, decision cards 21–24, my reflection | Chose search by meaning for a question with no shared words; explained why mixing two models gives a confident wrong answer; named the two locks that keep a search inside one company; saw that citations make search measurable; predicted an abstain at 0.41; explained why a pack size must match exactly; predicted which score a lower threshold would break |
 
 ## Decision cards so far
 
@@ -57,3 +59,7 @@ Each step's notes have the same parts:
 | 18 | One tenant router decides; tools never know | 7 |
 | 19 | The same migrations on every database | 7 |
 | 20 | One tenant context per request, helpers for every name, an envelope with no role | 7 |
+| 21 | pgvector in the same Neon tables, under row-level security | 8 |
+| 22 | One passage per rule, cited by document and line | 8 |
+| 23 | Abstain below a measured threshold | 8 |
+| 24 | A retrieval question set in CI | 8 |
