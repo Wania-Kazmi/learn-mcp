@@ -310,3 +310,13 @@ After the review's fixes, the step was tested once more by a model that had not 
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** The page is an empty shell with the ui:// plus resourceUri link that is the same for every company. The data inside the widget comes from the company's own tool call, with its own security. The screens' code (React and the three screens) is packed into one page, like a one-pack bundle, because the frame blocks outside loading, so everything must be packed. The order form is only a screen running in the user's browser; when you click the save button it asks the tool, such as create_order, with the user's token, and the create_order tool does the real work; and while submitting, if no answer comes back, before trying again check if it's already saved in the DB or not, to avoid recording the same order twice.
+
+**Hard:** At this step, what provoked me to think is that the page itself holds no data; there is one screen for every company but still the data is private. Then I recalled that the page is an empty slate which is filled with data by the tool later, and my old steps' concepts of how they locked every company's data previously.
+
+**Next on my own:** I will check book lessons 20.1, 20.2, 20.3, 20.6 and 20.9, and the MCP Apps docs (modelcontextprotocol.io/extensions/apps).
+
+The full version, and every lesson I studied for this step: [study-notes/step-09-generative-ui-mcp-apps.md](../study-notes/step-09-generative-ui-mcp-apps.md)

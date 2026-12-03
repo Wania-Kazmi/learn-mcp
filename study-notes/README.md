@@ -21,6 +21,7 @@ Each step's notes have the same parts:
 | 6 | [Neon in Production](step-06-neon-production.md) | Explain row-level security, how the database decides from the company note, shared connections through Hyperdrive, why the note is wiped after every transaction, all-or-nothing saving, honest replies, cursor paging, and how the data matrix proves isolation |
 | 7 | [Multi-Tenancy](step-07-multi-tenancy.md) | Explain the three ways to keep companies apart, the tenant context and router, migrations on every database, settings with a KV copy that never decides, removal on the next call, and the envelope that carries no role |
 | 8 | [Search by Meaning with pgvector](step-08-semantic-search-pgvector.md) | Explain search by meaning vs words, embeddings and the same-model rule, pgvector in the same tables under row-level security, citing document and line, abstaining below a measured threshold, hybrid product search, and the question set in CI |
+| 9 | [Generative UI with MCP Apps](step-09-generative-ui-mcp-apps.md) | Explain how a tool gets a screen (`ui://` page and `resourceUri`), why the page is an empty shell and still private, the one self-contained bundle, the shared contract, and why the order form never records by itself |
 
 ## Study log
 
@@ -34,6 +35,7 @@ Each step's notes have the same parts:
 | 3 Dec 2026 | 6 | 10 lessons, decision cards 13–16, my reflection | Explained how the database decides from the company note; traced a leak through a shared connection; worked out what the `true` in `set_config` protects; predicted a rollback when one line of an order fails; decided what Claude must check before retrying an unconfirmed save; showed that a borrowed cursor pages only through the caller's own orders; explained why the rival's quantities are a thousand times bigger |
 | 3–4 Dec 2026 | 7 | 8 lessons, decision cards 17–20, my reflection | Chose the right way to keep a retailer and small distributors apart; traced where the tier comes from; explained why no tool can move a company; predicted what breaks when a migration skips a database; decided a large sale from the database, not the copy; traced a removed member's refused call; explained why the envelope carries no role |
 | 4 Dec 2026 | 8 | 8 lessons, decision cards 21–24, my reflection | Chose search by meaning for a question with no shared words; explained why mixing two models gives a confident wrong answer; named the two locks that keep a search inside one company; saw that citations make search measurable; predicted an abstain at 0.41; explained why a pack size must match exactly; predicted which score a lower threshold would break |
+| 4 Dec 2026 | 9 | 6 lessons, decision cards 25–28, my reflection | Traced a request to its screen; explained why one shared page still shows only one company's data; explained why everything is packed into one page; predicted what a screen shows when the shape doesn't match; explained why a lost answer must be checked before recording again |
 
 ## Decision cards so far
 
@@ -63,3 +65,7 @@ Each step's notes have the same parts:
 | 22 | One passage per rule, cited by document and line | 8 |
 | 23 | Abstain below a measured threshold | 8 |
 | 24 | A retrieval question set in CI | 8 |
+| 25 | Fixed screens with the standard MCP Apps API only | 9 |
+| 26 | One self-contained page for all three screens | 9 |
+| 27 | One shared contract for each tool and its screen | 9 |
+| 28 | Screens never save by themselves, and never read a lost answer as "nothing happened" | 9 |
