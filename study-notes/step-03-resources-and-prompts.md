@@ -462,3 +462,39 @@ No — ChatGPT does not let the person attach a server's resources. Offer it thr
 
 No. Attaching a file is ChatGPT's own feature: the file comes from the person's computer and the server never sees it. An MCP resource is served by the server at an address. ChatGPT uses MCP resources only behind the scenes, for app screens (`ui://…`, Step 9).
 </details>
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** There are 3 things that a server can offer: tools, resources and prompts, and each one has a different chooser; right now Claude chooses tools.
+
+- Tool: we discussed it in detail in the step above.
+- Resource: a note at its address, and the person chooses it, "note://…".
+- Prompt: a set of instructions that are used repeatedly, "summarize_notes", and the person chooses it too.
+
+```ts
+registerNoteTools(server, notesChanged);  // chosen by the model
+registerNoteResources(server);            // chosen by the app or the user
+registerNotePrompts(server);              // chosen by the user
+```
+
+Resource: it is data with an address, `note://note_8234567890123a1b2c3`, with note:// being the type of address like https://, and the note id. The resource code does 2 things:
+
+1. Show the list of resources → `resources/list`, and you can pick one.
+2. Open one → `resources/read`: the function in `resources.ts` fetches the note and returns its text.
+
+So the same notes can now be reached in 2 ways:
+
+1. through a tool call
+2. by attaching a resource
+
+When a new note is added, changed or deleted, the server sends "the list of notes changed" to the client, so the client refreshes its list of resources. Clients that are not in the listening group couldn't hear, and Claude didn't join it, which is fine because the update is established in KV, so listing again will give the right answer (it was a limitation that I identified during testing).
+
+Prompt: if you need the same thing over and over again, like every week, typing it every week is tiring and it could be different every time, so the server offers it as a prompt. Someone just picks, e.g., the `summarize_notes` prompt; the server sends the already-set instructions, they go into the chat, and Claude operates accordingly.
+
+One thing I noticed during testing: ChatGPT fetches everything via tools; ChatGPT shows the tools but not resources and the prompts when I attach the MCP to it, whereas in Claude it does show, but still an issue appeared: Claude kept its own copy of the notes list. A new note didn't appear, even after a reload. ChatGPT saw the new note, because the tools read live from KV.
+
+**Hard:** I thought `get_note` filters by tag, but the tag belongs to the `summarize_notes` prompt, and Claude filters after `list_notes` using the tag. They are like filling in the blank in a letter template. The letter template example and the table helped me.
+
+**Next on my own:** The spec page on resources and prompts (modelcontextprotocol.io); read OpenAI's custom MCP server guide (developers.openai.com).

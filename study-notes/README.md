@@ -18,8 +18,8 @@ Each step's notes have the same parts:
 | 3 | [Resources and Prompts](step-03-resources-and-prompts.md) | Explain tools, resources and prompts and who chooses each, give data an address, announce changes to clients, and choose the right one for a new feature and a real client |
 | 4 | [Sign-in, Companies and Roles](step-04-auth.md) | Explain authentication vs authorization, access tokens and how each call is checked, the OAuth sign-in flow with PKCE, KV vs D1, and how the company and role keep each user's notes private |
 | 5 | [Relational Databases with Neon](step-05-relational-databases.md) | Explain tables and keys, the three spreadsheet problems, 1NF to 3NF, why the model never writes SQL, and why the Worker's database user only reads |
-| 6 | [Neon in Production](step-06-neon-production.md) (in progress) | Explain row-level security, how the database decides from the company note, shared connections through Hyperdrive, and why the note is wiped after every call |
-| 7 | Multi-Tenancy | |
+| 6 | [Neon in Production](step-06-neon-production.md) | Explain row-level security, how the database decides from the company note, shared connections through Hyperdrive, why the note is wiped after every transaction, all-or-nothing saving, honest replies, cursor paging, and how the data matrix proves isolation |
+| 7 | [Multi-Tenancy](step-07-multi-tenancy.md) | Explain the three ways to keep companies apart, the tenant context and router, migrations on every database, settings with a KV copy that never decides, removal on the next call, and the envelope that carries no role |
 
 ## Study log
 
@@ -30,6 +30,8 @@ Each step's notes have the same parts:
 | 2 Dec 2026 | 3 | 6 lessons, decision card 5 | Matched features to who chooses them; explained why two doors share one formatting function; traced how the model carries out a prompt and where its tag goes; classified three new features as tool, resource or prompt; chose a tool-first design for a ChatGPT-only client; checked a claim about ChatGPT against my own screenshot and OpenAI's documentation, and made it precise |
 | 2–3 Dec 2026 | 4 | All of Step 4, decision cards 6–8 | Sorted sign-in situations into authentication and authorization; traced what my server answers to a call without a token; worked out why a stolen sign-in code is useless (PKCE); routed visitors through the front door; compared KV and D1 and chose the right store for settings and for members; traced what happens when a token expires; prepared my tenant-isolation chain for the Step 4 defence |
 | 3 Dec 2026 | 5 | 8 lessons, decision cards 9–12 | Explained why KV cannot answer a business question; predicted the database's refusals (a missing customer, another company's customer, a `DELETE` from a read-only user); split a two-product cell for 1NF; used the "change one part of the key" test to place facts for 2NF; worked out that a customer's move changes one row after 3NF; calculated revenue from the price actually paid; showed which gate stops SQL from the model; argued the trade-off of fixed questions |
+| 3 Dec 2026 | 6 | 10 lessons, decision cards 13–16, my reflection | Explained how the database decides from the company note; traced a leak through a shared connection; worked out what the `true` in `set_config` protects; predicted a rollback when one line of an order fails; decided what Claude must check before retrying an unconfirmed save; showed that a borrowed cursor pages only through the caller's own orders; explained why the rival's quantities are a thousand times bigger |
+| 3–4 Dec 2026 | 7 | 8 lessons, decision cards 17–20, my reflection | Chose the right way to keep a retailer and small distributors apart; traced where the tier comes from; explained why no tool can move a company; predicted what breaks when a migration skips a database; decided a large sale from the database, not the copy; traced a removed member's refused call; explained why the envelope carries no role |
 
 ## Decision cards so far
 
@@ -47,3 +49,11 @@ Each step's notes have the same parts:
 | 10 | 3NF plus one deliberate copy (`unit_price`) | 5 |
 | 11 | The model never sends SQL: ten fixed questions | 5 |
 | 12 | A read-only database user for the Worker | 5 |
+| 13 | Two locks: row-level security and the filter in every query | 6 |
+| 14 | The company is set for one transaction only | 6 |
+| 15 | Hyperdrive with the query cache off, Worker beside the database | 6 |
+| 16 | A write-limited database user | 6 |
+| 17 | Shared tables for most, an own database for enterprise, no schema per company | 7 |
+| 18 | One tenant router decides; tools never know | 7 |
+| 19 | The same migrations on every database | 7 |
+| 20 | One tenant context per request, helpers for every name, an envelope with no role | 7 |

@@ -373,3 +373,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Agreed to invite people by a link, because the bootcamp has no email service.
 - Deployed the server to Cloudflare with a command I ran myself. The same command set its secret and created its sign-in tables.
 - Connected Claude as one account and ChatGPT as a second one, and ran the test prompts in both: settings, recording orders, and asking each company for the other's order.
+
+## Reflection
+
+**Learned:** How we can keep companies apart using the tenant router (that sends its queries to the right database). A company's real settings are in the Neon database, whereas the copy is in KV just for showing, not deciding. If we revoke the membership of any member, his request will be refused immediately, because his token might be valid but his role will be missing, so his request will be refused. The cross-tenant test trap proves that one company never reaches another's data by any chance.
+
+**Hard:** It was an easy one; the usage of the KV copies was thought-provoking. It was not that hard, and I understood it by the example of the office safe and the pinned photocopy picture.
+
+**Next on my own:** Check `step-07-multi-tenancy/TENANCY.md`, book lesson 19.7 (the source in TENANCY.md), and Neon's multitenancy guide.
+
+The full version, and every lesson I studied for this step: [study-notes/step-07-multi-tenancy.md](../study-notes/step-07-multi-tenancy.md)

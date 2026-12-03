@@ -469,3 +469,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Asked for the independent review by a second model.
 - Connected the server in Claude, created my account, paged through the orders and recorded an order.
 - Connected the server in ChatGPT with a second account, saw that its new company was empty, then paged through its orders and recorded an order.
+
+## Reflection
+
+**Learned:** The company from the pass is set for the transaction only; row-level security refuses any change to another company's rows. The server writes the company on the sticky note, and every rule shows only the rows that match it. Companies share connections through Hyperdrive, so the note must be wiped, using `set_config(…, true)`.
+
+**Hard:** I got confused about what a transaction is. The example of a receipt helped me to understand the concept that each tool call is one transaction, and when to roll it back and when we will consider that it has completed its order.
+
+**Next on my own:** The Neon docs, and book chapter 19, which this step refers to.
+
+The full version, and every lesson I studied for this step: [study-notes/step-06-neon-production.md](../study-notes/step-06-neon-production.md)

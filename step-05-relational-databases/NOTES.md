@@ -329,3 +329,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Connected the server in Claude, created my account, and asked it to explain the schema and to name our three best customers.
 - Connected the server in ChatGPT with a second account, and asked it to explain the schema and to name the three products that earned the most.
 - Reported the error page I got while connecting ChatGPT, which led to a fix (see "Found while testing in ChatGPT").
+
+## Reflection
+
+**Learned:** KV is simply a key value, so it can't search for "which customer bought the most oil?"; only SQL can search inside the data, so KV can't answer this question. Neon is a serverless Postgres database. A foreign key refuses an order for a customer that does not exist. A spreadsheet repeating facts causes a duplication problem that we have solved with normalization in the database, and we learned how we went from 1NF → 2NF → 3NF and removed the duplication issue. Then we moved to the concept of the composite primary key and composite foreign key, and how we deal with the problem of list_price and the order's unit price if both have different prices. Claude never writes SQL, as it is refused by Gate 1.
+
+**Hard:** Calculating the revenue: I first used today's list price, and then solved it by the example of the receipt picture.
+
+**Next on my own:** Book lessons 19.3 and 19.5.
+
+The full version, and every lesson I studied for this step: [study-notes/step-05-relational-databases.md](../study-notes/step-05-relational-databases.md)

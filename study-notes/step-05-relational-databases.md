@@ -692,3 +692,13 @@ Refused — the Worker connects as `stockroom_reader`, which may only read.
 
 Customers ask the same few things; every answer is safe and correct; a missing question can be added later, but a leak cannot be undone.
 </details>
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** KV is simply a key value, so it can't search for "which customer bought the most oil?"; only SQL can search inside the data, so KV can't answer this question. Neon is a serverless Postgres database. A foreign key refuses an order for a customer that does not exist. A spreadsheet repeating facts causes a duplication problem that we have solved with normalization in the database, and we learned how we went from 1NF → 2NF → 3NF and removed the duplication issue. Then we moved to the concept of the composite primary key and composite foreign key, and how we deal with the problem of list_price and the order's unit price if both have different prices. Claude never writes SQL, as it is refused by Gate 1.
+
+**Hard:** Calculating the revenue: I first used today's list price, and then solved it by the example of the receipt picture.
+
+**Next on my own:** Book lessons 19.3 and 19.5.

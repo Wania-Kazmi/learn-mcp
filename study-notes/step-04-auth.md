@@ -204,7 +204,7 @@ The server fetches that document to learn the app's name and its **allowed retur
 
 > **Question:** An attacker steals the one-time **code** from step 5. Why can't they swap it for a token?
 >
-> **I said:** "I didn't understand this step at all. Make it super easy and short, with useful information."
+> **I said:** "I didn't understand it."
 
 **The short version — signing in, in 4 moves:**
 
@@ -694,3 +694,45 @@ A token cannot be taken back. Reading the role from D1 on every call means a rem
 
 Company chosen when connecting → token `org_id` → `caller.ts` → start of every note key → proven by `test/isolation.test.ts`. *(In my own words — a read-out script does not count.)*
 </details>
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** Everyone with the URL right now can see anyone's notes, which in the practical world is not acceptable, so users must sign in before they can use the server, so that each user can see only their notes, within the limits of their rights. So we have 2 different things:
+
+- Authentication: who are you?
+- Authorization: what may you do?
+
+A token is Claude's key card for server access → a token (JWT) is a long piece of text in a particular format that has certain information inside it (it is signed, and the signature only stops anyone changing it; anyone can read what is inside, but nobody can change it without breaking the signature), e.g. information about the user, which company this connection is for, the route, the sign-in server, which app it was given to and the expiry time, and a signature along with that. Every request to /mcp has a header with a bearer token for authorization and entry. The sign-in flow is with PKCE.
+
+Flow of sign-in:
+
+- Claude calls /mcp with no token, and the server responds with 401 unauthorized.
+- Claude reads the document and reads about the sign-in server, and opens the sign-in page in the browser. The user creates an account and signs in.
+- If the user belongs to more than one company, the user chooses one company while signing in, and then allows on the Claude page.
+- The user gets a one-time code.
+- Claude swaps it for an access token.
+- Every request to /mcp now carries the bearer token in its header.
+
+The token lasts only 10 minutes, and if someone steals the code they still can't get the token, because they won't have Claude's secret: code + Claude's secret = token. The browser carries the code, and Claude gets the token when it swaps the one-time code for an access token. In this step we used the Better Auth library to sign in.
+
+D1 is Cloudflare's SQL database, which holds the sign-in data, connected like KV with a binding in `wrangler.jsonc`:
+
+```jsonc
+"d1_databases": [{ "binding": "DB", "database_name": "learn-mcp-step-04-auth", ... }]
+```
+
+Why we chose D1 and not KV: because KV can be up to a minute old (the copy concept I described earlier), and a newly added or removed member should be reflected immediately on the next call, and for this scenario a SQL database is the best fit. Also in KV we can't search anything; we can only call using a key and get the value.
+
+Every time we make a request to /mcp, it checks for a valid token and then gives access to the server; it checks who the user is, their company, and their role in D1 (the role is not written in the pass/token, so it is checked from D1: `SELECT role FROM member WHERE userId = abc AND organizationId = xyz`).
+
+Every note starts with the company and the user, `org:<company>:user:<user>:note:<id>`, so someone else's notes are not accessible anymore.
+
+If a user is not an admin, they cannot perform any admin operation.
+
+Sign-in attempts are also limited to a certain number, to stop guessing.
+
+**Hard:** The PKCE concept, to visualize it in my head. The thief lacks the secret Claude made at the start and never sent through the browser. Only its fingerprint went through the browser. The short 4 moves and the thief example helped me.
+
+**Next on my own:** The Better Auth docs, especially the organization plugin; the MCP authorization spec (modelcontextprotocol.io).

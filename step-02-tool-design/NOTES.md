@@ -89,3 +89,43 @@ I built this step with Claude Code as my coding partner, following the step's pr
 - Created the KV namespace with Wrangler.
 - Connected the server to Claude and to ChatGPT.
 - Ran the test prompts in both and took the screenshots.
+
+## Reflection
+
+**Learned:** In this I learned about Cloudflare Workers KV (key, value). As copies are temporary and the Worker is stateless, here KV is the permanent part to save your notes. Check the `wrangler.jsonc`: there we have "binding", which connects the name used in your code, "NOTES", with the resource on Cloudflare, that is "id".
+
+```jsonc
+"kv_namespaces": [
+  {
+    "binding": "NOTES",                          // the name your code uses
+    "id": "bdc9394fa4384c9483af7dd9ce7f3ab4"     // which real resource on Cloudflare
+  }
+]
+```
+
+There are labels/keys for every resource; to get any value we use the `get(key)` function, and `JSON.stringify(note)` to convert it into text. KV lists all in alphabetical order.
+
+In Step 2 we have 2 files, `tools.ts` and `notes.ts`:
+
+- `tools.ts`: it talks to Claude using the description, the schemas from Gate 1, annotations etc. Claude picks the tool only by reading its description. An unclear description means Claude will pick the wrong tool to perform the operation, or no tool.
+- `notes.ts`: it is the only file that touches KV; every read and write of a note goes through this file, so that a tool never touches KV directly.
+
+Tool input and output: input could be free text or a dropdown; choose a dropdown for fixed choices or to avoid typos. There should be a limit on free text as well. Claude has a limited context window, so we should allow a limited text as input, and so for output. So for input we add a limit using Zod, and for output we can do that if we ask for a summary first and then the full text on request, and `list_notes` shows pages with some min, max and default value, and a bookmark (cursor) which tells when more notes remain; the next page call of `list_notes` would be with the cursor.
+
+Bad tool: the model never reads the code, but chooses the tool after reading the name, description, schema and annotations. A tool will be considered bad if it has:
+
+- a vague name and description
+- loose input
+- no output schema
+- no annotations
+- no error handling
+- a useless reply
+- a wrong type of enum, and so on
+
+So we have Workers KV for notes, and small 4 tools instead of 1 big tool.
+
+**Hard:** The kinds of copies and how each different kind works: running copies of the Worker (temporary) and stored copies of the KV data (kept across different locations, and it takes 1 minute to refresh and sync to the latest data). I referred to the docs, which helped, and also the example of the photocopy.
+
+**Next on my own:** The KV docs to resolve the confusion (developers.cloudflare.com/kv), and the Step 2 file of the bad tool design.
+
+The full version, and every lesson I studied for this step: [study-notes/step-02-tool-design.md](../study-notes/step-02-tool-design.md)

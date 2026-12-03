@@ -971,3 +971,25 @@ A arrived first and took the server. B–T found it busy and failed **at once** 
 
 One `McpServer` can handle only one request at a time, so when many arrive together the rest fail. A new one per request lets them all run at once; and because nothing is kept between requests, anything to remember goes to storage. *(Explain it in your own words — a read-out script does not count as a defence.)*
 </details>
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** Why Claude and ChatGPT need an MCP with 3 parts: client (Claude/ChatGPT), server (my Worker on Cloudflare), tool (a function the client can call). The importance of the input schema (the rule that tells what is allowed to send); for that rule we used the library Zod. Now Claude knows what to send, it protects the server too, and Claude corrects its mistake and tries again. The tool's reply could be in text form and in a structured form, i.e. the output schema, just like an input schema, returns the answer in a structured form. If something goes wrong, our code should handle the error gracefully, like:
+
+```ts
+return {
+  isError: true,
+  content: [{
+    type: "text",
+    text: `Unknown time zone "${timezone}". Use an IANA name such as "Asia/Karachi" or "UTC", or leave timezone out for UTC.`,
+  }],
+};
+```
+
+Now Claude knows what is wrong and how to fix it. The server has 2 gates → Gate 1, the schema (it checks the shape: length, text, via Zod); Gate 2, our code (it checks inside the function whether the formatting is correct, and if not, raises a meaningful error). Both gates tell Claude what to fix. Then we have annotations (labels) that warn Claude before it takes an action. Annotations are hints: the client, Claude or ChatGPT, decides whether to ask you first; the first time Claude asked you to approve ("Allow once") was for tools that write. Learned about the Cloudflare Worker and how it wakes up at every request, and its copies mechanism. It does not remember anything between requests, so it is stateless. Deploying our code to Cloudflare makes it accessible to the whole world by a live URL, which I used in this whole repo at every step; that URL has the Worker name, the subdomain and the route. Claude sends JSON text to the /mcp route and the server answers with JSON text too, and that's how MCP works in a few lines.
+
+**Hard:** I asked about the copies concept of Cloudflare multiple times to understand it. The millisecond timeline and the Spotify example helped me understand copies.
+
+**Next on my own:** Read lesson 17.1 of the book, and check the Cloudflare docs (developers.cloudflare.com) for reference to understand the concepts.
