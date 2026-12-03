@@ -1,0 +1,20 @@
+# Copy this file to .dev.vars and fill in the values. Never commit .dev.vars.
+# The Worker reads these when it runs on your own computer (npm run dev).
+
+# Where the Worker runs on your own computer.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The sign-in server's secret key, at least 32 characters.
+# It is left empty on purpose: the Worker refuses to start until you put your
+# own here, so nobody can run with a secret that is printed in this file.
+# Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# The key that signs the confirmations of destructive tools (step 16), at
+# least 32 characters, and not the same as the one above. Empty on purpose too.
+# Make one with: openssl rand -base64 32
+CONFIRMATION_SECRET=
+
+# There is no database address here. On your own computer the Worker reaches
+# the sales database with the line that "npm run db:server-access" writes
+# into .env (see .env.example).
