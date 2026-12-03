@@ -1,0 +1,19 @@
+{
+  "about": "The retrieval question set. Six questions for each of two companies: five that the company's policies answer, and one they do not. A question is in the user's own words, not the policy's. 'expect' names the document and the line of the rule that answers it, or says 'abstain'. 'npm run eval:retrieval' runs it and so does 'npm test', and both fail when either number falls below 'mustReach'.",
+  "mustReach": { "foundInTopThree": 10, "abstained": 2 },
+  "questions": [
+    { "policies": "standard", "question": "How much can I take off the price without asking my boss?", "expect": { "document": "discounts", "line": 5 } },
+    { "policies": "standard", "question": "A shop opened a carton and now wants to send it back. Can they?", "expect": { "document": "returns", "line": 6 } },
+    { "policies": "standard", "question": "How long does a customer have to pay an invoice?", "expect": { "document": "credit-terms", "line": 5 } },
+    { "policies": "standard", "question": "The goods arrived broken. What do we do?", "expect": { "document": "returns", "line": 7 } },
+    { "policies": "standard", "question": "A customer has not paid for three weeks. Can they still order?", "expect": { "document": "credit-terms", "line": 8 } },
+    { "policies": "standard", "question": "How many days of annual leave do staff get?", "expect": "abstain" },
+
+    { "policies": "strict", "question": "What is the biggest discount I can give on my own?", "expect": { "document": "discounts", "line": 6 } },
+    { "policies": "strict", "question": "Do first-time buyers have to pay before delivery?", "expect": { "document": "credit-terms", "line": 5 } },
+    { "policies": "strict", "question": "Who covers the shipping when goods are sent back?", "expect": { "document": "returns", "line": 9 } },
+    { "policies": "strict", "question": "What happens if a customer pays late?", "expect": { "document": "credit-terms", "line": 8 } },
+    { "policies": "strict", "question": "Can a customer get their money back for unopened goods?", "expect": { "document": "returns", "line": 5 } },
+    { "policies": "strict", "question": "What is the office wifi password?", "expect": "abstain" }
+  ]
+}
