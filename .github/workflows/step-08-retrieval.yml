@@ -1,0 +1,45 @@
+# CI for step 08: the tests, and the retrieval question set.
+#
+# It runs on GitHub's computers on every push that touches the step. Nothing
+# here needs a secret, a Cloudflare account or a Neon account: the tests bring
+# their own Postgres (with pgvector) and a stand-in for the embeddings model.
+#
+# The last command is the one the step asks for. It measures the search with
+# the twelve questions in evals/retrieval.json and fails when "found in the
+# top three" or "abstained" falls below what that file says it must reach.
+name: step-08 tests and retrieval question set
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  # Also from the Actions tab, by hand.
+  workflow_dispatch:
+
+# It only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Check the types
+        run: npm run typecheck
+      - name: Run every test (the question set is one of them)
+        run: npm test
+      - name: Measure retrieval with the question set
+        run: npm run eval:retrieval

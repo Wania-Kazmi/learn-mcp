@@ -1,0 +1,12 @@
+// The embeddings model and nothing else, for the scripts on your own
+// computer (see scripts/embedders.ts). No Worker is deployed from this file.
+// The scripts reach the model with the sign-in that "npx wrangler login"
+// stored, so no API token is ever written to a file.
+{
+  "name": "learn-mcp-step-08-embeddings",
+  "compatibility_date": "2026-11-29",
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  }
+}
