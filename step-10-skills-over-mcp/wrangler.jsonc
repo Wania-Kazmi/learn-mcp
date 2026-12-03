@@ -1,0 +1,159 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-10",
+
+  // The file Cloudflare runs for every request.
+  "main": "src/index.ts",
+
+  // The screens (widgets/) are built into one page before Wrangler bundles
+  // the Worker, on "npm run dev" and on "npm run deploy". The Worker imports
+  // that page as text (see src/widgets.ts). While "npm run dev" runs, a
+  // change in widgets/ builds it again, and so does a change in src/, because
+  // the page also holds the contract (src/widget-contract.ts).
+  "build": {
+    "command": "npm run build:widgets",
+    "watch_dir": ["widgets", "src"]
+  },
+
+  // The shared skill is a folder of Markdown files (skills/). A Worker has
+  // no folder to read from when it runs, so the bundler hands each file to
+  // the code as text (see src/skill-files.ts).
+  //
+  // The pattern is "any .md file", not "skills/**/*.md". Wrangler matches a
+  // pattern against the path as seen from the folder of "main", which is
+  // src/, and from there the skills are at "../skills/...". The narrower
+  // pattern matched nothing, and the bundler stopped with "No loader is
+  // configured for .md files". The tests did not notice: they are bundled by
+  // another tool. Only "npm run dev" and a dry run of the deploy showed it.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
+  ],
+
+  // The day this step was created, in UTC. Node.js compatibility is on by default for
+  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  "compatibility_date": "2026-11-30",
+
+  // This Worker answers at one public address only: its workers.dev address.
+  // Preview addresses are off, because a sign-in server should not also be
+  // reachable at other addresses that nobody is watching.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Workers Logs. Cloudflare keeps the lines this Worker writes to its log,
+  // and the outcome of each request, for a few days. They can be read in the
+  // dashboard afterwards. Without this, a failure can only be seen by
+  // somebody who is watching at that moment (wrangler tail). On 30 November
+  // 2026 a person got the platform's raw error page while connecting, and
+  // its cause could only be worked out from the timing.
+  //
+  // The address of a request is kept without the part after "?". That part
+  // can carry a signed sign-in request or a one-time code. The lines the
+  // Worker writes itself never hold a token, an input or a row.
+  // On the Free plan this costs nothing: past the plan's daily limit, lines
+  // are simply not kept.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true
+  },
+
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
+  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
+  // The table definitions are the SQL files in migrations/.
+  // This step has its own database, so nothing here can change an earlier step's sign-in data.
+  //
+  // The sales data is not here. It lives in Postgres on Neon, which the code
+  // reaches through Hyperdrive, below. Its tables are the SQL files in db/migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-10-auth",
+      "database_id": "0b80c6f1-aeb2-4f57-97cc-b35347c51fa1",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Hyperdrive: Cloudflare's service that keeps connections to the sales
+  // database on Neon open and lends one to each request. A Worker starts
+  // fresh for every request, so it cannot keep connections itself.
+  //
+  // This Hyperdrive configuration holds the address and password of
+  // "stockroom_server", the database user that cannot skip row-level security
+  // (see db/migrations/0007_server_role.sql). The Worker only ever sees
+  // Hyperdrive's own address, as env.HYPERDRIVE.connectionString, so it has no
+  // way to connect as anybody else. Its query cache is off: see NOTES.md.
+  //
+  // "npm run db:server-access -- --hyperdrive" makes the configuration and
+  // writes its id here. The id is not a secret.
+  // On your own computer there is no Hyperdrive: "wrangler dev" connects
+  // straight to the address in .env (see .env.example).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "0866c7c766724f99a9509dca6570c294"
+    },
+    // The database of one enterprise company, which has asked for a database
+    // of its own (see TENANCY.md). It is a second Hyperdrive configuration,
+    // made by the same script, for the same limited user, with its cache off
+    // as well. Which company uses it is written in the "tenants" table, not here.
+    {
+      "binding": "HYPERDRIVE_DEDICATED_1",
+      "id": "2ed43ff473de44cf9ebc73b9dede7e92"
+    }
+  ],
+
+  // Workers KV: a small, fast store for things that are read often and
+  // change rarely. Here it remembers, for each company, which database its
+  // data lives in and what its settings are, so that those are not read from
+  // the database on every request. Every key starts with the company
+  // ("org:<orgId>:...") and is built by one helper (see src/tenant.ts).
+  // The database stays the source of truth: KV only holds a copy.
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_KV",
+      "id": "7136d45e3f364c60a744d793af38ef9b"
+    }
+  ],
+
+  // Where the Worker runs: next to the sales database, which is in Neon's
+  // Singapore region on AWS. One tool call makes several trips to the
+  // database (begin, set the company, the queries, commit). From a Cloudflare
+  // location near the client, every one of those trips crosses the distance to
+  // Singapore. From here only the first trip, from the client, is long.
+  // Hyperdrive shortens opening a connection. This shortens every query.
+  "placement": {
+    "region": "aws:ap-southeast-1"
+  },
+
+  // Workers AI: Cloudflare runs the model that turns a text into an
+  // embedding, the 1,024 numbers that search by meaning compares (see
+  // src/embed.ts). The model is bge-m3. The Worker reaches it through this
+  // binding, as env.AI, so it holds no API key for it.
+  // It is never used in the tests: they use a stand-in that needs no
+  // network (see src/test-embedder.ts).
+  // On the Free plan the model has a daily allowance. Past it, a call fails
+  // with an error. It does not turn into a bill.
+  // "remote" says so openly: the model always runs on Cloudflare, also when
+  // the Worker itself runs on your own computer (npm run dev).
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+
+  // The public address of this Worker. Every token is made for this exact
+  // address, so it must match the URL that clients connect to.
+  // On your own computer, .dev.vars replaces it with http://localhost:8787.
+  // It is not a secret. The secrets below are never written here.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-10.translator.workers.dev"
+  },
+
+  // The names of the secrets this Worker needs. Only the names are written here.
+  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
+  //   BETTER_AUTH_SECRET  protects sessions and the token signing keys.
+  // There is no database password among them: Hyperdrive holds it.
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET"]
+  }
+}
