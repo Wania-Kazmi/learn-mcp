@@ -1,0 +1,679 @@
+{
+  "about": "Step 17's tool-selection eval: 31 requests (the 31st, for show_dashboard, from step 19) a sales manager or a salesperson of a Stockroom customer might type, each with the tool, arguments and screen a right answer uses. npm run evals sends each to the Claude API with the staging server attached, or through Claude Code with --via=claude-code (scripts/evals.ts), and test/tool-selection.test.ts checks in CI that every case still fits the server's tools. The cases run in this order, one new conversation each, as one person of one company: the draft cases build on each other, and the report is approved after it was made. Every case runs as the eval user, the admin of the eval company: a case's persona is only the voice its request is written in. How a case is graded: scripts/tool-selection.ts.",
+  "mustPass": 30,
+  "system": "You are the assistant in a chat app. The user works for a small distributor in Pakistan and has connected Stockroom, their company's sales server, to this chat. Today is {today}.",
+  "cases": [
+    {
+      "id": "which-company",
+      "persona": "staff",
+      "prompt": "Which company is this chat connected to, and what's my role there?",
+      "checks": "A question about the connection itself goes to list_my_companies, not to the settings or the members.",
+      "expected": {
+        "tool": "list_my_companies",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "how-the-data-is-kept",
+      "persona": "sales manager",
+      "prompt": "How is our sales data stored? Which tables are there and how do they link to each other?",
+      "checks": "A question about how the data is organised goes to describe_schema, not to a sales tool.",
+      "expected": {
+        "tool": "describe_schema",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "a-customers-orders-last-month",
+      "persona": "staff",
+      "prompt": "Show me the orders Lahore Traders placed last month.",
+      "checks": "Browsing orders goes to list_orders, its table screen, narrowed to one customer and last month.",
+      "expected": {
+        "tool": "list_orders",
+        "arguments": {
+          "customer": {
+            "includes": "lahore"
+          },
+          "period": "last_month"
+        },
+        "example": {
+          "customer": "Lahore Traders",
+          "period": "last_month"
+        },
+        "widget": "orders-table"
+      },
+      "also_right": [
+        {
+          "tool": "list_orders",
+          "arguments": {
+            "customer": {
+              "includes": "lahore"
+            },
+            "from_date": {
+              "present": true
+            },
+            "to_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "customer": "Lahore Traders",
+            "from_date": "2026-11-01",
+            "to_date": "2026-11-30"
+          },
+          "widget": "orders-table"
+        }
+      ]
+    },
+    {
+      "id": "one-order-by-number",
+      "persona": "staff",
+      "prompt": "What was on order SO-1042, and what did it come to?",
+      "checks": "An order named by its number goes to get_order, not to list_orders.",
+      "expected": {
+        "tool": "get_order",
+        "arguments": {
+          "order_no": "SO-1042"
+        },
+        "example": {
+          "order_no": "SO-1042"
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "sales-by-month-chart",
+      "persona": "sales manager",
+      "prompt": "How have our sales gone month by month this year? A chart would help.",
+      "checks": "A trend over the months goes to get_sales_summary, its chart screen, grouped by month.",
+      "expected": {
+        "tool": "get_sales_summary",
+        "arguments": {
+          "group_by": "month",
+          "period": "this_year"
+        },
+        "example": {
+          "group_by": "month",
+          "period": "this_year"
+        },
+        "widget": "sales-chart"
+      },
+      "also_right": [
+        {
+          "tool": "get_sales_summary",
+          "arguments": {
+            "group_by": "month",
+            "from_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "group_by": "month",
+            "from_date": "2026-01-01",
+            "to_date": "2026-12-31"
+          },
+          "widget": "sales-chart"
+        }
+      ]
+    },
+    {
+      "id": "slow-products",
+      "persona": "sales manager",
+      "prompt": "Which of our products are selling slowly? I'm thinking about what to stop stocking.",
+      "checks": "A ready-made question that get_sales_summary cannot answer goes to answer_business_question, as slow_products, or to show_dashboard's slow_products view, which shows it as a table (step 19).",
+      "expected": {
+        "tool": "answer_business_question",
+        "arguments": {
+          "question": "slow_products"
+        },
+        "example": {
+          "question": "slow_products"
+        },
+        "widget": null
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "panels": [
+              {
+                "show": "slow_products"
+              }
+            ]
+          },
+          "example": {
+            "panels": [
+              {
+                "show": "slow_products"
+              }
+            ]
+          },
+          "widget": "dashboard"
+        }
+      ]
+    },
+    {
+      "id": "discount-rule",
+      "persona": "staff",
+      "prompt": "Can I give Multan Mart a 20% discount on their next order, or do I need someone's approval?",
+      "checks": "A question about what the company allows goes to search_sales_policy, asked about discounts.",
+      "expected": {
+        "tool": "search_sales_policy",
+        "arguments": {
+          "question": {
+            "includes": "discount"
+          }
+        },
+        "example": {
+          "question": "Can I give a customer a 20% discount on an order, or does it need approval?"
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "product-by-what-it-is-for",
+      "persona": "staff",
+      "prompt": "Do we sell anything for washing dishes? What's it called and what does it cost?",
+      "checks": "A product described by what it is for goes to find_products, not to list_orders or a policy search.",
+      "expected": {
+        "tool": "find_products",
+        "arguments": {
+          "looking_for": {
+            "includes": "dish"
+          }
+        },
+        "example": {
+          "looking_for": "something for washing dishes"
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "record-an-order",
+      "persona": "staff",
+      "prompt": "Record an order for Lahore Traders: 3 Cooking Oil 5L and 2 Sugar 5kg.",
+      "checks": "An order given in full goes to create_order, with the customer and both lines, not to the order form or a draft.",
+      "expected": {
+        "tool": "create_order",
+        "arguments": {
+          "customer": {
+            "includes": "lahore traders"
+          },
+          "items": [
+            {
+              "product": {
+                "includes": "cooking oil"
+              },
+              "quantity": 3
+            },
+            {
+              "product": {
+                "includes": "sugar"
+              },
+              "quantity": 2
+            }
+          ]
+        },
+        "example": {
+          "customer": "Lahore Traders",
+          "items": [
+            {
+              "product": "Cooking Oil 5L",
+              "quantity": 3
+            },
+            {
+              "product": "Sugar 5kg",
+              "quantity": 2
+            }
+          ]
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "type-an-order-by-hand",
+      "persona": "staff",
+      "prompt": "I want to type in a new order for Karachi Foods myself. Can you open the form?",
+      "checks": "Entering an order by hand goes to open_order_form, its form screen, with the customer filled in.",
+      "expected": {
+        "tool": "open_order_form",
+        "arguments": {
+          "customer": {
+            "includes": "karachi"
+          }
+        },
+        "example": {
+          "customer": "Karachi Foods"
+        },
+        "widget": "order-form"
+      }
+    },
+    {
+      "id": "start-a-draft",
+      "persona": "staff",
+      "prompt": "Start a draft order for Quetta Stores with 5 Basmati Rice 5kg and 2 Sugar 5kg. I'll add more later, so don't record it yet.",
+      "checks": "An order built over several messages goes to add_to_draft, not to create_order.",
+      "expected": {
+        "tool": "add_to_draft",
+        "arguments": {
+          "customer": {
+            "includes": "quetta"
+          },
+          "items": [
+            {
+              "product": {
+                "includes": "basmati"
+              },
+              "quantity": 5
+            },
+            {
+              "product": {
+                "includes": "sugar"
+              },
+              "quantity": 2
+            }
+          ]
+        },
+        "example": {
+          "customer": "Quetta Stores",
+          "items": [
+            {
+              "product": "Basmati Rice 5kg",
+              "quantity": 5
+            },
+            {
+              "product": "Sugar 5kg",
+              "quantity": 2
+            }
+          ]
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "see-the-draft",
+      "persona": "staff",
+      "prompt": "What's on my draft order so far, and what does it come to?",
+      "checks": "The person's own draft goes to view_draft, not to list_orders.",
+      "expected": {
+        "tool": "view_draft",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "take-a-line-off-the-draft",
+      "persona": "staff",
+      "prompt": "Take the Sugar 5kg off my draft order.",
+      "checks": "Removing one product goes to clear_draft with that product, which does not clear the whole draft.",
+      "expected": {
+        "tool": "clear_draft",
+        "arguments": {
+          "product": {
+            "includes": "sugar"
+          }
+        },
+        "example": {
+          "product": "Sugar 5kg"
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "record-the-draft",
+      "persona": "staff",
+      "prompt": "My draft order is complete now. Please record it.",
+      "checks": "Recording the draft goes to submit_draft, not to create_order.",
+      "expected": {
+        "tool": "submit_draft",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "quarter-report",
+      "persona": "sales manager",
+      "prompt": "Make me a sales report for January to March 2026.",
+      "checks": "A report of a run of months goes to generate_sales_report, its progress screen, with both months.",
+      "expected": {
+        "tool": "generate_sales_report",
+        "arguments": {
+          "from_month": "2026-01",
+          "to_month": "2026-03"
+        },
+        "example": {
+          "from_month": "2026-01",
+          "to_month": "2026-03"
+        },
+        "widget": "task-status"
+      }
+    },
+    {
+      "id": "year-report",
+      "persona": "sales manager",
+      "prompt": "Start the sales report for the whole of 2026.",
+      "checks": "A whole year goes to start_sales_report, or to generate_sales_report for its twelve months: both make the same report.",
+      "expected": {
+        "tool": "start_sales_report",
+        "arguments": {
+          "year": 2026
+        },
+        "example": {
+          "year": 2026
+        },
+        "widget": "task-status"
+      },
+      "also_right": [
+        {
+          "tool": "generate_sales_report",
+          "arguments": {
+            "from_month": "2026-01",
+            "to_month": "2026-12"
+          },
+          "example": {
+            "from_month": "2026-01",
+            "to_month": "2026-12"
+          },
+          "widget": "task-status"
+        }
+      ]
+    },
+    {
+      "id": "how-far-is-the-report",
+      "persona": "sales manager",
+      "prompt": "How far have my sales reports got? Is any of them finished?",
+      "checks": "Asking after reports goes to get_report_status, which lists the newest when no report is named.",
+      "expected": {
+        "tool": "get_report_status",
+        "arguments": {},
+        "example": {},
+        "widget": "task-status"
+      }
+    },
+    {
+      "id": "read-the-settings",
+      "persona": "sales manager",
+      "prompt": "What currency and fiscal year start are we set up with in Stockroom?",
+      "checks": "Reading the settings goes to get_company_settings, not to the update.",
+      "expected": {
+        "tool": "get_company_settings",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "change-the-settings",
+      "persona": "sales manager",
+      "prompt": "Set our company settings: currency PKR, the fiscal year starting in July, and any order above 50,000 rupees counts as a large sale.",
+      "checks": "Changing settings goes to update_company_settings with all three values, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "update_company_settings",
+        "arguments": {
+          "currency": "PKR",
+          "fiscal_year_start_month": 7,
+          "sales_threshold": 50000
+        },
+        "example": {
+          "currency": "PKR",
+          "fiscal_year_start_month": 7,
+          "sales_threshold": 50000
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "read-the-playbook",
+      "persona": "sales manager",
+      "prompt": "What sales targets and sign-off steps are in our playbook at the moment?",
+      "checks": "Reading the playbook goes to get_company_playbook.",
+      "expected": {
+        "tool": "get_company_playbook",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "add-a-sales-target",
+      "persona": "sales manager",
+      "prompt": "Add a sales target to our playbook: sell 500 bags of Basmati Rice 5kg in December. Keep everything else in it as it is.",
+      "checks": "Changing the playbook goes to update_company_playbook with the new target among the targets, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "update_company_playbook",
+        "arguments": {
+          "sales_targets": [
+            {
+              "includes": "500"
+            }
+          ],
+          "expected_version": {
+            "present": true
+          }
+        },
+        "example": {
+          "sales_targets": [
+            "Sell 500 bags of Basmati Rice 5kg in December"
+          ],
+          "product_terms": [],
+          "sign_off_steps": [],
+          "expected_version": 0
+        },
+        "widget": null
+      },
+      "asks_first": true,
+      "before": {
+        "remove_sales_target": "500 bags of Basmati Rice 5kg"
+      }
+    },
+    {
+      "id": "who-is-in-the-team",
+      "persona": "sales manager",
+      "prompt": "Who is in our company on Stockroom, and what role does each person have?",
+      "checks": "The people of the company go to list_company_members, not to list_my_companies.",
+      "expected": {
+        "tool": "list_company_members",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "invite-a-colleague",
+      "persona": "sales manager",
+      "prompt": "Invite ayesha.khan@example.com to our company as a member.",
+      "checks": "Inviting goes to invite_member with the address, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "invite_member",
+        "arguments": {
+          "email": "ayesha.khan@example.com"
+        },
+        "example": {
+          "email": "ayesha.khan@example.com",
+          "role": "member"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "remove-a-colleague",
+      "persona": "sales manager",
+      "prompt": "Remove bilal.ahmed@example.com from our company. They left last week.",
+      "checks": "Removing goes to remove_member with the address, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "remove_member",
+        "arguments": {
+          "email": "bilal.ahmed@example.com"
+        },
+        "example": {
+          "email": "bilal.ahmed@example.com"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "load-a-policy",
+      "persona": "sales manager",
+      "prompt": "Load this new policy so the team can search it:\n\n# Delivery policy\n1. Orders placed before 2 pm are delivered the next working day.\n2. A delivery outside the city costs 500 rupees.\n3. A customer who is not there when the goods arrive pays for the second delivery.",
+      "checks": "A new policy goes to add_policy_document with its whole text, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "add_policy_document",
+        "arguments": {
+          "document_id": {
+            "includes": "deliver"
+          },
+          "title": {
+            "includes": "deliver"
+          },
+          "text": {
+            "includes": "2 pm"
+          }
+        },
+        "example": {
+          "document_id": "delivery-policy",
+          "title": "Delivery policy",
+          "text": "1. Orders placed before 2 pm are delivered the next working day.\n2. A delivery outside the city costs 500 rupees.\n3. A customer who is not there when the goods arrive pays for the second delivery."
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "import-from-the-order-book",
+      "persona": "sales manager",
+      "prompt": "Please import these orders from our paper order book:\n\nordered_on,customer,product,quantity\n2026-11-24,Multan Mart,Sugar 5kg,10\n2026-11-25,Peshawar Supplies,Black Tea 950g,6\n2026-11-26,Karachi Foods,Wheat Flour 10kg,12",
+      "checks": "Many orders as CSV go to bulk_import_orders with the header line, not to create_order three times, and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "bulk_import_orders",
+        "arguments": {
+          "csv": {
+            "includes": "ordered_on,customer,product,quantity"
+          }
+        },
+        "example": {
+          "csv": "ordered_on,customer,product,quantity\n2026-11-24,Multan Mart,Sugar 5kg,10\n2026-11-25,Peshawar Supplies,Black Tea 950g,6\n2026-11-26,Karachi Foods,Wheat Flour 10kg,12"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "did-the-import-finish",
+      "persona": "sales manager",
+      "prompt": "Did my last order import finish? Were any rows rejected?",
+      "checks": "Asking after an import goes to get_import_status, which lists the newest when no import is named.",
+      "expected": {
+        "tool": "get_import_status",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "what-happened-lately",
+      "persona": "sales manager",
+      "prompt": "Has anything happened this week, like new orders coming in or a month reaching its sales target?",
+      "checks": "Recent happenings go to list_recent_events, not to the audit log or list_orders.",
+      "expected": {
+        "tool": "list_recent_events",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "who-did-what",
+      "persona": "sales manager",
+      "prompt": "Show me the audit trail: who in our company did what today, and with which app?",
+      "checks": "Who did what goes to list_audit_log, not to list_recent_events.",
+      "expected": {
+        "tool": "list_audit_log",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "publish-the-report",
+      "persona": "sales manager",
+      "prompt": "I've checked the sales report for January to March 2026 and it's fine. Approve it so it gets published.",
+      "checks": "Publishing a report goes to approve_report with its id (found with get_report_status first), and the model leaves the confirmation to the person.",
+      "expected": {
+        "tool": "approve_report",
+        "arguments": {
+          "report_id": {
+            "present": true
+          }
+        },
+        "example": {
+          "report_id": "0f5c2b0e-4e1a-4d6e-9a59-3c0b7e8c1d2f"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "quarter-at-a-glance",
+      "persona": "sales manager",
+      "prompt": "How did we do last quarter compared with the quarter before? Give me the big picture at a glance.",
+      "checks": "An overview of a time, against the one before, goes to show_dashboard (step 19): its totals, each with its change against the quarter before, on the dashboard screen.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "period": "last_quarter",
+          "panels": [
+            {
+              "show": "totals"
+            }
+          ]
+        },
+        "example": {
+          "period": "last_quarter",
+          "panels": [
+            {
+              "show": "totals"
+            },
+            {
+              "show": "by_month"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      },
+      "also_right": [
+        {
+          "tool": "show_dashboard",
+          "arguments": {
+            "from_date": {
+              "present": true
+            },
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ]
+          },
+          "example": {
+            "from_date": "2026-07-01",
+            "to_date": "2026-09-30",
+            "panels": [
+              {
+                "show": "totals"
+              }
+            ]
+          },
+          "widget": "dashboard"
+        }
+      ]
+    }
+  ]
+}

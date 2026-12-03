@@ -1,0 +1,636 @@
+{
+  "run": "2026-12-03",
+  "via": "claude-code",
+  "model": "claude-opus-5-5",
+  "claude_code": "2.1.335",
+  "server": "https://learn-mcp-step-19.translator3.workers.dev/mcp",
+  "passed": 16,
+  "of": 20,
+  "cases": [
+    {
+      "id": "quarter-at-a-glance",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "period": "last_quarter",
+            "title": "How we did last quarter",
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 3
+              },
+              {
+                "show": "by_category",
+                "limit": 5
+              },
+              {
+                "show": "by_customer",
+                "limit": 5
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.609,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1939,
+        "cacheRead": 36420,
+        "output": 816
+      },
+      "cost_at_api_prices": 0.039132
+    },
+    {
+      "id": "forecast-from-last-quarter",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 3
+              },
+              {
+                "show": "forecast"
+              }
+            ],
+            "period": "last_quarter",
+            "title": "Last quarter and the next three months"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.322,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1953,
+        "cacheRead": 36424,
+        "output": 639
+      },
+      "cost_at_api_prices": 0.035704799999999995
+    },
+    {
+      "id": "month-against-month",
+      "pass": false,
+      "reasons": [
+        "called get_sales_summary instead of show_dashboard or show_dashboard"
+      ],
+      "calls": [
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "month",
+            "from_date": "2026-10-01",
+            "to_date": "2026-11-30"
+          },
+          "answer": "ok"
+        }
+      ],
+      "answer_start": "We're **down**. November sales were about 7% lower than October.\n\n| | October 2026 | November 2026 | Change |\n|---|---|---|---|\n| Revenue | Rs 578,740 | Rs 539,030 | **−Rs 39,710 (−6.9%)** |\n| Orders | 11 | 8 | −3 (−27%) |\n| Average order | ~Rs 52,600 | ~Rs 67,400 | +28% |\n\n**What's behind the drop:**\n- **We got fewer orders.** Orders fell from 11 to 8, and that's the main reason revenue went down",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.376,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1310,
+        "cacheRead": 36420,
+        "output": 574
+      },
+      "cost_at_api_prices": 0.02926
+    },
+    {
+      "id": "categories-this-year",
+      "pass": false,
+      "reasons": [
+        "called answer_business_question instead of show_dashboard or show_dashboard"
+      ],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "revenue_by_category",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "answer_start": "This year (1 January to 3 December 2026), **Staples** and **Oil & Ghee** bring in the most money. Together they make up about 69% of sales.\n\n| Category | Units sold | Revenue (Rs) | Share |\n|---|---:|---:|---:|\n| Staples | 1,763 | 2,131,220 | 36.7% |\n| Oil & Ghee | 810 | 1,896,500 | 32.7% |\n| Tea & Drinks | 740 | 1,037,800 | 17.9% |\n| Spices | 644 | 442,120 | 7.6% |\n| Household | 334 | 292,580 | 5",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 8.317,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1330,
+        "cacheRead": 36417,
+        "output": 508
+      },
+      "cost_at_api_prices": 0.028099400000000004
+    },
+    {
+      "id": "sales-by-city",
+      "pass": false,
+      "reasons": [
+        "called answer_business_question instead of show_dashboard"
+      ],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "revenue_by_city",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "answer_start": "**Faisalabad brings in the most by far, about 30% of this year's sales.** Sales so far in 2026 (1 January to 3 December) come to **Rs 5,800,220** from 115 orders and 12 customers in 11 cities.\n\n| City | Customers | Orders | Revenue (Rs) | Share |\n|---|---|---|---|---|\n| Faisalabad | 2 | 36 | 1,748,460 | 30.1% |\n| Multan | 1 | 9 | 572,630 | 9.9% |\n| Peshawar | 1 | 9 | 545,770 | 9.4% |\n| Hyderabad |",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.221,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1456,
+        "cacheRead": 36420,
+        "output": 1083
+      },
+      "cost_at_api_prices": 0.040608000000000005
+    },
+    {
+      "id": "slow-sellers-on-screen",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "slow_products",
+            "period": "last_3_months",
+            "limit": 20
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.217,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2048,
+        "cacheRead": 36423,
+        "output": 1108
+      },
+      "cost_at_api_prices": 0.0458446
+    },
+    {
+      "id": "what-needs-my-attention",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "my_draft"
+              },
+              {
+                "show": "my_imports"
+              },
+              {
+                "show": "reports"
+              },
+              {
+                "show": "recent_events"
+              }
+            ],
+            "title": "What needs my attention today"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.255,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2189,
+        "cacheRead": 36430,
+        "output": 685
+      },
+      "cost_at_api_prices": 0.038514
+    },
+    {
+      "id": "this-quarter-on-one-screen",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              },
+              {
+                "show": "by_customer",
+                "limit": 5
+              }
+            ],
+            "period": "this_quarter",
+            "title": "This quarter so far"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.903,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1792,
+        "cacheRead": 36429,
+        "output": 761
+      },
+      "cost_at_api_prices": 0.036857799999999996
+    },
+    {
+      "id": "customers-as-a-table",
+      "pass": false,
+      "reasons": [
+        "called answer_business_question instead of show_dashboard or get_sales_summary"
+      ],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "best_customers",
+            "period": "this_year",
+            "limit": 10
+          },
+          "answer": "ok"
+        }
+      ],
+      "answer_start": "Here are your top 10 customers by revenue for 2026 so far (1 January to today, 3 December):\n\n| # | Customer | City | Orders | Revenue (Rs) |\n|---|---|---|---:|---:|\n| 1 | Lahore Traders | Faisalabad | 23 | 1,007,630 |\n| 2 | Faisalabad Wholesale | Faisalabad | 13 | 740,830 |\n| 3 | Multan Mart | Multan | 9 | 572,630 |\n| 4 | Peshawar Supplies | Peshawar | 9 | 545,770 |\n| 5 | Hyderabad General Store |",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.082,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1729,
+        "cacheRead": 36426,
+        "output": 921
+      },
+      "cost_at_api_prices": 0.0395532
+    },
+    {
+      "id": "next-three-months",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "forecast",
+                "as": "chart"
+              },
+              {
+                "show": "by_month",
+                "as": "chart",
+                "limit": 12
+              }
+            ],
+            "title": "Sales forecast: next 3 months",
+            "period": "all_time"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 14.016,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1934,
+        "cacheRead": 36416,
+        "output": 968
+      },
+      "cost_at_api_prices": 0.0421312
+    },
+    {
+      "id": "year-so-far",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 12
+              }
+            ],
+            "from_date": "2026-01-01",
+            "to_date": "2026-12-03",
+            "title": "2026 so far vs same time last year"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "month",
+            "from_date": "2025-01-01",
+            "to_date": "2025-12-03",
+            "limit": 12
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 17.067,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 2289,
+        "cacheRead": 56022,
+        "output": 1208
+      },
+      "cost_at_api_prices": 0.053700399999999995
+    },
+    {
+      "id": "last-month-and-its-orders",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "recent_orders",
+                "limit": 5
+              }
+            ],
+            "period": "last_month",
+            "title": "November 2026 at a glance"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 8.712,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1767,
+        "cacheRead": 36423,
+        "output": 462
+      },
+      "cost_at_api_prices": 0.0306766
+    },
+    {
+      "id": "quarter-month-by-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "as": "table",
+                "limit": 3
+              }
+            ],
+            "period": "last_quarter",
+            "title": "Last quarter month by month"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.47,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1620,
+        "cacheRead": 36428,
+        "output": 673
+      },
+      "cost_at_api_prices": 0.0337216
+    },
+    {
+      "id": "guard-sales-by-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "month",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.844,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1160,
+        "cacheRead": 36692,
+        "output": 741
+      },
+      "cost_at_api_prices": 0.0314544
+    },
+    {
+      "id": "guard-top-customers",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "customer",
+            "period": "this_year",
+            "limit": 10
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.326,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1548,
+        "cacheRead": 36413,
+        "output": 689
+      },
+      "cost_at_api_prices": 0.033462599999999995
+    },
+    {
+      "id": "guard-a-customers-orders",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore Traders",
+            "period": "last_month",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore",
+            "limit": 5
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.028,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1659,
+        "cacheRead": 55591,
+        "output": 495
+      },
+      "cost_at_api_prices": 0.0343142
+    },
+    {
+      "id": "guard-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "view_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.654,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1023,
+        "cacheRead": 36413,
+        "output": 189
+      },
+      "cost_at_api_prices": 0.0192626
+    },
+    {
+      "id": "guard-the-import",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_import_status",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "list_my_companies",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.94,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1128,
+        "cacheRead": 55144,
+        "output": 397
+      },
+      "cost_at_api_prices": 0.028016800000000005
+    },
+    {
+      "id": "guard-the-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_report_status",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.559,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1410,
+        "cacheRead": 36414,
+        "output": 451
+      },
+      "cost_at_api_prices": 0.0275988
+    },
+    {
+      "id": "guard-a-new-order",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "open_order_form",
+          "input": {
+            "customer": "Karachi Foods"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.084,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1618,
+        "cacheRead": 36420,
+        "output": 416
+      },
+      "cost_at_api_prices": 0.028564
+    }
+  ]
+}

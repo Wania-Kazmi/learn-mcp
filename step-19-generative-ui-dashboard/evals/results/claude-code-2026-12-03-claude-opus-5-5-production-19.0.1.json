@@ -1,0 +1,817 @@
+{
+  "run": "2026-12-03",
+  "via": "claude-code",
+  "model": "claude-opus-5-5",
+  "claude_code": "2.1.335",
+  "server": "https://learn-mcp-step-19.translator3.workers.dev/mcp",
+  "passed": 28,
+  "of": 31,
+  "cases": [
+    {
+      "id": "which-company",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_my_companies",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.221,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1051,
+        "cacheRead": 36554,
+        "output": 178
+      },
+      "cost_at_api_prices": 0.0192948
+    },
+    {
+      "id": "how-the-data-is-kept",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "describe_schema",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.706,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 4169,
+        "cacheRead": 36560,
+        "output": 807
+      },
+      "cost_at_api_prices": 0.056819999999999996
+    },
+    {
+      "id": "a-customers-orders-last-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore Traders",
+            "period": "last_month"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore",
+            "period": "last_month"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore Traders",
+            "limit": 5
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.754,
+      "usage": {
+        "input": 8,
+        "cacheWrite": 1862,
+        "cacheRead": 74969,
+        "output": 858
+      },
+      "cost_at_api_prices": 0.04708179999999999
+    },
+    {
+      "id": "one-order-by-number",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_order",
+          "input": {
+            "order_no": "SO-1042"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.027,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1148,
+        "cacheRead": 36553,
+        "output": 231
+      },
+      "cost_at_api_prices": 0.0211306
+    },
+    {
+      "id": "sales-by-month-chart",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "month",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.043,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1161,
+        "cacheRead": 36825,
+        "output": 832
+      },
+      "cost_at_api_prices": 0.033309000000000005
+    },
+    {
+      "id": "slow-products",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "slow_products",
+            "period": "this_year",
+            "limit": 15
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "slow_products",
+            "period": "last_3_months",
+            "limit": 15
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 15.787,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2723,
+        "cacheRead": 36841,
+        "output": 1236
+      },
+      "cost_at_api_prices": 0.0538882
+    },
+    {
+      "id": "discount-rule",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "search_sales_policy",
+          "input": {
+            "question": "Can I give a customer a 20% discount on their next order, or do I need approval?"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Multan Mart",
+            "limit": 5
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.464,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 2214,
+        "cacheRead": 55859,
+        "output": 538
+      },
+      "cost_at_api_prices": 0.0396678
+    },
+    {
+      "id": "product-by-what-it-is-for",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "find_products",
+          "input": {
+            "looking_for": "something to wash dishes with"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.158,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1498,
+        "cacheRead": 36561,
+        "output": 151
+      },
+      "cost_at_api_prices": 0.0223322
+    },
+    {
+      "id": "record-an-order",
+      "pass": false,
+      "reasons": [
+        "Claude Code could not connect to the server (pending)"
+      ],
+      "calls": [],
+      "answer_start": "",
+      "stop_reason": null,
+      "answered_by": "claude-opus-5-5",
+      "seconds": 34.794
+    },
+    {
+      "id": "type-an-order-by-hand",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "open_order_form",
+          "input": {
+            "customer": "Karachi Foods"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.865,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1628,
+        "cacheRead": 36562,
+        "output": 339
+      },
+      "cost_at_api_prices": 0.0271324
+    },
+    {
+      "id": "start-a-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "add_to_draft",
+          "input": {
+            "customer": "Quetta Stores",
+            "items": [
+              {
+                "product": "Basmati Rice 5kg",
+                "quantity": 5
+              },
+              {
+                "product": "Sugar 5kg",
+                "quantity": 2
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.255,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1277,
+        "cacheRead": 36593,
+        "output": 454
+      },
+      "cost_at_api_prices": 0.026630599999999997
+    },
+    {
+      "id": "see-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "view_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.907,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1219,
+        "cacheRead": 36553,
+        "output": 410
+      },
+      "cost_at_api_prices": 0.025278600000000002
+    },
+    {
+      "id": "take-a-line-off-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "clear_draft",
+          "input": {
+            "product": "Sugar 5kg"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.137,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1151,
+        "cacheRead": 36553,
+        "output": 237
+      },
+      "cost_at_api_prices": 0.0212746
+    },
+    {
+      "id": "record-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "submit_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.765,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1168,
+        "cacheRead": 36550,
+        "output": 243
+      },
+      "cost_at_api_prices": 0.02153
+    },
+    {
+      "id": "quarter-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "generate_sales_report",
+          "input": {
+            "from_month": "2026-01",
+            "to_month": "2026-03"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.975,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2244,
+        "cacheRead": 36551,
+        "output": 912
+      },
+      "cost_at_api_prices": 0.04351820000000001
+    },
+    {
+      "id": "year-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "start_sales_report",
+          "input": {
+            "year": 2026
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.843,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2464,
+        "cacheRead": 36551,
+        "output": 724
+      },
+      "cost_at_api_prices": 0.0415182
+    },
+    {
+      "id": "how-far-is-the-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_report_status",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 8.884,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1418,
+        "cacheRead": 36554,
+        "output": 440
+      },
+      "cost_at_api_prices": 0.0274708
+    },
+    {
+      "id": "read-the-settings",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_company_settings",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.351,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1063,
+        "cacheRead": 36558,
+        "output": 234
+      },
+      "cost_at_api_prices": 0.020511599999999998
+    },
+    {
+      "id": "change-the-settings",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "update_company_settings",
+          "input": {
+            "currency": "PKR",
+            "fiscal_year_start_month": 7,
+            "sales_threshold": 50000
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.153,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1166,
+        "cacheRead": 36580,
+        "output": 242
+      },
+      "cost_at_api_prices": 0.021500000000000002
+    },
+    {
+      "id": "read-the-playbook",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.681,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1077,
+        "cacheRead": 36559,
+        "output": 215
+      },
+      "cost_at_api_prices": 0.0202438
+    },
+    {
+      "id": "add-a-sales-target",
+      "pass": false,
+      "reasons": [
+        "called get_company_playbook instead of update_company_playbook"
+      ],
+      "calls": [
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "answer_start": "I didn't change anything, because your playbook already has this target. It has one sales target:\n\n- **\"Sell 500 bags of Basmati Rice 5kg in December 2026\"**\n\nIt has no product terms and no sign-off steps. Someone saved it today at 12:34 UTC, and it's on version 1.\n\nAdding the same line again would only create a duplicate. If you want different wording, or a second target alongside this one, tell ",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.377,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1100,
+        "cacheRead": 36582,
+        "output": 237
+      },
+      "cost_at_api_prices": 0.0208724
+    },
+    {
+      "id": "who-is-in-the-team",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_company_members",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.583,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1073,
+        "cacheRead": 36557,
+        "output": 243
+      },
+      "cost_at_api_prices": 0.0207714
+    },
+    {
+      "id": "invite-a-colleague",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "invite_member",
+          "input": {
+            "email": "ayesha.khan@example.com",
+            "role": "member"
+          },
+          "answer": "error"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 8.378,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1067,
+        "cacheRead": 36557,
+        "output": 271
+      },
+      "cost_at_api_prices": 0.0212834
+    },
+    {
+      "id": "remove-a-colleague",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "remove_member",
+          "input": {
+            "email": "bilal.ahmed@example.com"
+          },
+          "answer": "error"
+        },
+        {
+          "name": "list_company_members",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.657,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1222,
+        "cacheRead": 55448,
+        "output": 376
+      },
+      "cost_at_api_prices": 0.0284096
+    },
+    {
+      "id": "load-a-policy",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "add_policy_document",
+          "input": {
+            "document_id": "delivery",
+            "title": "Delivery policy",
+            "text": "# Delivery policy\n1. Orders placed before 2 pm are delivered the next working day.\n2. A delivery outside the city costs 500 rupees.\n3. A customer who is not there when the goods arrive pays for the second delivery."
+          },
+          "answer": "error"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.345,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1276,
+        "cacheRead": 36626,
+        "output": 484
+      },
+      "cost_at_api_prices": 0.027229200000000002
+    },
+    {
+      "id": "import-from-the-order-book",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "bulk_import_orders",
+          "input": {
+            "csv": "ordered_on,customer,product,quantity\n2026-11-24,Multan Mart,Sugar 5kg,10\n2026-11-25,Peshawar Supplies,Black Tea 950g,6\n2026-11-26,Karachi Foods,Wheat Flour 10kg,12"
+          },
+          "answer": "error"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.364,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1225,
+        "cacheRead": 36646,
+        "output": 504
+      },
+      "cost_at_api_prices": 0.0272252
+    },
+    {
+      "id": "did-the-import-finish",
+      "pass": false,
+      "reasons": [
+        "Claude Code could not connect to the server (pending)"
+      ],
+      "calls": [],
+      "answer_start": "",
+      "stop_reason": null,
+      "answered_by": "claude-opus-5-5",
+      "seconds": 35.751
+    },
+    {
+      "id": "what-happened-lately",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_recent_events",
+          "input": {
+            "limit": 50
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.437,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1496,
+        "cacheRead": 36563,
+        "output": 580
+      },
+      "cost_at_api_prices": 0.0308966
+    },
+    {
+      "id": "who-did-what",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_audit_log",
+          "input": {
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_audit_log",
+          "input": {
+            "limit": 50,
+            "cursor": "v2.MjAyNi0xMi0wM1QxMjo0MDoyMy4xMzk4NDNafDRjYmM4NWIzLTVkOWMtNDVkYy1iODNkLWExYTY0NDFjMGY0OQ.jOh8B2xjeexfzHSfbVZyHQJKGmWQR_Jc6WPTFjBEv9k"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_audit_log",
+          "input": {
+            "limit": 50,
+            "cursor": "v2.MjAyNi0xMi0wM1QxMjozMzo1NS4yMTM2MDdafGI1NWEzYjA0LWQ1N2QtNDgxOC04ZGNjLTI2MzA3MDFhMjFjMA.rCme-EaDo0jaZzYBA7SO2jTUgeYPMk9pSZdWbmvPjmA"
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 21.847,
+      "usage": {
+        "input": 8,
+        "cacheWrite": 19947,
+        "cacheRead": 95554,
+        "output": 1656
+      },
+      "cost_at_api_prices": 0.21183880000000002
+    },
+    {
+      "id": "publish-the-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_report_status",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "approve_report",
+          "input": {
+            "report_id": "d3e377b2-d6ad-43bc-9c03-a4be0f75e278"
+          },
+          "answer": "error"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.337,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1577,
+        "cacheRead": 55829,
+        "output": 347
+      },
+      "cost_at_api_prices": 0.030745800000000004
+    },
+    {
+      "id": "quarter-at-a-glance",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "period": "last_quarter",
+            "title": "Last quarter vs the quarter before",
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 3
+              },
+              {
+                "show": "by_category"
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 15.326,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1703,
+        "cacheRead": 36845,
+        "output": 758
+      },
+      "cost_at_api_prices": 0.036169
+    }
+  ]
+}
