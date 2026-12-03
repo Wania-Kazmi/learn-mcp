@@ -146,7 +146,7 @@ The tests cannot open a page in a frame, so that was done with a real Chrome, en
 - **Theme.** The chat app's own colours and font reached the page, and switching to dark switched the page at once.
 - **Size.** The frame was told how tall the page was and grew with it.
 - **When things go wrong.** A tool's failure and an unreadable result were each shown in words. With tool calls not allowed, the buttons were gone and the page said what to do.
-- **The frame's rules.** The browser complained about nothing during the whole run. To know a complaint would have been heard, I broke the rule on purpose at the end: a request from inside the page was blocked, and the check saw the browser say so. The page could not read storage or cookies either.
+- **The frame's rules.** The browser complained about nothing during the whole run. To know a complaint would have been heard, Claude broke the rule on purpose at the end: a request from inside the page was blocked, and the check saw the browser say so. The page could not read storage or cookies either.
 
 One thing this found before any chat app did: the first form used a submit button. In a frame that forbids submitting forms it would have done nothing.
 
@@ -254,7 +254,7 @@ To look at a page without a chat app, open `dist/widgets/orders-table.html` in a
 - **The stand-in is not Claude or ChatGPT.** It uses the same library a chat app builds on, and a stricter frame than most. What the two real apps do is in the screenshots and in the client test results in this file.
 - **Old screens stay in the chat.** Each call opens a new screen, and an earlier one stays where it was. A form left open can still record an order if its button is pressed. That is the user's own press, with their own token.
 - **A large company's form.** The form offers the first 200 customers and 200 products by name. A company with more must name the customer in the chat. The form has no search box.
-- **Screen size.** The screens were checked at one width, 760 pixels. Tables scroll sideways inside themselves on a narrow screen, but I did not check a phone.
+- **Screen size.** The screens were checked at one width, 760 pixels. Tables scroll sideways inside themselves on a narrow screen, but a phone was not checked.
 
 ## The second model's review
 

@@ -76,7 +76,7 @@ From the [client support matrix](https://modelcontextprotocol.io/extensions/clie
 - **Claude.** Anthropic [announced](https://claude.com/resources/articles/skills-over-mcp-tasks-and-more) the public beta in Claude and Claude Code: on by default for Pro, Max and Ultra plans.
 - **ChatGPT.** The extension's own list of implementations says OpenAI's import of a server's skills was taken back in November 2026 until it ships across ChatGPT and Codex. So ChatGPT may not load the skills of a custom MCP server yet. The tools still work there, and `get_company_playbook` returns the company's lines.
 
-What I saw myself in each chat app is under "End-of-step check" below.
+What I see myself in each chat app will go under "End-of-step check" below.
 
 ## A bug the tests could not see
 

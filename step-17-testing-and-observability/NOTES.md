@@ -27,7 +27,7 @@ The step 16 server, now proved and watched:
 - The README's third prompt asks for unit and integration tests including two-user isolation. Those were there already, from steps 1 to 16: the copy of step 16 passed 1078 tests, 171 of them in the cross-tenant suite. This step adds tests for what is new (the log line, the spans, the config, the eval set and its grader), and [TESTING.md](TESTING.md) maps all of them.
 - `npm run evals` needs more than the API key the README names: a person to sign in as on the staging server, since every tool needs a signed-in person and a company. `npm run evals:user` makes one, with a made-up address that can never receive mail, and writes its email and password into `.dev.vars`.
 - The automated run is not claude.ai. It uses a short system prompt of its own (in the eval file), the model `claude-opus-5-5` by default, and no person to answer a confirmation. The manual pass is what checks the real apps.
-- The README names the Claude API's MCP connector for the automated run. Without API credits, the run I made went through Claude Code instead (`--via=claude-code`); the Claude API way is written and dry-run, but not run. See "The evals" below.
+- The README names the Claude API's MCP connector for the automated run. Without API credits, the automated run went through Claude Code instead (`--via=claude-code`); the Claude API way is written and dry-run, but not run. See "The evals" below.
 
 ## Tenant isolation
 
@@ -127,7 +127,7 @@ ok    rule 5: no input takes a company or a person, and every input is strict (3
 All 5 rules of ARCHITECTURE.md hold.
 ```
 
-**The deliberate driver import.** I added `import { Client } from "pg";` to `src/get-order-tool.ts`, without committing it, and the check failed (exit 1):
+**The deliberate driver import.** Claude added `import { Client } from "pg";` to `src/get-order-tool.ts`, without committing it, and the check failed (exit 1):
 
 ```
 FAIL  rule 1: the database driver imported outside src/connection.ts: src/get-order-tool.ts:11:import { Client } from "pg";
@@ -139,15 +139,15 @@ ok    rule 5: no input takes a company or a person, and every input is strict (3
 1 break(s) of the rules in ARCHITECTURE.md. Change the code, or propose a change to the rule in a commit of its own.
 ```
 
-Then I undid the edit: the file is byte for byte what it was, and the check passes again.
+Then Claude undid the edit: the file is byte for byte what it was, and the check passes again.
 
 **Every rule fails when broken.** In copies of the step, 26 planted breaks were all caught: 21 breaks of the rules (each failed with exit 1, naming the right rule, file and line), and 5 ways the check could go blind (a folder or a named file missing, `set_config` renamed, the screens no longer importing the contract, a file that cannot be read), each of which stops it with exit 2 instead of letting it pass.
 
-**Not yet verified:** the check has run on macOS (bash 3.2, BSD grep and awk); CI runs it on Ubuntu (GNU grep, mawk) the first time I push this workflow.
+**On both systems:** the check ran on macOS (bash 3.2, BSD grep and awk), and on Ubuntu (GNU grep, mawk) as the first step of CI, which passed when this step was pushed on 2026-12-03 (run 47100176139).
 
 ## The second model's review
 
-Before deploying, another Claude model reviewed what this step changed, at high effort, without my conclusions. It ran the tests and read the SDK's source and the docs, and changed nothing. It found no secret or token in any log line, span or console output, and confirmed that the spans end and nest correctly and that every company and user in them comes from the verified token. It made 13 findings; I checked each against the code, and fixed 12:
+Before deploying, Claude had another Claude model review what this step changed, at high effort, without its own conclusions. It ran the tests and read the SDK's source and the docs, and changed nothing. It found no secret or token in any log line, span or console output, and confirmed that the spans end and nest correctly and that every company and user in them comes from the verified token. It made 13 findings; Claude checked each against the code and fixed 12:
 
 1. **The eval's access token lasts 10 minutes, and a run can last longer.** The runner now signs in again for a new token after 7 minutes.
 2. **The grader let a call pass that the server had refused for its arguments.** Each answer is now paired with its call, and a refused call counts as wrong.

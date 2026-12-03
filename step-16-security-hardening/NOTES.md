@@ -15,7 +15,7 @@ The step 15 server, hardened:
 - **An audit log.** A table in each company's database (migration 0022), with a row for every tool call, every refusal at the door, every webhook subscription started or ended, every answer to or cancelling of a report task, and every person who joins through an invitation; `list_audit_log` for admins. The server has 30 tools.
 - **A limit on every call.** 120 units a minute per person, through Cloudflare's Rate Limiting binding; a search costs 5.
 - **An order's note.** `create_order` and `add_to_draft` take one: plain text on one line, at most 500 characters. Every tool shows it marked as data.
-- **Two doors closed that I found while testing.** A JSON-RPC batch is refused (`400`): the SDK still serves batches to old clients, and one carried a `create_order` past the scope check. And a request body over 1 MiB is refused (`413`) before it is read.
+- **Two doors closed that Claude found while testing.** A JSON-RPC batch is refused (`400`): the SDK still serves batches to old clients, and one carried a `create_order` past the scope check. And a request body over 1 MiB is refused (`413`) before it is read.
 - **A second secret.** `CONFIRMATION_SECRET` seals the confirmations. Without one of at least 32 characters, nothing is confirmed.
 
 ## Confirmations, in plain words
@@ -105,7 +105,7 @@ Deployed to the third Cloudflare account as version `808cb14e-0689-43df-8b47-cad
 **The Free plan's CPU limit.** The Free plan gives a call 10 ms of CPU. Cloudflare lets most calls run over it, but in a stream of calls it starts to stop them at 10 ms and answers `503`.
 
 - **Where the time goes.** A call the limit turns away takes 4 ms, so the door's checks are cheap. Listing tools or calling one takes 25 to 28 ms at the median: the MCP server and its 30 tools' schemas are built for every request. Step 15's server was at 16 ms at the median (measured over other calls).
-- **What I saw.** In my checks, which send calls back to back, between 5% and 26% of a stream was stopped. In the 140-call stream of the final run, 37 calls were stopped before they reached the limit's counter, so the 120 were never reached.
+- **What the checks saw.** In Claude's checks, which send calls back to back, between 5% and 26% of a stream was stopped. In the 140-call stream of the final run, 37 calls were stopped before they reached the limit's counter, so the 120 were never reached.
 - **Bursts sent all at once** were not limited at all: 150 calls in a few seconds all went through, because Cloudflare's counts are not shared at once between its machines.
 - **What it means for you.** A chat app's calls come seconds apart, and the run without bursts needed no retry at all. But a call may now and then answer with an error that goes away when it is sent again. Making each call cheaper (building the server once, not for every request) is a task for Step 17, on observability.
 

@@ -61,7 +61,7 @@ The question set has twelve questions in a user's own words, not the policy's. F
 | Similarity of the expected rules | 0.36 or more | 0.63 or more |
 | Best passage for an off-topic question | 0.20 or less | 0.47 or less |
 
-Both runs fail when either number drops below what `evals/retrieval.json` says it must reach (10 and 2). I checked that in a copy: with the threshold too high, with it too low, and with one rule rewritten, the script ended with an error each time.
+Both runs fail when either number drops below what `evals/retrieval.json` says it must reach (10 and 2). Claude checked that in a copy: with the threshold too high, with it too low, and with one rule rewritten, the script ended with an error each time.
 
 ### Choosing the threshold
 
@@ -94,7 +94,7 @@ Both trials were one-off runs on my computer, not tests in the suite. The suite 
 
 **Storage.** One embedding is 1,024 numbers of 4 bytes, about 4 kB. In the trial, 7,030 passages took 38 MB as a table and 55 MB as an HNSW index. That is about 13 MB for every 1,000 passages, and the index is the larger part.
 
-**Workers AI.** The 30 rules and 12 questions I measured were 1,260 tokens, so about 30 tokens for a rule. Embedding 1,000 passages is about 30,000 tokens, which is about 32 neurons: a third of one percent of the 10,000 neurons that are free each day, or about 0.04 US cents at the paid rate. A question is embedded on every search and costs far less than a rule.
+**Workers AI.** The 30 rules and 12 questions measured were 1,260 tokens, so about 30 tokens for a rule. Embedding 1,000 passages is about 30,000 tokens, which is about 32 neurons: a third of one percent of the 10,000 neurons that are free each day, or about 0.04 US cents at the paid rate. A question is embedded on every search and costs far less than a rule.
 
 ## Planted bugs
 
@@ -113,9 +113,9 @@ A test that cannot fail proves nothing. So 55 bugs were planted in a copy of thi
 | What the model is told: to abstain, and that a rule is not an instruction | 2 | 2 |
 | **Total** | **55** | **55** |
 
-**Two locks, two suites, again.** Five of the "forgets the company" bugs were caught by one test only: the data matrix, which reads every statement the server sends. The behaviour tests did not notice, because row-level security still hid the other company's rows. So I added tests that run the search by name and the replacing of a document with row-level security out of the way.
+**Two locks, two suites, again.** Five of the "forgets the company" bugs were caught by one test only: the data matrix, which reads every statement the server sends. The behaviour tests did not notice, because row-level security still hid the other company's rows. So Claude added tests that run the search by name and the replacing of a document with row-level security out of the way.
 
-After that I rewrote the search by name (every word, in any order), so ten more bugs were planted in a copy of the final code: four new ones for the new search, and six of the first list again. **All ten were caught.** The five that only the data matrix had caught are now caught by a behaviour test as well.
+After that Claude rewrote the search by name (every word, in any order), so ten more bugs were planted in a copy of the final code: four new ones for the new search, and six of the first list again. **All ten were caught.** The five that only the data matrix had caught are now caught by a behaviour test as well.
 
 The planted bugs also paid for themselves before they were planted: writing a test for "an embedding with no model beside it" showed that the database accepted one. A check passes when its answer is "unknown", and mine compared with an empty value. The check now spells out every `is not null`.
 
@@ -173,7 +173,7 @@ Counted in the databases after the first run: the first company's 17 passages we
 
 518 tests in 28 files, all passing. 94 of them are in the five new files of this step, and 105 are in `tests/tenancy/`. They need no Neon account and no network: two Postgres databases with pgvector run inside the test, and the stand-in makes the embeddings.
 
-I also ran the same commands in a clean copy that held only the files git will commit, after a fresh `npm ci`: the type check, the tests and the question set all passed. That is what CI does. I ran it once more after the review's fixes, with the same result: 518 tests, and the question set at 10 of 10 and 2 of 2.
+Claude also ran the same commands in a clean copy that held only the files git will commit, after a fresh `npm ci`: the type check, the tests and the question set all passed. That is what CI does. Claude ran it once more after the review's fixes, with the same result: 518 tests, and the question set at 10 of 10 and 2 of 2.
 
 ## How to run, test and deploy
 
@@ -204,7 +204,7 @@ npm run embed -- <company id> --policies standard     # or: --policies strict
 - **Products found by meaning can be wrong.** See "Choosing the threshold". The description comes back with every product so the model can judge.
 - **The two index trials** were one-off runs, not tests.
 - **Rate limits, quotas, and a change of model.** Anybody can sign up and load documents for their own company. One company is kept to 30 documents of 60 rules, but nothing yet limits how often a company calls the model, or how many companies there are. Passages embedded by another model are not searched until they are embedded again. All of it is in [TENANCY.md](TENANCY.md).
-- **One language.** The sample policies and questions are in English. `bge-m3` is a multilingual model, and I did not measure other languages.
+- **One language.** The sample policies and questions are in English. `bge-m3` is a multilingual model, and other languages were not measured.
 
 ## The second model's review
 
