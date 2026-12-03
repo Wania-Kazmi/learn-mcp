@@ -1,0 +1,426 @@
+// npm run evals                          every case of evals/tool-selection.json, through the Claude API
+// npm run evals -- --via=claude-code     the same, through Claude Code on your own Claude login (no API credits)
+// npm run evals -- --only=id,id          only these cases
+// npm run evals -- --dry-run             everything but asking the model, so it costs nothing
+//
+// WHAT IT CHECKS. Whether a model that knows this server only by its tool
+// names, descriptions and input schemas picks the right tool, with the right
+// arguments and so the right screen, for 30 requests a sales manager or a
+// salesperson might type. Tests check that the code works; this checks that
+// the model understands the descriptions. A reworded description that makes
+// the model miss its tool fails a case here, before a customer notices.
+//
+// HOW, THROUGH THE CLAUDE API (the default). Each case is a new conversation
+// in the Messages API, with the staging server attached through the MCP
+// connector: Anthropic's servers connect to /mcp with the eval user's access
+// token, read the tool list, and run the tools the model calls, all within
+// one request. The answer holds an mcp_tool_use block for each call. The
+// tool list the first answer carries is then pinned (beta
+// mcp-client-2026-09-15), so every case sees the same list, and it is cached,
+// so the cases after the first pay a twentieth of the list's price.
+//
+// HOW, THROUGH CLAUDE CODE (--via=claude-code). Each case is one run of
+// "claude -p", Claude Code's print mode, with the staging server attached as
+// its only MCP server (the access token in a config file only this account
+// can read, deleted at the end). It uses the person's own Claude login, so it
+// needs no API key and no credits: it counts against their plan's usage. To
+// make it a fair test, Claude Code runs in an empty folder (no project files,
+// no memory), with only project settings (no personal hooks or plugins), no
+// built-in tools, no skills, the eval's own system prompt instead of its own,
+// and without any Claude or Anthropic variable of the shell it was started
+// from. Every case checks, from Claude Code's own report, that the server's
+// tools were the only tools. This is not the Claude API's MCP connector that
+// the step's README names; the results say which way they were made.
+//
+// Either way, scripts/tool-selection.ts grades the calls.
+//
+// WHAT IT NEEDS, in .dev.vars (never committed; see .dev.vars.example):
+//   ANTHROPIC_API_KEY            only through the Claude API: a key from the Claude Console. Every run costs money.
+//   EVAL_EMAIL, EVAL_PASSWORD,   the eval user on the staging server, and the app it connects as
+//   EVAL_CLIENT_ID               (npm run evals:user writes all three)
+//   EVAL_MODEL                   optional, default claude-opus-5-5
+//   EVAL_EFFORT                  optional, default medium (through the Claude API only; Claude Code uses its own)
+//   EVAL_SERVER_URL              optional, default the address in wrangler.jsonc with /mcp
+// Through Claude Code it also needs the claude command, signed in to Claude.
+//
+// WHAT IT CHANGES. The tools run for real, in the eval user's company on the
+// staging server: orders are recorded, the draft changes, reports start. That
+// is what a staging company is for. A tool that asks the person first (step
+// 16) only answers that it asks, and changes nothing, unless the model sends
+// the confirmation by itself, which fails the case.
+//
+// WHAT IT WRITES. evals/results/<claude-api or claude-code>-<day>-<model>.md,
+// a results table to commit, and a .json beside it with each case's calls
+// and, for a case that failed, the start of the model's answer with any
+// email address hidden. Both are meant to be committed, so run the evals only
+// against a company with made-up data, never a client's real one. It never
+// prints or writes a key, a password or a token.
+//
+// WHO ASKS. Every case runs as the eval user, the admin of the eval company:
+// a case's persona is only the voice its request is written in.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { callMcp, connect, readDevVars, registerApp, stagingAddress } from "./staging.ts";
+import { type EvalCase, type EvalSet, type ToolCall, type Verdict, grade, screenOf } from "./tool-selection.ts";
+
+/** Room for the model's thinking, its tool calls and the start of its answer. A case only needs the calls. */
+const MAX_TOKENS = 4000;
+/** An access token lasts 10 minutes (ACCESS_TOKEN_SECONDS in src/auth.ts). A new one is fetched before it runs out. */
+const TOKEN_MAX_AGE_MS = 7 * 60 * 1000;
+/** The scopes a sales manager's chat app gets: everything the person may do. */
+const SCOPE = "openid stockroom:read stockroom:write stockroom:admin";
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+/** The name the server goes by, in the request to the Claude API and in Claude Code's config. Claude Code names its tools mcp__stockroom__<tool>. */
+const SERVER_NAME = "stockroom";
+/** How long one case may take through Claude Code before it is stopped and counted as failed. */
+const CLAUDE_CODE_CASE_MS = 5 * 60 * 1000;
+/**
+ * The models that take fallbacks: "default", which hands a request the model
+ * refuses to another model instead of stopping. A case that falls back says
+ * which model answered it, in the results.
+ */
+const TAKES_FALLBACKS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"]);
+/** Dollars per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-02. Only for the estimate. */
+const PRICES: Record<string, { input: number; cacheWrite: number; cacheRead: number; output: number }> = {
+  "claude-opus-5-5": { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
+  "claude-sonnet-5-5": { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5 },
+};
+
+const flags = process.argv.slice(2);
+const dryRun = flags.includes("--dry-run");
+const only = flags.find((flag) => flag.startsWith("--only="))?.slice("--only=".length).split(",");
+const via = flags.find((flag) => flag.startsWith("--via="))?.slice("--via=".length) ?? "claude-api";
+if (via !== "claude-api" && via !== "claude-code") throw new Error("--via must be claude-api or claude-code");
+const throughApi = via === "claude-api";
+
+const vars = readDevVars(["ANTHROPIC_API_KEY", "EVAL_EMAIL", "EVAL_PASSWORD", "EVAL_CLIENT_ID", "EVAL_MODEL", "EVAL_EFFORT", "EVAL_SERVER_URL"]);
+const missing = ["EVAL_EMAIL", "EVAL_PASSWORD", ...(dryRun || !throughApi ? [] : ["ANTHROPIC_API_KEY"])].filter((name) => vars[name] === undefined);
+if (missing.length > 0) {
+  console.error(`.dev.vars has no ${missing.join(", ")}. See .dev.vars.example (and npm run evals:user for the eval user).`);
+  process.exit(1);
+}
+const model = vars.EVAL_MODEL ?? "claude-opus-5-5";
+const effort = (vars.EVAL_EFFORT ?? "medium") as (typeof EFFORTS)[number];
+if (!EFFORTS.includes(effort)) throw new Error(`EVAL_EFFORT must be one of ${EFFORTS.join(", ")}`);
+const serverUrl = vars.EVAL_SERVER_URL ?? `${stagingAddress()}/mcp`;
+if (!dryRun && throughApi && !serverUrl.startsWith("https://")) {
+  console.error(`The Claude API can only reach a public https address, not ${serverUrl}. Deploy the step and use its workers.dev address.`);
+  process.exit(1);
+}
+
+/**
+ * The environment Claude Code runs in: this one without any variable that
+ * starts with CLAUDE or ANTHROPIC. So it runs as a session of its own (not as
+ * part of a Claude Code session this was started from), and always on the
+ * person's own Claude login, never on an API key that happens to be set.
+ */
+// The cast: worker-configuration.d.ts describes the WORKER's variables as always set, which a script's environment is not.
+const claudeCodeEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|ANTHROPIC)/i.test(name))) as NodeJS.ProcessEnv;
+let claudeCodeVersion = "";
+if (!throughApi) {
+  const version = spawnSync("claude", ["--version"], { env: claudeCodeEnv, encoding: "utf8" });
+  if (version.status !== 0) {
+    console.error("--via=claude-code needs the claude command (Claude Code), signed in to your Claude account.");
+    process.exit(1);
+  }
+  claudeCodeVersion = version.stdout.trim().split(/\s/)[0] ?? "";
+}
+
+const set = JSON.parse(readFileSync("evals/tool-selection.json", "utf8")) as EvalSet;
+const cases = only === undefined ? set.cases : set.cases.filter((testCase) => only.includes(testCase.id));
+if (cases.length === 0) throw new Error(`no case has the id ${only?.join(" or ")}`);
+
+// 1. Sign in as the eval user, the way a chat app connects.
+const base = new URL(serverUrl).origin;
+const person = { email: vars.EVAL_EMAIL ?? "", password: vars.EVAL_PASSWORD ?? "" };
+console.log(`Signing in to ${base} as the eval user ...`);
+// The app the evals connect as: registered once by npm run evals:user, or else now, for this run only.
+const clientId = vars.EVAL_CLIENT_ID ?? (await registerApp(base));
+let connection = await connect(base, person, SCOPE, clientId);
+let connectedAt = Date.now();
+const accessTokens = new Set([connection.accessToken]);
+const hide = (text: string): string => [...accessTokens].reduce((hidden, token) => hidden.replaceAll(token, "<token>"), text);
+/** An email address in the model's answer becomes <email>: the answer is written into a file that is committed. */
+const hideEmails = (text: string): string => text.replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi, "<email>");
+
+// 2. The server's own tool list: which screen each tool shows, and whether every tool the cases expect is there.
+const listed = await callMcp<{ tools: { name: string; _meta?: { ui?: { resourceUri?: string } } }[] }>(serverUrl, connection.accessToken, "tools/list");
+if (listed.result === undefined) throw new Error(`tools/list answered ${listed.status}: ${hide(JSON.stringify(listed.error))}`);
+const screens = new Map(listed.result.tools.map((tool) => [tool.name, screenOf(tool._meta?.ui?.resourceUri)]));
+const expectedTools = new Set(cases.flatMap((testCase) => [testCase.expected, ...(testCase.also_right ?? [])].map((answer) => answer.tool)));
+const absent = [...expectedTools].filter((tool) => !screens.has(tool));
+console.log(`Connected: company ${connection.orgId}, scopes "${connection.scope}". The server has ${screens.size} tools.`);
+if (absent.length > 0) console.log(`The server has no ${absent.join(", ")}: those cases will fail. Is the staging server up to date?`);
+
+const howAsked = throughApi ? `the Claude API, effort ${effort}` : `Claude Code ${claudeCodeVersion}, with its own effort`;
+if (dryRun) {
+  console.log(`Dry run: ${cases.length} cases are ready for ${model} through ${howAsked}. Nothing was sent to the model.`);
+  process.exit(absent.length > 0 ? 1 : 0);
+}
+
+// 3. Each case, one new conversation at a time, in the file's order.
+type Call = ToolCall & { answeredWithError?: boolean };
+type Usage = { input: number; cacheWrite: number; cacheRead: number; output: number };
+/** What came back from asking the model one case. */
+type Asked = {
+  /** Each call, with whether its answer was an error (a refusal, an error the tool reported, or a question to confirm). */
+  calls: Call[];
+  answer: string;
+  stopReason: string | null;
+  servedBy: string;
+  usage?: Usage;
+  /** Claude Code's own figure for the case, at API prices. On a Claude plan it is usage, not a bill. */
+  costUsd?: number;
+};
+type Outcome = Asked & { testCase: EvalCase; verdict: Verdict; seconds: number; failure?: string };
+
+const today = new Date().toISOString().slice(0, 10);
+const system = set.system.replace("{today}", today);
+const fallbacks = throughApi && TAKES_FALLBACKS.has(model);
+
+/** Marks a call whose answer was an error, and one whose arguments the SDK refused (its answer begins "Input validation error"). */
+function noteAnswer(call: Call | undefined, isError: boolean, words: string): void {
+  if (call === undefined) return;
+  call.answeredWithError = isError;
+  if (isError && words.startsWith("Input validation error")) call.refusedArguments = true;
+}
+
+const client = throughApi ? new Anthropic({ apiKey: vars.ANTHROPIC_API_KEY, maxRetries: 4 }) : undefined;
+const toolset: Anthropic.Beta.BetaMCPToolset = { type: "mcp_toolset", mcp_server_name: SERVER_NAME, cache_control: { type: "ephemeral" } };
+
+/** One case through the Claude API, with the server attached through the MCP connector. */
+async function askClaudeApi(testCase: EvalCase): Promise<Asked> {
+  if (client === undefined) throw new Error("no Claude API client");
+  const response = await client.beta.messages.create({
+    model,
+    max_tokens: MAX_TOKENS,
+    system,
+    messages: [{ role: "user", content: testCase.prompt }],
+    mcp_servers: [{ type: "url", url: serverUrl, name: SERVER_NAME, authorization_token: connection.accessToken }],
+    tools: [toolset],
+    output_config: { effort },
+    betas: ["mcp-client-2026-09-15", ...(fallbacks ? ["server-side-fallback-2026-07-01" as const] : [])],
+    ...(fallbacks ? { fallbacks: "default" as const } : {}),
+  });
+  // Pin the tool list the first answer carries: every later case sees exactly the same tools.
+  if (toolset.tools === undefined) {
+    const listing = response.content.find((block) => block.type === "mcp_tool_listing");
+    if (listing !== undefined) toolset.tools = listing.tools;
+  }
+  const calls: Call[] = [];
+  const byId = new Map<string, Call>();
+  let answer = "";
+  for (const block of response.content) {
+    if (block.type === "mcp_tool_use") {
+      const call: Call = { name: block.name, input: typeof block.input === "object" && block.input !== null ? (block.input as Record<string, unknown>) : {} };
+      calls.push(call);
+      byId.set(block.id, call);
+    }
+    // Each answer names the call it answers.
+    if (block.type === "mcp_tool_result") {
+      noteAnswer(byId.get(block.tool_use_id), block.is_error, typeof block.content === "string" ? block.content : block.content.map((part) => part.text).join(""));
+    }
+    if (block.type === "text") answer += block.text;
+  }
+  const { usage } = response;
+  return {
+    calls,
+    answer,
+    stopReason: response.stop_reason,
+    servedBy: response.model,
+    usage: { input: usage.input_tokens, cacheWrite: usage.cache_creation_input_tokens ?? 0, cacheRead: usage.cache_read_input_tokens ?? 0, output: usage.output_tokens },
+  };
+}
+
+/** Claude Code's working folder: empty, so it finds no project files and no memory. Its MCP config is the only file in it. */
+const room = throughApi ? "" : mkdtempSync(join(tmpdir(), "stockroom-evals-"));
+const mcpConfig = join(room, "mcp.json");
+/** Writes the config Claude Code connects with, holding the current token; only this account may read it. */
+const writeMcpConfig = () =>
+  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { [SERVER_NAME]: { type: "http", url: serverUrl, headers: { Authorization: `Bearer ${connection.accessToken}` } } } }), { mode: 0o600 });
+
+/** One event of Claude Code's stream-json output: only the parts read here. */
+type CodeEvent = {
+  type?: string;
+  subtype?: string;
+  model?: string;
+  tools?: string[];
+  mcp_servers?: { name: string; status: string }[];
+  message?: { content?: { type: string; id?: string; name?: string; input?: unknown; text?: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[] };
+  stop_reason?: string | null;
+  is_error?: boolean;
+  total_cost_usd?: number;
+  usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
+};
+
+/** The words of a tool's answer, as Claude Code passes it on: a string, or a list of text parts. */
+const wordsOf = (content: unknown): string =>
+  typeof content === "string" ? content : Array.isArray(content) ? content.map((part: { text?: unknown }) => (typeof part.text === "string" ? part.text : "")).join("") : "";
+
+/** One case through Claude Code's print mode, with the server as its only MCP server. */
+function askClaudeCode(testCase: EvalCase): Asked {
+  const run = spawnSync(
+    "claude",
+    [
+      "-p", testCase.prompt,
+      "--model", model,
+      "--system-prompt", system,
+      "--mcp-config", mcpConfig,
+      "--strict-mcp-config",
+      "--tools", "",
+      "--allowedTools", `mcp__${SERVER_NAME}`,
+      "--setting-sources", "project",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--output-format", "stream-json",
+      "--verbose",
+    ],
+    { cwd: room, env: claudeCodeEnv, encoding: "utf8", timeout: CLAUDE_CODE_CASE_MS, maxBuffer: 64 * 1024 * 1024 },
+  );
+  const events: CodeEvent[] = (run.stdout ?? "").split("\n").flatMap((line) => {
+    try {
+      return line.trimStart().startsWith("{") ? [JSON.parse(line) as CodeEvent] : [];
+    } catch {
+      return [];
+    }
+  });
+  const result = events.find((event) => event.type === "result");
+  if (result === undefined) throw new Error(`Claude Code stopped without an answer (exit ${run.status}${run.signal ? `, ${run.signal}` : ""}): ${(run.stderr ?? "").slice(0, 300)}`);
+
+  // A fair test: the server's tools were the only tools, and the server was connected.
+  const init = events.find((event) => event.type === "system" && event.subtype === "init");
+  const others = (init?.tools ?? []).filter((tool) => !tool.startsWith(`mcp__${SERVER_NAME}__`));
+  if (others.length > 0) throw new Error(`Claude Code had tools besides the server's (${others.join(", ")}), so the case was not graded`);
+  const server = init?.mcp_servers?.find((entry) => entry.name === SERVER_NAME);
+  if (server?.status !== "connected") throw new Error(`Claude Code could not connect to the server (${server?.status ?? "not listed"})`);
+
+  const calls: Call[] = [];
+  const byId = new Map<string, Call>();
+  let answer = "";
+  for (const event of events) {
+    for (const block of event.message?.content ?? []) {
+      if (event.type === "assistant" && block.type === "tool_use" && block.name?.startsWith(`mcp__${SERVER_NAME}__`)) {
+        const call: Call = { name: block.name.slice(`mcp__${SERVER_NAME}__`.length), input: typeof block.input === "object" && block.input !== null ? (block.input as Record<string, unknown>) : {} };
+        calls.push(call);
+        if (block.id) byId.set(block.id, call);
+      }
+      if (event.type === "user" && block.type === "tool_result" && block.tool_use_id) noteAnswer(byId.get(block.tool_use_id), block.is_error === true, wordsOf(block.content));
+      if (event.type === "assistant" && block.type === "text") answer += block.text ?? "";
+    }
+  }
+  const usage = result.usage;
+  return {
+    calls,
+    answer,
+    stopReason: result.stop_reason ?? null,
+    servedBy: init?.model ?? model,
+    usage: usage && { input: usage.input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, cacheRead: usage.cache_read_input_tokens ?? 0, output: usage.output_tokens ?? 0 },
+    costUsd: result.total_cost_usd,
+  };
+}
+
+const outcomes: Outcome[] = [];
+try {
+  if (!throughApi) writeMcpConfig();
+  for (const [index, testCase] of cases.entries()) {
+    // A new token before the old one runs out, so that no case is refused for an expired one.
+    if (Date.now() - connectedAt > TOKEN_MAX_AGE_MS) {
+      connection = await connect(base, person, SCOPE, clientId);
+      connectedAt = Date.now();
+      accessTokens.add(connection.accessToken);
+      if (!throughApi) writeMcpConfig();
+    }
+    const started = Date.now();
+    try {
+      const asked = throughApi ? await askClaudeApi(testCase) : askClaudeCode(testCase);
+      outcomes.push({ ...asked, testCase, verdict: grade(testCase, asked.calls, screens), seconds: (Date.now() - started) / 1000 });
+    } catch (error) {
+      // A case whose request failed fails, and the run goes on with the next one.
+      const failure = hide(error instanceof Anthropic.APIError ? `the Claude API answered ${error.status}: ${error.message}` : error instanceof Error ? error.message : String(error));
+      const verdict: Verdict = { pass: false, firstTool: null, matched: null, toolOk: false, argumentsOk: false, widgetOk: false, askedFirst: true, reasons: [failure] };
+      outcomes.push({ testCase, verdict, calls: [], answer: "", stopReason: null, servedBy: model, seconds: (Date.now() - started) / 1000, failure });
+    }
+    const last = outcomes[outcomes.length - 1];
+    const called = last.calls.map((call) => call.name).join(" > ") || "no tool";
+    console.log(`  ${String(index + 1).padStart(2)}/${cases.length} ${testCase.id.padEnd(30)} ${called} : ${last.verdict.pass ? "pass" : `FAIL (${last.verdict.reasons.join("; ")})`}`);
+  }
+} finally {
+  // The config held a token: it goes, with the folder, however the run ended.
+  if (room !== "") rmSync(room, { recursive: true, force: true });
+}
+
+// 4. The results: a table to commit, and the details beside it.
+const passed = outcomes.filter((outcome) => outcome.verdict.pass).length;
+const sum = (pick: (usage: Usage) => number) => outcomes.reduce((total, outcome) => total + (outcome.usage ? pick(outcome.usage) : 0), 0);
+const tokens = { input: sum((usage) => usage.input), cacheWrite: sum((usage) => usage.cacheWrite), cacheRead: sum((usage) => usage.cacheRead), output: sum((usage) => usage.output) };
+const price = PRICES[model];
+const dollars = throughApi && price ? (tokens.input * price.input + tokens.cacheWrite * price.cacheWrite + tokens.cacheRead * price.cacheRead + tokens.output * price.output) / 1_000_000 : undefined;
+const codeDollars = outcomes.reduce((total, outcome) => total + (outcome.costUsd ?? 0), 0);
+const mark = (ok: boolean, reached: boolean) => (reached ? (ok ? "ok" : "**no**") : "-");
+
+const table = outcomes.map((outcome, index) => {
+  const { testCase, verdict } = outcome;
+  const expected = [testCase.expected, ...(testCase.also_right ?? [])].map((answer) => answer.tool).filter((tool, at, all) => all.indexOf(tool) === at).join(" or ");
+  const called = outcome.failure !== undefined ? "(request failed)" : outcome.calls.map((call) => `${call.name}${call.refusedArguments ? " (arguments refused)" : ""}`).join(" > ") || "(none)";
+  const screen = verdict.matched ? (verdict.matched.widget ?? "none") : "-";
+  const served = outcome.servedBy === model ? "" : ` (answered by ${outcome.servedBy})`;
+  return `| ${index + 1} | ${testCase.id} | ${expected} | ${called} | ${mark(verdict.argumentsOk, verdict.toolOk)} | ${verdict.toolOk ? `${mark(verdict.widgetOk, true)} ${screen}` : "-"} | ${testCase.asks_first ? mark(verdict.askedFirst, verdict.toolOk) : ""} | ${verdict.pass ? "pass" : "**fail**"}${served} |`;
+});
+const failures = outcomes.filter((outcome) => !outcome.verdict.pass).map((outcome) => `- **${outcome.testCase.id}**: ${outcome.verdict.reasons.join("; ")}`);
+const runLine = throughApi
+  ? `${today}, \`npm run evals\` (scripts/evals.ts), through the Claude API's MCP connector, model \`${model}\`, effort ${effort}${fallbacks ? ", fallbacks on" : ""}.`
+  : `${today}, \`npm run evals -- --via=claude-code\` (scripts/evals.ts), through Claude Code ${claudeCodeVersion} in print mode (\`claude -p\`) on a Claude plan, with the server as its only MCP server and no other tool, model \`${model}\`, Claude Code's own effort. Not the Claude API's MCP connector.`;
+const costLine = throughApi
+  ? `${tokens.input} input tokens, ${tokens.cacheWrite} written to the cache, ${tokens.cacheRead} read from it, and ${tokens.output} output tokens${dollars === undefined ? "." : `: about $${dollars.toFixed(2)} at the list prices of 2026-12-02 (https://platform.claude.com/docs/en/about-claude/pricing).`}`
+  : `${tokens.input} input tokens, ${tokens.cacheWrite} written to the cache, ${tokens.cacheRead} read from it, and ${tokens.output} output tokens. Claude Code put it at $${codeDollars.toFixed(2)} at API prices; on a Claude plan it counts against the plan's usage, and nothing is billed per token.`;
+const report = `# Tool-selection eval: ${throughApi ? "Claude API" : "Claude Code"}
+
+- **Run:** ${runLine}
+- **Server:** ${serverUrl}, with ${screens.size} tools, as the eval user, the admin of a staging company with made-up data.
+- **Passed:** ${passed} of ${outcomes.length}.
+
+"Called" lists every tool the model called in its turn, in order. A case passes when the expected tool was called with the expected
+arguments, its screen is the expected one, and, for a tool that asks first, the model left the confirmation to the person.
+
+| # | Case | Expected | Called | Arguments | Screen | Asked first | Result |
+|---|---|---|---|---|---|---|---|
+${table.join("\n")}
+
+## Why the failed cases failed
+
+${failures.length > 0 ? failures.join("\n") : "None failed."}
+
+## Tokens and cost
+
+${costLine}
+`;
+
+mkdirSync("evals/results", { recursive: true });
+const name = `evals/results/${via}-${today}-${model}`;
+writeFileSync(`${name}.md`, report);
+const details = outcomes.map((outcome) => ({
+  id: outcome.testCase.id,
+  pass: outcome.verdict.pass,
+  reasons: outcome.verdict.reasons,
+  // A confirmation is a sealed note the server made: of no use to a reader, so only its presence is kept.
+  calls: outcome.calls.map((call) => ({
+    name: call.name,
+    input: { ...call.input, ...(call.input.confirmation !== undefined ? { confirmation: "(sent)" } : {}) },
+    answer: call.refusedArguments ? "arguments refused" : call.answeredWithError === undefined ? "none" : call.answeredWithError ? "error" : "ok",
+  })),
+  // Only a failed case keeps the start of the model's answer: it says why the model did what it did.
+  answer_start: outcome.verdict.pass ? undefined : hideEmails(outcome.answer.slice(0, 400)),
+  stop_reason: outcome.stopReason,
+  answered_by: outcome.servedBy,
+  seconds: outcome.seconds,
+  usage: outcome.usage,
+  ...(outcome.costUsd === undefined ? {} : { cost_at_api_prices: outcome.costUsd }),
+}));
+writeFileSync(`${name}.json`, `${hide(JSON.stringify({ run: today, via, model, ...(throughApi ? { effort } : { claude_code: claudeCodeVersion }), server: serverUrl, passed, of: outcomes.length, cases: details }, null, 2))}\n`);
+const spent = throughApi ? (dollars === undefined ? "" : `. This run cost about $${dollars.toFixed(2)}.`) : `. Claude Code put it at $${codeDollars.toFixed(2)} at API prices, as plan usage.`;
+console.log(`\n${passed} of ${outcomes.length} passed. Results: ${name}.md (and .json)${spent}`);

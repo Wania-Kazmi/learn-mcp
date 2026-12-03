@@ -1,0 +1,68 @@
+# CI for step 17: the types, the bundle, the cross-tenant suite, every other
+# test, and the retrieval question set.
+#
+# It runs on GitHub's computers on every push that touches the step. Nothing
+# here needs a secret, a Cloudflare account or a Neon account: the tests bring
+# their own Postgres (with pgvector), a stand-in for the embeddings model, and
+# the Workers runtime, which runs the step's Durable Object, its queue
+# consumer and its Workflow.
+#
+# Step 17 is about proving the server works on every change. The cross-tenant
+# suite (tests/tenancy/) runs as a step of its own, so that the CI page shows
+# by name that companies stay apart; the other tests follow. Together they are
+# what "npm test" runs. The tool-selection eval (npm run evals) is not run
+# here: it calls the Claude API with the deployed server attached, which needs
+# an API key and costs a little each run, so it is run by hand before a
+# release (see TESTING.md). What CI does check is that its 30 cases still fit
+# the server's tools (test/tool-selection.test.ts).
+#
+# Everything of steps 8 to 16 is still part of this server: the hardening of
+# step 16, the events of step 15, the tasks of step 14, the Workflow of step
+# 13, the queue of step 12, the Durable Object of step 11, the skills of step
+# 10, the screens of step 9 and the search by meaning of step 8.
+name: step-17 tests, cross-tenant suite, bundle and retrieval question set
+
+on:
+  push:
+    paths:
+      - "step-17-testing-and-observability/**"
+      - ".github/workflows/step-17-tests.yml"
+  # Also from the Actions tab, by hand.
+  workflow_dispatch:
+
+# It only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Check the architecture (the rules of ARCHITECTURE.md)
+        run: npm run check:architecture
+      - name: Check the types
+        run: npm run typecheck
+      - name: Bundle the Worker as a deploy would, without deploying
+        run: npm run check:bundle
+      - name: Run the cross-tenant suite (companies stay apart)
+        run: npx vitest run tests/tenancy
+      - name: Run every other test (the checks of both eval sets among them)
+        # "test/" with its slash: vitest picks files whose path contains the words given, and plain "test" is also in
+        # tests/tenancy/, which would run the cross-tenant suite a second time.
+        run: npx vitest run test/
+      - name: Run the screens' tests
+        run: npx vitest run widgets/
+      - name: Measure retrieval with the question set
+        run: npm run eval:retrieval

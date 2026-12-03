@@ -1,0 +1,42 @@
+# Copy this file to .dev.vars and fill in the values. Never commit .dev.vars.
+# The Worker reads these when it runs on your own computer (npm run dev).
+
+# Where the Worker runs on your own computer.
+BETTER_AUTH_URL=http://localhost:8787
+
+# The sign-in server's secret key, at least 32 characters.
+# It is left empty on purpose: the Worker refuses to start until you put your
+# own here, so nobody can run with a secret that is printed in this file.
+# Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+
+# The key that signs the confirmations of destructive tools (step 16), at
+# least 32 characters, and not the same as the one above. Empty on purpose too.
+# Make one with: openssl rand -base64 32
+CONFIRMATION_SECRET=
+
+# There is no database address here. On your own computer the Worker reaches
+# the sales database with the line that "npm run db:server-access" writes
+# into .env (see .env.example).
+
+# ---- Only for "npm run evals" (step 17). The Worker never reads these. ----
+# An API key from the Claude Console (https://platform.claude.com), for the
+# automated eval run through the Claude API. Every run costs money
+# (scripts/evals.ts says how much each run cost). Not needed with
+# "npm run evals -- --via=claude-code", which uses your Claude login instead.
+# Empty on purpose: paste your own here, never in a prompt or a chat, and
+# never commit it.
+ANTHROPIC_API_KEY=
+
+# The person the evals sign in as, on the staging server, and the app they
+# connect as. Do not make these up: "npm run evals:user" signs up a new eval
+# user, registers the app, and writes all three lines for you.
+EVAL_EMAIL=
+EVAL_PASSWORD=
+EVAL_CLIENT_ID=
+
+# Optional. The model the evals ask (default claude-opus-5-5) and its effort
+# (default medium), and the server (default: the address in wrangler.jsonc).
+# EVAL_MODEL=claude-opus-5-5
+# EVAL_EFFORT=medium
+# EVAL_SERVER_URL=https://learn-mcp-step-17.<your-subdomain>.workers.dev/mcp
