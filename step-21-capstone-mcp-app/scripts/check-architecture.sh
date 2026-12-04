@@ -151,9 +151,8 @@ echo "The architecture check: the rules of ARCHITECTURE.md, in the source."
 for folder in src widgets scripts test tests; do
   [ -d "$folder" ] || cannot "the folder $folder/ is missing"
 done
-for file in src/for-tenant.ts src/connection.ts src/tenant.ts src/settings.ts src/tenant-router.ts \
-  src/my-state.ts src/auth.ts src/seal.ts src/confirmations.ts src/tool-inputs.ts src/events.ts \
-  src/widget-contract.ts src/embedding-check.ts src/policy-text.ts src/search-sql.ts src/test-embedder.ts; do
+for file in src/for-tenant.ts src/connection.ts src/tenant.ts src/my-state.ts src/auth.ts src/seal.ts \
+  src/confirmations.ts src/stripe.ts src/tool-inputs.ts src/widget-contract.ts; do
   [ -f "$file" ] || cannot "$file is missing, and a rule names it: propose a change to the rule in ARCHITECTURE.md and here, in a commit of its own"
 done
 if [ "$cannot_run" -gt 0 ]; then
@@ -181,14 +180,11 @@ expect src/for-tenant.ts "the import of src/connection.ts"
 report 1 "src/connection.ts imported outside src/for-tenant.ts" "$(outside src/for-tenant.ts)"
 ok_if_unbroken "$since" 1 "only src/for-tenant.ts opens a transaction and sets the company"
 
-# Rule 2. Only src/tenant.ts builds KV keys and Durable Object names. Only
-# src/settings.ts and src/tenant-router.ts use the KV namespace, and only
-# src/my-state.ts gets a Durable Object, always by a tenantObjectName(...).
+# Rule 2. Only src/tenant.ts builds a company's keys and Durable Object
+# names, and only src/my-state.ts gets a Durable Object, always by a
+# tenantObjectName(...). (Until step 21 the rule also named Workers KV: the
+# product keeps nothing there now.)
 since=$broken
-search "TENANT_KV" $SERVER
-expect src/settings.ts "TENANT_KV"
-expect src/tenant-router.ts "TENANT_KV"
-report 2 "the KV namespace used outside src/settings.ts and src/tenant-router.ts" "$(outside src/settings.ts src/tenant-router.ts)"
 search "USER_STATE|\.(getByName|idFromName|idFromString|newUniqueId)[[:space:]]*\(" $SERVER
 expect src/my-state.ts "the Durable Object binding USER_STATE"
 report 2 "a Durable Object reached outside src/my-state.ts" "$(outside src/my-state.ts)"
@@ -200,7 +196,7 @@ report 2 "a key or name that starts with \"org\" built outside src/tenant.ts" "$
 search "function[[:space:]]+(tenantKey|tenantObjectName)[^A-Za-z0-9_]|(const|let|var)[[:space:]]+(tenantKey|tenantObjectName)[[:space:]]*=" $SERVER
 expect src/tenant.ts "tenantKey and tenantObjectName"
 report 2 "a second tenantKey or tenantObjectName outside src/tenant.ts" "$(outside src/tenant.ts)"
-ok_if_unbroken "$since" 2 "only src/tenant.ts builds KV keys and Durable Object names"
+ok_if_unbroken "$since" 2 "only src/tenant.ts builds a company's keys and Durable Object names"
 
 # Rule 3. Each secret is read only by the files that use it.
 since=$broken
@@ -235,13 +231,13 @@ report 4 "widgets/ may import from outside widgets/ only src/widget-contract.ts"
   "$(printf '%s\n' "$FOUND" | awk -F: '$0 != "" && $3 != "src/widget-contract"')"
 imports_leaving scripts
 expect_target "src/widget-contract" "scripts/' import of src/widget-contract.ts"
-report 4 "scripts/ may import from src/ only widget-contract, embedding-check, policy-text, search-sql and test-embedder" \
-  "$(printf '%s\n' "$FOUND" | awk -F: '$0 != "" && $3 !~ /^src\/(widget-contract|embedding-check|policy-text|search-sql|test-embedder)$/')"
+report 4 "scripts/ may import from src/ only widget-contract" \
+  "$(printf '%s\n' "$FOUND" | awk -F: '$0 != "" && $3 != "src/widget-contract"')"
 ok_if_unbroken "$since" 4 "each folder imports only what it may"
 
-# Rule 5. No tool or event input takes a company or a person, and every input
-# schema is strict. The schema of an input runs from "inputSchema:" to the
-# tool's outputSchema, annotations or _meta (or the event's payloadSchema).
+# Rule 5. No tool input takes a company or a person, and every input schema
+# is strict. The schema of an input runs from "inputSchema:" to the tool's
+# outputSchema, annotations or _meta.
 since=$broken
 INPUTS=$(find src -name '*.ts' ! -name '*.d.ts' -print | sort | xargs awk '
   FNR == 1 { inblock = 0; want = 0 }
@@ -258,19 +254,16 @@ INPUTS=$(find src -name '*.ts' ! -name '*.d.ts' -print | sort | xargs awk '
     else if (after !~ /^z\.(strictObject|toJSONSchema)\(/) print "notstrict:" FILENAME ":" FNR
   }
   inblock {
-    if (FNR > start && ($0 ~ /outputSchema|annotations[ \t]*:|_meta[ \t]*:|payloadSchema/ || ++count > 80)) inblock = 0
+    if (FNR > start && ($0 ~ /outputSchema|annotations[ \t]*:|_meta[ \t]*:/ || ++count > 80)) inblock = 0
     else if (tolower($0) ~ /(org_?id|company_?id|tenant_?id|user_?id|member_?id)"?[ \t]*:/) print "idfield:" FILENAME ":" FNR ":" $0
   }
   FILENAME ~ /tool-inputs\.ts$/ && tolower($0) ~ /(org_?id|company_?id|tenant_?id|user_?id|member_?id)"?[ \t]*:/ { print "idfield:" FILENAME ":" FNR ":" $0 }
-  /const[ \t]+[A-Za-z]+Args[ \t]*=/ { args++; if ($0 !~ /z\.strictObject\(/) print "notstrict:" FILENAME ":" FNR }
-  END { print "schemas:" schemas + 0; print "args:" args + 0 }') || cannot "the search of the input schemas went wrong"
+  END { print "schemas:" schemas + 0 }') || cannot "the search of the input schemas went wrong"
 schemas=$(printf '%s\n' "$INPUTS" | awk -F: '$1 == "schemas" { print $2 }')
-args=$(printf '%s\n' "$INPUTS" | awk -F: '$1 == "args" { print $2 }')
 [ "${schemas:-0}" -gt 0 ] || cannot "no inputSchema was found in src/: the code or the search changed, so rule 5 is not being checked"
-[ "${args:-0}" -gt 0 ] || cannot "no event arguments (const ...Args =) were found in src/: the code or the search changed"
 report 5 "a company or person field in an input schema" "$(printf '%s\n' "$INPUTS" | awk '/^idfield:/ { sub(/^idfield:/, ""); print }')"
 report 5 "an input schema that is not z.strictObject(...)" "$(printf '%s\n' "$INPUTS" | awk '/^notstrict:/ { sub(/^notstrict:/, ""); print }')"
-ok_if_unbroken "$since" 5 "no input takes a company or a person, and every input is strict ($schemas input schemas, $args event argument schemas)"
+ok_if_unbroken "$since" 5 "no input takes a company or a person, and every input is strict ($schemas input schemas)"
 
 echo
 if [ "$cannot_run" -gt 0 ]; then
