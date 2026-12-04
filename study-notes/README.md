@@ -25,6 +25,7 @@ Each step's notes have the same parts:
 | 10 | [Skills over MCP](step-10-skills-over-mcp.md) | Explain what a skill is and progressive disclosure, why a shared skill holds no data, the per-company playbook with quoted lines and `expected_version`, private caching, and the tool fallback for apps without skills |
 | 11 | [Per-user State with Durable Objects](step-11-durable-objects.md) | Explain what a Durable Object is and where state belongs, naming each object from verified ids, one draft becoming one order through a key, the exact per-person limit, and the alarm that cleans up |
 | 12 | [Background Imports with Queues](step-12-queues.md) | Explain why a queue, what a message carries and the Free plan's per-run budget, saving each row once under at-least-once delivery, bad rows and retries and the dead-letter queue, and checking the person's role again before every row |
+| 13 | [Durable Jobs with Cloudflare Workflows](step-13-cloudflare-workflows.md) | Explain when to use a Workflow instead of a queue, saved steps and retries, steps that only move a report forward, waiting for approval and checking rights again before publishing, and why the report is kept in Neon |
 
 ## Study log
 
@@ -42,6 +43,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 10 | 5 lessons, decision cards 29–32, my reflection | Explained who loads a skill and when; why one shared skill can't leak data; what happens when two admins save at once; why a public cache would leak a playbook |
 | 4 Dec 2026 | 11 | 5 lessons, decision cards 33–36, my reflection | Explained why a draft can't live in KV; traced a person's two drafts in two companies; explained how a second press after a lost answer finds the first order; explained why Cloudflare's built-in limiter isn't exact enough |
 | 4 Dec 2026 | 12 | 6 lessons, decision cards 37–40, my reflection | Explained why an import answers at once; worked out why a 50-row message breaks the Free plan's budget but passed locally; traced a message delivered twice; traced one bad row among 300; traced a removed admin's import being refused |
+| 4 Dec 2026 | 13 | 5 lessons, decision cards 41–45, my reflection | Explained why the report is a Workflow, not a queue; worked out which months are read again after a crash; explained why publishing twice is safe; traced a demoted approver's report being refused |
 
 ## Decision cards so far
 
@@ -87,3 +89,8 @@ Each step's notes have the same parts:
 | 38 | Messages of 10 rows, one per run, at most two at once | 12 |
 | 39 | Each row saved once: skip what's done, a key per row | 12 |
 | 40 | The role checked again before every row; no role in the envelope | 12 |
+| 41 | A Workflow for the year-end report | 13 |
+| 42 | Twelve month steps, each added up by the database | 13 |
+| 43 | Every step only moves a report forward | 13 |
+| 44 | Both people's rights checked again before publishing | 13 |
+| 45 | The report saved in Neon | 13 |

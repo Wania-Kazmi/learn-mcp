@@ -219,3 +219,13 @@ An independent review by another Claude model, in a separate session that could 
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** A queue is good for many independent pieces of work, whereas a workflow is one job of steps in order, and it can wait in the middle of the steps. If a job step is done and then it went to a pause state, after it came back it does not rerun the steps; their saved value will come back there. It is safe to run twice when any failure occurs or a step is half done. On the Free plan Cloudflare keeps finished work for just 3 days, so it is saved to Neon. It also checks the person's role before the action, so it checks the authority at run time, like Step 12.
+
+**Hard:** Why a crash does not start the whole year again; the example of the recipe checklist with ticks helped me to understand it.
+
+**Next on my own:** The Cloudflare Workflows docs (developers.cloudflare.com/workflows), and book lesson 20.14.
+
+The full version, and every lesson I studied for this step: [study-notes/step-13-cloudflare-workflows.md](../study-notes/step-13-cloudflare-workflows.md)
