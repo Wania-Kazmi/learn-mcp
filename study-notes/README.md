@@ -32,6 +32,8 @@ Each step's notes have the same parts:
 | 17 | [Testing, Evals and Observability](step-17-testing-and-observability.md) | Explain the five kinds of test and what each catches, one log line per tool call with ids only, the log line vs the audit log, traces and my own spans, the 30-case eval and its four checks, the architecture rules and their check, and the order of CI |
 | 18 | [Deploying and Testing Across Clients](step-18-deploy-and-test.md) | Explain three environments that share nothing, why every script names its environment, the path from a push to production with a person's approval, release numbers, gradual releases and rollbacks, the live cross-company check with its control, and the cross-client test plan |
 | 19 | [Generative UI: an Intent-Driven Sales Dashboard](step-19-generative-ui-dashboard.md) | Explain approved-parts generative UI (the model chooses, the server fills), `show_dashboard` and its catalog of views, the period before and the forecast, my words-or-screen rule and the dashboard evals, what keeps the screen safe and companies apart, and when a fixed screen or words are better |
+| 20 | [Billing and Distribution](step-20-billing-and-distribution.md) (reflection to come) | Explain plans and units, the plan check on every call with units counted in a Durable Object, paying only on Stripe's page with a link that isn't a pass, the signed webhook that finds the company from the server's own record and acts on each event once, the billing attack tests, and listing in Claude's and ChatGPT's directories |
+| 21 | [Capstone: Stockroom Inventory](step-21-capstone-mcp-app.md) (reflection to come) | Explain the capstone's core and my justified extras, what I left out and the fallbacks, stock data that can't go wrong (nothing derived stored, nothing deleted, one lock per company), what asks first, how the product was checked, and how the client's interview and acceptance tests can change the design |
 
 ## Study log
 
@@ -56,6 +58,8 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 17 | 6 lessons, decision cards 59–63, my reflection | Chose the eval for a description gone wrong; told the log line's reader from the audit log's; explained why KV needs no span of its own; failed an eval case where the model says yes itself; explained why a rule and its code are committed apart; explained why the architecture check runs first |
 | 4 Dec 2026 | 18 | 6 lessons, decision cards 64–68, my reflection | Explained why staging is never reset from production; traced a misread `--env` to production; explained why GitHub's protections come before the workflow; explained why a migration must only add; explained why the snapshot check needs a control; explained why one owner password for every branch is dangerous |
 | 4 Dec 2026 | 19 | 6 lessons, decision cards 69–74, my reflection | Explained why the server fills every figure; why the dashboard uses one transaction; why 3 days are compared with 3 days; applied my words-or-screen rule to two requests; predicted how a name with markup is shown; explained why the order form stays fixed |
+| 4 Dec 2026 | 20 | 6 lessons, decision cards 75–81 | Explained why Free leaves out imports and reports; why units are counted in a Durable Object; traced a copied upgrade link to its 403; traced a webhook whose label names another company; explained why an event sent twice is acted on once; explained why ChatGPT gets no upgrade offer but the same limits |
+| 4 Dec 2026 | 21 | 6 lessons, decision cards 82–87 | Explained why I dropped the enterprise tier; why a draft lives in a Durable Object; traced two staff taking stock at once, with and without the lock; explained why a correction asks first; explained why missed planted bugs are good news; applied my own rule when the client's interview asked for alerts, and decided to skip WhatsApp and go with an alert |
 
 ## Decision cards so far
 
@@ -135,3 +139,16 @@ Each step's notes have the same parts:
 | 72 | My rule: a question may be answered in words; a request to see gets a screen | 19 |
 | 73 | Fix the eval runner, not the server, when a miss isn't the release's | 19 |
 | 74 | Production only, for the Free plan's 10 Hyperdrive configurations | 19 |
+| 75 | Three plans in units per company per month; Free leaves out imports and reports | 20 |
+| 76 | The plan check on every call: the plan from Neon now, units in the company's Durable Object | 20 |
+| 77 | Paying only on Stripe's page; the link isn't a pass; a paying company goes to the portal | 20 |
+| 78 | Only Stripe's signed webhook changes a plan, the company from the server's own record | 20 |
+| 79 | Test mode only, and no upgrade offers in ChatGPT | 20 |
+| 80 | A fourth Cloudflare account, for the Hyperdrive limit | 20 |
+| 81 | Both a public listing and custom connectors | 20 |
+| 82 | Stockroom Inventory for small shops; the enterprise tier and Workers KV dropped | 21 |
+| 83 | Three extras: know-how, Durable Objects, self-serve plans, each justified | 21 |
+| 84 | Left out queues, Workflows, search, Tasks, Events, SSO and listing; the Worker only answers requests | 21 |
+| 85 | Nothing derived stored, nothing deleted, one lock per company, the cost copied from the product | 21 |
+| 86 | What asks first: approvals, cancellations, counts, corrections either way, cost changes | 21 |
+| 87 | The client's words decide, and can change my choices | 21 |

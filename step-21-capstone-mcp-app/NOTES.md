@@ -24,6 +24,7 @@ Each was asked with options in the design interview, in plan mode.
 - **What it does not need yet:** answers from supplier papers, stock counts from big files, approval that waits and reminds, and alerts.
 - **Sample data:** a grocery distributor and a corner shop.
 - **One change I made.** Claude first recommended keeping the big customer's own database (the enterprise tier of step 7), because the copied code already had it, and I picked it. A second review pointed out that the step's customers are small shops, and that "cheap to keep" is not a client need. I dropped it, and Workers KV went with it.
+- **Changed after the interview: alerts.** The client asked to be messaged when stock runs low (`CLIENT.md`, question 21), and made it one of the five acceptance tests (test 4). My decision: skip WhatsApp, and add a low-stock alert in two ways: a `stock.low` event (with a tool that lists recent alerts, for chat apps without Events), and an email to the manager. Not built yet.
 
 My classmate's interview checks these choices. If it disagrees with one, I change the choice and say so here.
 
