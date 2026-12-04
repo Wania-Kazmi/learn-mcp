@@ -25,4 +25,8 @@ The first release of Stockroom Inventory: stock and purchasing for small distrib
 
 **Staging, 2026-12-04:** deployed from commit `abda615`, as version `88073bc6-a848-407e-818b-916101176cd6`, and checked there: the smoke check, the cross-company check (61 of 61), the burst check and the eval (25 of 25).
 
-**Production: not released yet.** Its Neon branch, sign-in database and Hyperdrive configuration were made on 2026-12-04, like staging's, and so were the two test-mode prices and the customer portal's settings at Stripe, which both environments use. It is deployed once its secrets are set and its deploy is run (see [PRODUCTION.md](PRODUCTION.md) and [RELEASES.md](RELEASES.md)). When it is, the version's id and the day go here.
+**Production, 2026-12-04:** deployed from commit `6b51ccc`, as version `3e33b916-0300-469b-8f28-7ef5c7d387f1`, with the same server code that passed on staging. The smoke check passed there, signed in as production's test person, so the plan and the stock were read through the database.
+
+**The webhooks' signing secrets, 2026-12-04:** set on both servers, which made a new version of each with the same code: production `23f25797-9b3e-4a8a-8447-2e2468182072`, staging `494a053c-ba61-473a-bffc-5ca5dcae678a`. A real test event from Stripe was then accepted by both.
+
+Both environments use the two test-mode prices and the customer portal's settings that `npm run stripe:setup` made at Stripe on 2026-12-04. How a release goes out is in [PRODUCTION.md](PRODUCTION.md) and [RELEASES.md](RELEASES.md).

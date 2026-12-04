@@ -4,7 +4,7 @@
 
 **Done when** every Core row of the step's table is built, the extras I chose are justified here, two sample companies are proven to stay apart, the product works in Claude and ChatGPT, and `CLIENT.md` holds a real client's acceptance tests.
 
-**Where it stands (2026-12-04).** The product is built, and **staging is deployed and checked:** `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. **Production is not deployed yet, so the address above does not answer yet.** What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
+**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. Not done yet: the GitHub environments that let CI deploy, and my own tests in Claude and ChatGPT. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
 
 ## The product and the client
 
@@ -167,6 +167,10 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 
 **Staging, 2026-12-04:** I set its four secrets, made its sign-in tables and deployed it, with one command, from commit `abda615` (version `88073bc6-a848-407e-818b-916101176cd6`). Claude then made its two test people, each a manager of a made-up company that holds the sample distributor, and ran the live checks on it (below). The eval company is on Team and the rival's on Pro, given by `npm run plan` with no payment, so that the checks do not run out of units during a month.
 
+**Production, 2026-12-04:** I did the same for production, with one command, from commit `6b51ccc` (version `3e33b916-0300-469b-8f28-7ef5c7d387f1`). The server's code is the code that passed on staging. Claude made one test person there, in an empty made-up company, which the smoke check uses only to read.
+
+**Stripe's webhooks, 2026-12-04:** in the sandbox I made a destination for each server, with the five events, and put each one's signing secret on its Worker. A changed secret makes a new version with the same code: production now runs `23f25797-9b3e-4a8a-8447-2e2468182072`, and staging `494a053c-ba61-473a-bffc-5ca5dcae678a`.
+
 ## Tenant isolation
 
 - **Two sample companies:** a grocery distributor (15 products, 5 suppliers, 26 weeks of history) and a corner shop (10 products, 3 suppliers, 8 weeks). `npm run db:seed -- <company id> --sample distributor|retailer` gives a company one of them.
@@ -196,7 +200,15 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 - **The eval:** 25 of 25 (below).
 - **The log stream during the eval** (`wrangler tail`, its last 3.4 minutes, 136 requests to `/mcp`): no call failed and Cloudflare stopped none, though most used more CPU time than the Free plan's 10 ms (`OBSERVABILITY.md`).
 
-Not checked yet: production, a real Stripe event, and the product in Claude and ChatGPT.
+**On production (2026-12-04, by Claude, after my deploy):**
+
+- **The smoke check:** the server answers, asks for a token, and, signed in as its test person, reads the plan and the stock, which reaches the database and a Durable Object.
+- **A look that only reads,** as that person: 31 tools, 5 screens, release 1.0.0, and the tools that read answer for an empty company in words that say what to do first.
+- The checks that write (the cross-company check, the burst check and the eval) run on staging only, so that no test data goes into production.
+
+**A real Stripe event, on both servers (2026-12-04):** I ran `stripe trigger checkout.session.completed` in the Shell of Stripe's dashboard, while Claude watched both servers' logs. Each server got the signed event and answered 200, as an event about a purchase that is not its own (`not-ours`), and changed nothing. So each holds the signing secret of its own endpoint. A request without a signature is answered 400.
+
+Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN.md`, 12.4), and the product in Claude and ChatGPT.
 
 ## Evaluation results
 
@@ -308,16 +320,13 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 ## Still to do (mine)
 
-**Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`.
+**Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare.
 
-1. **Deploy staging, then production,** each with one command: its four secrets, its sign-in tables, the deploy.
-2. **Stripe's dashboard:** a webhook endpoint for each server, and each one's signing secret onto Cloudflare.
-3. **The live checks on staging** (`RELEASES.md`), and the eval there.
-4. **GitHub:** the environments `step-21-staging` and `step-21-production` with their secrets and a reviewer, then `STEP_21_DEPLOYS` set to `on`.
-5. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
-6. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
-7. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-8. The three things below, the tag `step-21-done`, and the form.
+1. **GitHub:** the environments `step-21-staging` and `step-21-production` with their secrets and a reviewer, then `STEP_21_DEPLOYS` set to `on`.
+2. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
+3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
+5. The three things below, the tag `step-21-done`, and the form.
 
 ## Videos
 
