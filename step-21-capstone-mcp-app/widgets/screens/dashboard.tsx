@@ -22,7 +22,6 @@ import { useHost } from "../host";
 import { BarChart } from "../parts/bar-chart";
 import { DataTable } from "../parts/data-table";
 import { KpiCards } from "../parts/kpi-cards";
-import { JobReport } from "../parts/report";
 import { Notice, Shell } from "../ui";
 
 type DashboardFrame = ReturnType<typeof dashboardFrameSchema.parse>;
@@ -104,26 +103,6 @@ export function partOf(panel: Panel): ReactNode {
             caption: panel.title,
             columns: panel.columns.map((column) => ({ label: column.label, numeric: column.kind === "rupees" || column.kind === "number" })),
             rows: panel.rows.map((row, index) => ({ key: String(index), cells: panel.columns.map((column) => cellText(row[column.key], column.kind)) })),
-          }}
-        />
-      );
-    case "report":
-      return (
-        <JobReport
-          title={panel.title}
-          note={panel.note}
-          data={{
-            state: panel.state,
-            words: panel.words,
-            progress: panel.progress
-              ? {
-                  done: panel.progress.done,
-                  of: panel.progress.of,
-                  percent: panel.progress.of > 0 ? Math.min(100, Math.round((panel.progress.done / panel.progress.of) * 100)) : 0,
-                  label: `${panel.progress.done} of ${panel.progress.of} ${panel.progress.counts}`,
-                }
-              : null,
-            figures: panel.figures.map((figure) => ({ label: figure.label, text: figureText(figure.value, figure.unit) })),
           }}
         />
       );

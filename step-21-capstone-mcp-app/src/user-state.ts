@@ -29,15 +29,14 @@
 //   draft       the draft order, until a day after its last change
 //   writes      the times of the calls that changed something, for a minute
 //   lastOrder   the number of the last order this person submitted, for a day
-//   hook:...    the person's webhook subscriptions to the company's events
-//               (step 15), until each one's time is up (see webhook-book.ts)
-//   verified:.. the webhook addresses the person showed they own, for a day
+//   confirmed:  the confirmations this person has used, until each would have
+//               run out anyway (step 16)
 //
-// THE COMPANY'S OWN OBJECT (step 15). The same class also runs one object
-// for the whole company, named "org:<orgId>": it keeps the list of the
-// company's people who have webhook subscriptions, so that an event is
-// handed to them and to nobody else. Its methods check that it is the
-// company's object, and the person's methods that it is the person's.
+// THE COMPANY'S OWN OBJECT (step 20). The same class also runs one object
+// for the whole company, named "org:<orgId>": it counts the units of the
+// company's plan for the month (see plan-check.ts), one call at a time, so
+// calls that arrive together cannot pass the limit. Its methods check that it
+// is the company's object, and the person's methods that it is the person's.
 //
 // ONE TRY AT A TIME. Recording a draft takes a few seconds, and a chat app
 // can send submit_draft twice: a double press, a retry while the first call
@@ -67,9 +66,7 @@
 // state behind a verified person.
 
 import { DurableObject } from "cloudflare:workers";
-import type { EventArguments, EventName } from "./events";
 import { tenantObjectName } from "./tenant";
-import * as book from "./webhook-book";
 
 /** How many calls that change something one person may make in a minute. */
 export const WRITES_A_MINUTE = 20;
@@ -431,7 +428,7 @@ export class UserState extends DurableObject<Env> {
   }
 
   // -------------------------------------------------------------------------
-  // Webhook subscriptions (step 15): the person's own, and the company's list
+  // Confirmations that were used (step 16)
   // -------------------------------------------------------------------------
 
   /**
@@ -449,115 +446,6 @@ export class UserState extends DurableObject<Env> {
     return false;
   }
 
-  /** Whether a subscribe with this key could be taken, asked before any challenge goes out (see webhook-book.ts). */
-  async webhookCanSubscribe(caller: Caller, key: string): Promise<boolean> {
-    this.#mustBelongTo(caller);
-    return book.canSubscribe(this.ctx.storage.kv, key, Date.now());
-  }
-
-  /** Makes or refreshes one of the person's webhook subscriptions. */
-  async webhookSubscribe(caller: Caller, request: book.SubscribeRequest): Promise<book.SubscribeAnswer> {
-    this.#mustBelongTo(caller);
-    const answer = book.subscribe(this.ctx.storage.kv, request, Date.now());
-    await this.#wakeMeWhenSomethingCanGo();
-    return answer;
-  }
-
-  /** Removes one of the person's subscriptions, and says which event names they still subscribe to. */
-  async webhookUnsubscribe(caller: Caller, key: string): Promise<{ removed: boolean; namesLeft: EventName[] }> {
-    this.#mustBelongTo(caller);
-    const answer = book.unsubscribe(this.ctx.storage.kv, key, Date.now());
-    await this.#wakeMeWhenSomethingCanGo();
-    return answer;
-  }
-
-  async webhookIsVerified(caller: Caller, urlKey: string): Promise<boolean> {
-    this.#mustBelongTo(caller);
-    return book.isVerified(this.ctx.storage.kv, urlKey, Date.now());
-  }
-
-  async webhookMarkVerified(caller: Caller, urlKey: string): Promise<void> {
-    this.#mustBelongTo(caller);
-    book.markVerified(this.ctx.storage.kv, urlKey, Date.now());
-    await this.#wakeMeWhenSomethingCanGo();
-  }
-
-  /** The person's live subscriptions, for handing them events. */
-  async webhookFeed(caller: Caller): Promise<{ key: string; id: string; name: EventName; args: EventArguments; queuedThrough: number }[]> {
-    this.#mustBelongTo(caller);
-    return book.liveSubscriptions(this.ctx.storage.kv, Date.now()).map(([key, sub]) => ({ key, id: sub.id, name: sub.name, args: sub.args, queuedThrough: sub.queuedThrough }));
-  }
-
-  /** Notes what a hand-out looked at for several subscriptions, and returns the positions that are newly on their way. */
-  async webhookQueued(caller: Caller, notes: book.QueuedNote[]): Promise<{ key: string; added: number[]; reset: boolean }[]> {
-    this.#mustBelongTo(caller);
-    return book.queued(this.ctx.storage.kv, notes, Date.now());
-  }
-
-  async webhookUnqueued(caller: Caller, notes: { key: string; positions: number[]; throughBefore: number }[]): Promise<void> {
-    this.#mustBelongTo(caller);
-    book.unqueued(this.ctx.storage.kv, notes);
-  }
-
-  /** Where one live subscription delivers, for a "gap" message. Null when it is gone. */
-  async webhookTarget(caller: Caller, key: string): Promise<{ url: string; id: string; name: EventName; args: EventArguments; secrets: string[] } | null> {
-    this.#mustBelongTo(caller);
-    return book.targetOf(this.ctx.storage.kv, key, Date.now());
-  }
-
-  async webhookBeginDelivery(caller: Caller, key: string, position: number): Promise<book.DeliveryStart> {
-    this.#mustBelongTo(caller);
-    return book.beginDelivery(this.ctx.storage.kv, key, position, Date.now());
-  }
-
-  async webhookEndDelivery(caller: Caller, key: string, position: number, end: book.DeliveryEnd): Promise<void> {
-    this.#mustBelongTo(caller);
-    book.endDelivery(this.ctx.storage.kv, key, position, end, Date.now());
-  }
-
-  /**
-   * Ends every subscription of a person who is no longer a member. Each is
-   * kept for a day as "ending", and its key is returned, so that its address
-   * can be told once from the queue: the secret never leaves this object.
-   */
-  async webhookEndAll(caller: Caller): Promise<{ keys: string[]; names: EventName[] }> {
-    this.#mustBelongTo(caller);
-    const ended = book.endAll(this.ctx.storage.kv, Date.now());
-    await this.#wakeMeWhenSomethingCanGo();
-    return ended;
-  }
-
-  /** What an ended subscription's "terminated" message needs, once. */
-  async webhookTakeEnding(caller: Caller, key: string): Promise<{ url: string; id: string; secrets: string[] } | null> {
-    this.#mustBelongTo(caller);
-    return book.takeEnding(this.ctx.storage.kv, key, Date.now());
-  }
-
-  /** The company's people with webhook subscriptions, for each event name asked for. Only in the company's object. */
-  async companySubscribers(orgId: string, names: EventName[]): Promise<{ name: EventName; people: string[] }[]> {
-    this.#mustBeCompany(orgId);
-    const now = Date.now();
-    return names.map((name) => ({ name, people: book.subscribersOf(this.ctx.storage.kv, name, now) }));
-  }
-
-  /** Puts a person on the company's list for an event until their subscription runs out. Only in the company's object. */
-  async companyNoteSubscriber(orgId: string, name: EventName, userId: string, until: number): Promise<void> {
-    this.#mustBeCompany(orgId);
-    book.noteSubscriber(this.ctx.storage.kv, name, userId, until, Date.now());
-  }
-
-  /** Takes a person off the company's lists for some events. Only in the company's object. */
-  async companyForgetSubscriber(orgId: string, names: EventName[], userId: string): Promise<void> {
-    this.#mustBeCompany(orgId);
-    book.forgetSubscriber(this.ctx.storage.kv, names, userId, Date.now());
-  }
-
-  /** Counts one challenge to a host, unless the company sent too many there in the last hour. Only in the company's object. */
-  async companyChallengeAllowed(orgId: string, host: string): Promise<boolean> {
-    this.#mustBeCompany(orgId);
-    return book.challengeAllowed(this.ctx.storage.kv, host, Date.now());
-  }
-
   // -------------------------------------------------------------------------
   // The company's units of the month (step 20, see plan-check.ts)
   // -------------------------------------------------------------------------
@@ -573,8 +461,7 @@ export class UserState extends DurableObject<Env> {
    *
    * A refused call spends nothing. Months more than one before this one are
    * dropped here, so a company's object keeps at most two counts and needs no
-   * alarm (an alarm would also clean up the company's webhook lists, which
-   * #wakeMeWhenSomethingCanGo does not count).
+   * alarm.
    */
   async companySpendUnits(orgId: string, month: string, units: number, allowance: number): Promise<UnitsAnswer> {
     this.#mustBeCompany(orgId);
@@ -629,8 +516,6 @@ export class UserState extends DurableObject<Env> {
       draft ? draft.updatedAt + DRAFT_KEPT_MS : null,
       newestWrite === undefined ? null : newestWrite + MINUTE_MS,
       lastOrder ? lastOrder.at + DRAFT_KEPT_MS : null,
-      // A webhook subscription is kept until its time is up, and so is a verified address.
-      book.nextExpiry(this.ctx.storage.kv),
       // A used confirmation is remembered until it would have expired anyway (step 16).
       ...[...this.ctx.storage.kv.list<number>({ prefix: CONFIRMED })].map(([, until]) => until),
     ].filter((time) => time !== null);
@@ -671,11 +556,6 @@ export class UserState extends DurableObject<Env> {
 
     const lastOrder = this.ctx.storage.kv.get<LastOrder>("lastOrder");
     if (lastOrder && lastOrder.at + DRAFT_KEPT_MS <= now) this.ctx.storage.kv.delete("lastOrder");
-
-    // Webhook subscriptions whose time is up, and verifications and endings that ran out. The company's list may still name
-    // this person for a while: the next event's hand-out finds them gone and takes them off it.
-    book.liveSubscriptions(this.ctx.storage.kv, now);
-    book.dropOld(this.ctx.storage.kv, now);
 
     // Used confirmations that would have expired by now (step 16).
     for (const [key, until] of [...this.ctx.storage.kv.list<number>({ prefix: CONFIRMED })]) if (until <= now) this.ctx.storage.kv.delete(key);

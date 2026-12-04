@@ -35,15 +35,8 @@ export type WorkerSettings = {
   name?: string;
   d1_databases?: { binding: string; database_name: string; database_id: string }[];
   hyperdrive?: { binding: string; id: string }[];
-  kv_namespaces?: { binding: string; id: string }[];
   ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[];
   durable_objects?: { bindings: { name: string; class_name: string }[] };
-  workflows?: { name: string; binding: string; class_name: string }[];
-  queues?: {
-    producers: { queue: string; binding: string }[];
-    consumers: { queue: string; max_retries?: number; dead_letter_queue?: string; max_batch_size?: number; max_concurrency?: number }[];
-  };
-  ai?: { binding: string };
   vars?: Record<string, string>;
   secrets?: { required: string[] };
 };

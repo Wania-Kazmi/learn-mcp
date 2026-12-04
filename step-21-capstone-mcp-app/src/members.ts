@@ -33,12 +33,9 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { refusalUnlessAdmin } from "./admin-only";
 import { roleOf } from "./companies";
-import { safeToLog } from "./failures";
-import { endSubscriptionsOf } from "./event-queue";
-import { cancelReportsOfRemoved } from "./report-jobs";
 import { ADDS_A_RECORD, CHANGES_WHAT_WAS_THERE, READS_ONLY, type ToolResult, errorResult, result } from "./results";
 import { seal, unseal } from "./seal";
-import { type TenantContext, tenantKey } from "./tenant";
+import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { onlyTakes } from "./tool-inputs";
 import { invitationTarget, withAudit } from "./audit";
@@ -290,7 +287,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
               tool: "invite_member",
               args: { email, role },
               whatHappens: `This invites ${email} to ${company} as ${role}. Whoever signs in with that address and opens the link can see the company's sales data${
-                role === "admin" ? ", and manage the company: invite and remove people, change its settings, playbook and policies, and publish reports" : ""
+                role === "admin" ? ", and manage the company: invite and remove people, and change its settings and playbook" : ""
               }. The link works once, for 48 hours.`,
               word: email,
               wordIs: "their email address",
@@ -339,14 +336,6 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
         invitationsTakenBack: z
           .number()
           .describe("How many waiting invitations were taken back: one for this address, and any that the removed person had made. Their links no longer work."),
-        reportsCancelled: z
-          .number()
-          .nullable()
-          .describe("How many sales reports that waited for the removed person to confirm them were cancelled. Null when they could not be cancelled just now."),
-        webhooksEnded: z
-          .number()
-          .nullable()
-          .describe("How many of the removed person's webhook subscriptions to the company's events ended. Null when they could not be ended just now."),
         company: z.string(),
       }),
       annotations: CHANGES_WHAT_WAS_THERE,
@@ -383,7 +372,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
             }
             return result(
               `Took back the invitation for ${email} to ${company}. Its link no longer works. Nobody with that address was a member, so nobody was removed.`,
-              { removed: null, invitationsTakenBack: takenBack, reportsCancelled: 0, webhooksEnded: 0, company },
+              { removed: null, invitationsTakenBack: takenBack, company },
             );
           }
 
@@ -396,7 +385,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
               tool: "remove_member",
               // Bound to the member's role too, as the form names it: a member made an admin meanwhile asks again.
               args: { email, role: member.role },
-              whatHappens: `This removes ${member.name} (${member.email}, ${member.role}) from ${company} at once: their next call is refused, their app can get no new token, their webhook subscriptions end, and reports that wait for their answer are cancelled. Their account and their other companies stay.`,
+              whatHappens: `This removes ${member.name} (${member.email}, ${member.role}) from ${company} at once: their next call is refused, and their app can get no new token. Their account and their other companies stay.`,
               word: member.email,
               wordIs: "their email address",
             },
@@ -421,43 +410,12 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
           ]);
           const takenBack = (done[5]?.meta.changes ?? 0) + (done[6]?.meta.changes ?? 0);
 
-          // A sales report that waits for this person to confirm it (step 14) can never be answered now: it is
-          // cancelled at once, with the reason, and its run stopped. The removal stands either way. If the sales
-          // database does not answer, such a report is cancelled when somebody asks for the same months, or after a day.
-          let reportsCancelled: number | null;
-          try {
-            reportsCancelled = await cancelReportsOfRemoved(tenant, member.userId);
-          } catch (error) {
-            console.error(JSON.stringify({ event: "reports_not_cancelled", tenant: tenantKey(tenant), user: tenant.userId, request: tenant.requestId, ...safeToLog(error) }));
-            reportsCancelled = null;
-          }
-
-          // Their webhook subscriptions to the company's events (step 15) end at once, and each address is told. If
-          // that fails now, each ends at its next delivery, which checks their membership first.
-          let webhooksEnded: number | null;
-          try {
-            webhooksEnded = await endSubscriptionsOf({ orgId: tenant.orgId, userId: member.userId }, tenant.requestId);
-          } catch (error) {
-            console.error(JSON.stringify({ event: "webhooks_not_ended", tenant: tenantKey(tenant), user: tenant.userId, request: tenant.requestId, ...safeToLog(error) }));
-            webhooksEnded = null;
-          }
-
           const answer = result(
             [
               `Removed ${member.name} (${member.email}) from ${company}. Their next call for this company is refused, and their app can get no new token for it. Their account and their other companies are untouched.`,
               ...(takenBack > 0 ? [`${takenBack} waiting ${takenBack === 1 ? "invitation was" : "invitations were"} taken back as well: ${takenBack === 1 ? "its link no longer works" : "their links no longer work"}.`] : []),
-              ...(reportsCancelled === null
-                ? ["Their sales reports that waited for their answer could not be cancelled just now: each is cancelled when somebody asks for the same months, or after a day."]
-                : reportsCancelled > 0
-                  ? [`${reportsCancelled} sales ${reportsCancelled === 1 ? "report that waited for them to confirm it was" : "reports that waited for them to confirm them were"} cancelled.`]
-                  : []),
-              ...(webhooksEnded === null
-                ? ["Their webhook subscriptions could not be ended just now: each ends at its next delivery."]
-                : webhooksEnded > 0
-                  ? [`${webhooksEnded === 1 ? "Their webhook subscription" : `Their ${webhooksEnded} webhook subscriptions`} to the company's events ended, and each address is told so.`]
-                  : []),
             ].join("\n"),
-            { removed: { name: member.name, email: member.email, role: member.role }, invitationsTakenBack: takenBack, reportsCancelled, webhooksEnded, company },
+            { removed: { name: member.name, email: member.email, role: member.role }, invitationsTakenBack: takenBack, company },
           );
           // The audit row names whom: their user id, not their email address.
           return withAudit(answer, { target: member.userId, confirmedWith: decision.confirmedWith });

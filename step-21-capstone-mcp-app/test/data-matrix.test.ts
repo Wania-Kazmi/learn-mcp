@@ -10,33 +10,24 @@
 // the database is asked with queries that have no filter at all, and the
 // tools are run once more as a database user that skips row-level security.
 
-import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type TenantContext, tenantKey } from "../src/tenant";
-import { ROUTER_QUERIES } from "../src/tenant-router";
+import type { TenantContext } from "../src/tenant";
 import { forTenant } from "../src/for-tenant";
-import { IMPORT_QUERIES } from "../src/imports";
 import { ORDER_FORM_QUERIES } from "../src/order-form";
 import { ORDER_QUERIES } from "../src/orders";
 import { PLAYBOOK_QUERIES } from "../src/playbook";
-import { POLICY_QUERIES } from "../src/policies";
 import { QUESTIONS, QUESTION_NAMES } from "../src/questions";
-import { REPORT_QUERIES } from "../src/sales-reports";
 import { CATALOG_QUERIES, SCHEMA_QUERIES } from "../src/schema";
 import { SETTINGS_QUERIES } from "../src/settings";
-import { EVENT_QUERIES } from "../src/events";
 import { AUDIT_QUERIES } from "../src/audit";
 import { GROUPINGS, SUMMARY_QUERIES } from "../src/summary";
 import { BILLING_QUERIES } from "../src/billing";
 import { checkoutLink } from "../src/billing-links";
 import { checkoutCompleted, fakeStripe, sendStripeEvent, subscriptionEvent } from "./stripe-fake";
 import { RIVAL_ONLY, RIVAL_REVENUE, SAMPLE_REVENUE, type User, memberOf, twoCompanies } from "./companies";
-import { runEventQueue } from "./event-queue";
-import { deliver, queueTrouble, takeQueued } from "./import-queue";
-import { hookUrl, newSecret, withFakeInternet } from "./webhook-endpoint";
 import { type ToolReply, dataOf, mcpClient, textOf } from "./mcp";
-import { asOwnerAlone, asServer, auditSent, checkRoles, prepareForSearch, sent, sql, sqlAsServer, tenantFor, withoutRowLevelSecurity } from "./sales-db";
+import { asOwnerAlone, asServer, auditSent, checkRoles, sent, sql, sqlAsServer, tenantFor, withoutRowLevelSecurity } from "./sales-db";
 
 const TABLES = ["categories", "customers", "products", "orders", "order_items"] as const;
 const STAGING_TABLES = ["flat_sales", "sales_1nf", "orders_2nf", "products_2nf", "order_items_2nf"] as const;
@@ -367,9 +358,6 @@ function everyCall(): [tool: string, args: Record<string, unknown>][] {
     ["list_my_companies", {}],
     ["get_company_settings", {}],
     ["get_company_playbook", {}],
-    // The company's events (step 15), both kinds and one.
-    ["list_recent_events", { limit: 50 }],
-    ["list_recent_events", { name: "order.created", limit: 50 }],
     // The company's audit log (step 16): every action, and one.
     ["list_audit_log", { limit: 50 }],
     ["list_audit_log", { action: "create_order", limit: 50 }],
@@ -398,9 +386,6 @@ async function eventFor(orgId: string, when: string, data: Record<string, unknow
 async function callEverything(user: User): Promise<ToolReply[]> {
   const client = mcpClient(user.accessToken);
   const replies: ToolReply[] = [];
-  // The server remembers a company's settings in KV. Forget them, so that
-  // this round asks the database, like every other call here does.
-  await env.TENANT_KV.delete(tenantKey(user, "settings"));
   for (const [tool, args] of everyCall()) {
     const reply = await client.callTool(tool, args);
     expect(reply.result.isError, `${tool} ${JSON.stringify(args)}: ${textOf(reply)}`).toBeFalsy();
@@ -570,42 +555,6 @@ describe("the queries on their own, with row-level security out of the way", () 
     expect(await rowsOf(ours.orgId, "orders")).toBe(123);
   });
 
-  it("still cannot see, list or approve the rival's report, and says so in the same words as for a report nobody has", async () => {
-    // A report of the rival's that waits for approval, with a product only the rival sells in it. A report's id is a
-    // UUID that only one company has, so only asking for the rival's very id can show whether a query names its company.
-    const theirs = crypto.randomUUID();
-    const summary = {
-      totals: { orders: 1, units: 1, revenue: 1, averageOrderValue: 1 },
-      months: [],
-      topProducts: [{ product: "Secret Product", revenue: 1 }],
-      otherProducts: { groups: 0, revenue: 0 },
-      topCustomers: [],
-      otherCustomers: { groups: 0, revenue: 0 },
-    };
-    await sql("insert into sales_reports (org_id, report_id, first_month, month_count, created_by, stage, months_read, summary) values ($1, $2::uuid, '2019-01-01', 12, $3, 'waiting-approval', 12, $4::jsonb)", [
-      rival.orgId,
-      theirs,
-      rival.userId,
-      JSON.stringify(summary),
-    ]);
-    try {
-      await withoutRowLevelSecurity(async () => {
-        const nobodys = crypto.randomUUID();
-        for (const tool of ["get_report_status", "approve_report"]) {
-          const forRivals = await mcpClient(ours.accessToken).callTool(tool, { report_id: theirs });
-          const forNobodys = await mcpClient(ours.accessToken).callTool(tool, { report_id: nobodys });
-          expect(forRivals.result.isError, tool).toBe(true);
-          expect(textOf(forRivals).split(theirs).join("<id>"), tool).toBe(textOf(forNobodys).split(nobodys).join("<id>"));
-          expect(JSON.stringify(forRivals.result), tool).not.toMatch(RIVAL_ONLY);
-        }
-        const listed = await mcpClient(ours.accessToken).callTool("get_report_status", {});
-        expect(JSON.stringify(listed.result)).not.toContain(theirs);
-      });
-    } finally {
-      await sql("delete from sales_reports where org_id = $1 and report_id = $2::uuid", [rival.orgId, theirs]);
-    }
-  });
-
   it("still measures a new order against its own company's threshold, and records each line once", async () => {
     type Recorded = { order: { order_no: string; total: number; lines: unknown[]; largeSale: boolean | null; salesThreshold: number | null } };
     const { order } = await withoutRowLevelSecurity(async () =>
@@ -633,8 +582,6 @@ describe("every statement the server sends", () => {
     "commit",
     "rollback",
     "select set_config('app.tenant_id', $1, true), set_config('statement_timeout', $2, true)",
-    // A search by meaning sets one more thing, for the vector index (see for-tenant.ts).
-    "select set_config('app.tenant_id', $1, true), set_config('statement_timeout', $2, true), set_config('hnsw.iterative_scan', 'strict_order', true)",
   ];
   /**
    * Stripe's webhook finds a company by one of two narrow lookups (step 20, see ARCHITECTURE.md rule 1's exception):
@@ -672,38 +619,6 @@ describe("every statement the server sends", () => {
     return rules;
   }
 
-  /**
-   * Every way of searching by meaning, so that every query behind it is sent:
-   * a company with no policies and a catalogue that is not embedded yet (the
-   * two queries that find out why nothing came back), loading a document
-   * twice (the second time replaces the first), and then searches that find
-   * something.
-   */
-  async function everySearch(user: User): Promise<void> {
-    const client = mcpClient(user.accessToken);
-    // Start from nothing, whatever an earlier run left behind.
-    await sql("delete from policy_documents where org_id = $1", [user.orgId]);
-    await sql("update products set description_embedding = null, description_embedding_model = null, description_embedded_of = null where org_id = $1", [user.orgId]);
-
-    await client.callTool("search_sales_policy", { question: "How much discount can I give?" });
-    await client.callTool("find_products", { looking_for: "something to wash clothes with" });
-
-    for (let times = 0; times < 2; times++) {
-      const loaded = await client.callTool("add_policy_document", { document_id: "discounts", title: "Discount policy", text: "1. A salesperson may give a discount of up to 15%.\n2. A discount above 15% needs approval." });
-      expect(loaded.result.isError, textOf(loaded)).toBeFalsy();
-    }
-    await prepareForSearch(user.orgId, "standard");
-
-    for (const [tool, args] of [
-      ["search_sales_policy", { question: "How much discount can I give?" }],
-      ["find_products", { looking_for: "something to wash clothes with" }],
-      ["find_products", { looking_for: "Secret" }],
-    ] as const) {
-      const reply = await client.callTool(tool, args);
-      expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();
-    }
-  }
-
   /** Makes every call there is, and returns every statement that was sent for them. */
   async function everyStatement(): Promise<{ sql: string; params: unknown[] }[]> {
     const start = sent.length;
@@ -716,7 +631,6 @@ describe("every statement the server sends", () => {
     // The other tools that write to the sales database. The settings twice (step 16): as a company's first, which are
     // written only while it has none, and then the same values again, written only while they are as they were read.
     await sql("delete from company_settings where org_id = $1", [ours.orgId]);
-    await env.TENANT_KV.delete(tenantKey(ours, "settings"));
     for (let time = 0; time < 2; time++) {
       const set = await mcpClient(ours.accessToken).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50000 });
       expect(set.result.isError, textOf(set)).toBeFalsy();
@@ -737,7 +651,6 @@ describe("every statement the server sends", () => {
       expect(reply.error, `${method}: ${JSON.stringify(reply.error)}`).toBeUndefined();
       expect(JSON.stringify(reply), method).not.toMatch(RIVAL_ONLY);
     }
-    await everySearch(ours);
     // A draft order: the names are looked up when they are put on it and when it is shown,
     // and submitting it looks for an order with the draft's key before it records one.
     const draft = mcpClient(ours.accessToken);
@@ -746,127 +659,11 @@ describe("every statement the server sends", () => {
       expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();
       expect(JSON.stringify(reply.result), tool).not.toMatch(RIVAL_ONLY);
     }
-    // A bulk import, every way it can go: a new file and its background work, the same file again once
-    // it has finished, a file whose rows cannot be queued, the same file again (it starts again), its
-    // background work for a person who is not a member (nothing is written, and nothing is stopped),
-    // the same file again while it is under way (nothing is sent), and its status.
-    const importer = mcpClient(ours.accessToken);
-    const file = (marker: string) => `ordered_on,customer,product,quantity\n2026-11-02,Lahore Traders,Cooking Oil 5L,1\n2026-11-02,${marker},Sugar 5kg,2`;
-    // Random names: the clock in the Workers runtime does not always move between two lines of a test.
-    const first = file(`Nobody ${crypto.randomUUID()}`);
-    expect((await importer.callTool("bulk_import_orders", { csv: first })).result.isError).toBeFalsy();
-    await deliver(takeQueued());
-    expect((await importer.callTool("bulk_import_orders", { csv: first })).result.isError).toBeFalsy();
-    const second = file(`Nobody else ${crypto.randomUUID()}`);
-    queueTrouble.failNext = true;
-    const unqueued = await importer.callTool("bulk_import_orders", { csv: second });
-    expect(unqueued.result.isError, textOf(unqueued)).toBe(true);
-    const queuedNow = await importer.callTool("bulk_import_orders", { csv: second });
-    expect(queuedNow.result.isError, textOf(queuedNow)).toBeFalsy();
-    const restarted = takeQueued();
-    // Delivered as if a person who is not a member had sent it: nothing is written, and nothing is stopped.
-    await deliver(restarted.map((message) => ({ ...message, envelope: { ...message.envelope, userId: rival.userId } })));
-    // The same file while it is under way: nothing is sent. Then its own messages come, and one row fails.
-    const underWay = await importer.callTool("bulk_import_orders", { csv: second });
-    expect(dataOf<{ sent: boolean }>(underWay).sent, textOf(underWay)).toBe(false);
-    expect(takeQueued()).toEqual([]);
-    await deliver(restarted);
-    const importId = String(restarted[0]?.importId);
-    for (const input of [{ import_id: importId }, {}]) {
-      const status = await importer.callTool("get_import_status", input);
-      expect(status.result.isError, textOf(status)).toBeFalsy();
-      expect(JSON.stringify(status.result)).not.toMatch(RIVAL_ONLY);
-    }
     // The order form reads the customers and the products: all of them, and by a part of a name.
     for (const input of [{}, { customer: "Traders" }, { customer: "Only In Rival" }]) {
       const form = await mcpClient(ours.accessToken).callTool("open_order_form", input);
       expect(form.result.isError, textOf(form)).toBeFalsy();
     }
-    // A sales report, every way it can go: started, asked for again while it is made, every step of its Workflow,
-    // shown and listed, approved and published; and one of another year that nobody approves in time.
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      await reports.modifyAll(async (m) => {
-        await m.forceEventTimeout({ name: "wait for an admin's approval" });
-      });
-      const reporter = mcpClient(ours.accessToken);
-      // The year that expires: nobody approves it.
-      const expiring = await reporter.callTool("start_sales_report", { year: 2025 });
-      expect(expiring.result.isError, textOf(expiring)).toBeFalsy();
-      for (const run of await reports.get()) await run.waitForStatus("complete");
-    } finally {
-      await reports.dispose();
-    }
-    const approvedReports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      const reporter = mcpClient(ours.accessToken);
-      const begun = await reporter.callTool("start_sales_report", { year: 2026 });
-      expect(begun.result.isError, textOf(begun)).toBeFalsy();
-      const reportId = dataOf<{ report: { report_id: string } }>(begun).report.report_id;
-      const [run] = await approvedReports.get();
-      await run?.waitForStepResult({ name: "save the report" });
-      await reporter.callTool("start_sales_report", { year: 2026 });
-      for (const input of [{ report_id: reportId }, {}]) {
-        const shown = await reporter.callTool("get_report_status", input);
-        expect(shown.result.isError, textOf(shown)).toBeFalsy();
-        expect(JSON.stringify(shown.result)).not.toMatch(RIVAL_ONLY);
-      }
-      const approved = await reporter.callTool("approve_report", { report_id: reportId });
-      expect(approved.result.isError, textOf(approved)).toBeFalsy();
-      await run?.waitForStatus("complete");
-    } finally {
-      await approvedReports.dispose();
-    }
-    // A report of more than a year, as an MCP task (step 14): it asks to be confirmed, which counts its orders, is
-    // confirmed with tasks/update, and is made; its task is followed with tasks/get all the way.
-    const taskReports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      const tasker = mcpClient(ours.accessToken, { tasks: true });
-      const created = await tasker.ask<{ taskId: string }>("tools/call", { name: "generate_sales_report", arguments: { from_month: "2025-01", to_month: "2026-06" } });
-      const [run] = await taskReports.get();
-      const asking = await tasker.ask<{ status: string }>("tasks/get", { taskId: created.taskId });
-      expect(asking.status).toBe("input_required");
-      await tasker.ask("tasks/update", { taskId: created.taskId, inputResponses: { "confirm-period": { action: "accept", content: { confirm: true } } } });
-      await run?.waitForStepResult({ name: "save the report" });
-      const done = await tasker.ask<{ status: string }>("tasks/get", { taskId: created.taskId });
-      expect(done.status).toBe("completed");
-      expect(JSON.stringify(done)).not.toMatch(RIVAL_ONLY);
-      // One that its asker cancels.
-      const cancelled = await tasker.ask<{ taskId: string }>("tools/call", { name: "generate_sales_report", arguments: { from_month: "2021-01", to_month: "2022-06" } });
-      await tasker.ask("tasks/cancel", { taskId: cancelled.taskId });
-      // And one that waits for a colleague, who is then removed: remove_member cancels it.
-      const colleague = await memberOf(ours, "Our Admin");
-      await mcpClient(colleague.accessToken, { tasks: true }).ask("tools/call", { name: "generate_sales_report", arguments: { from_month: "2019-01", to_month: "2020-06" } });
-      const email = (await env.DB.prepare("SELECT email FROM user WHERE id = ?").bind(colleague.userId).first<{ email: string }>())?.email;
-      const removed = await mcpClient(ours.accessToken).callTool("remove_member", { email: String(email) });
-      expect(dataOf<{ reportsCancelled: number }>(removed).reportsCancelled, textOf(removed)).toBe(1);
-    } finally {
-      await taskReports.dispose();
-    }
-    // The company's events (step 15): an order that takes its month to the monthly target, while the log forgets an
-    // event older than a week; the events polled from now and from a cursor; a webhook subscription caught up from
-    // that cursor; and the hand-out of the events to it, with their deliveries.
-    await withFakeInternet(async (internet) => {
-      const month = new Date().toISOString().slice(0, 7);
-      const [sales] = await sql(
-        "select coalesce(sum(i.quantity * i.unit_price), 0)::float8 as total from orders o join order_items i on i.org_id = o.org_id and i.order_id = o.order_id where o.org_id = $1 and o.ordered_on >= $2::date and o.ordered_on < ($2::date + interval '1 month')",
-        [ours.orgId, `${month}-01`],
-      );
-      const target = Math.floor(Number(sales?.total ?? 0)) + 1;
-      const setTarget = await mcpClient(ours.accessToken).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50000, monthly_sales_target: target });
-      expect(setTarget.result.isError, textOf(setTarget)).toBeFalsy();
-      await eventFor(ours.orgId, "now() - interval '8 days'", { order_no: "SO-OLD", ordered_on: "2026-01-01", customer: "Old Customer", total: 1 });
-      const watcher = mcpClient(ours.accessToken, { events: true });
-      const before = await watcher.ask<{ cursor: string }>("events/poll", { name: "order.created", cursor: null });
-      const recorded = await mcpClient(ours.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] });
-      expect(recorded.result.isError, textOf(recorded)).toBeFalsy();
-      const polled = await watcher.ask<{ events: unknown[] }>("events/poll", { name: "order.created", cursor: before.cursor, maxAgeMs: 3_600_000 });
-      expect(polled.events.length).toBeGreaterThan(0);
-      expect(JSON.stringify(polled)).not.toMatch(RIVAL_ONLY);
-      await watcher.ask("events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: hookUrl("data-matrix"), secret: newSecret() }, cursor: before.cursor, maxAgeMs: 3_600_000 });
-      await runEventQueue();
-      expect(JSON.stringify(internet.events())).not.toMatch(RIVAL_ONLY);
-    });
     // The company's plan (step 20): read by get_my_plan; an upgrade link opened in the admin's own browser, which
     // records a Checkout Session; and Stripe's events about it, which find the company by the two narrow lookups and
     // change its plan. The plan is put back to Free first, so that every run records a session again.
@@ -924,12 +721,8 @@ describe("every statement the server sends", () => {
   });
 
   it("was really checked for every query this project has", async () => {
-    // The server remembers a company's route and its settings in KV. Forget
-    // both, so that the queries behind them are sent again here.
-    await env.TENANT_KV.delete(tenantKey(ours, "route"));
-    await env.TENANT_KV.delete(tenantKey(ours, "settings"));
     const texts = new Set((await everyStatement()).map((statement) => statement.sql));
-    const named = { ...ORDER_QUERIES, ...SCHEMA_QUERIES, ...SUMMARY_QUERIES, ...ROUTER_QUERIES, ...SETTINGS_QUERIES, ...POLICY_QUERIES, ...ORDER_FORM_QUERIES, ...PLAYBOOK_QUERIES, ...IMPORT_QUERIES, ...REPORT_QUERIES, ...EVENT_QUERIES, ...AUDIT_QUERIES, ...BILLING_QUERIES };
+    const named = { ...ORDER_QUERIES, ...SCHEMA_QUERIES, ...SUMMARY_QUERIES, ...SETTINGS_QUERIES, ...ORDER_FORM_QUERIES, ...PLAYBOOK_QUERIES, ...AUDIT_QUERIES, ...BILLING_QUERIES };
 
     for (const name of QUESTION_NAMES) expect(texts.has(QUESTIONS[name].sql), name).toBe(true);
     for (const [name, query] of Object.entries(named)) expect(texts.has(query), name).toBe(true);
@@ -940,14 +733,14 @@ describe("every statement the server sends", () => {
     const inTheCode = Object.values(sources).flatMap((text) => [...text.matchAll(/^(?:export )?const ([A-Z][A-Z_]*_SQL)\b/gm)].map((match) => match[1]));
     // STRIPE_LOOKUP_SQL holds the two narrow lookups of Stripe's webhook (step 20), checked above as sent.
     for (const lookup of NARROW_LOOKUPS) expect(texts.has(lookup), lookup).toBe(true);
-    expect(inTheCode.sort()).toEqual([...Object.keys(named), "SET_COMPANY_SQL", "SET_FOR_SEARCH_SQL", "STRIPE_LOOKUP_SQL"].sort());
+    expect(inTheCode.sort()).toEqual([...Object.keys(named), "SET_COMPANY_SQL", "STRIPE_LOOKUP_SQL"].sort());
   });
 
   it("sets the company in one place only, for one transaction only, and sends every company as a value", async () => {
     for (const { sql: text } of await everyStatement()) {
       // A company written into the SQL text, instead of sent beside it, could change the command.
       expect(text, text).not.toContain(ours.orgId);
-      if (text.includes("set_config")) expect([CONTROL[4], CONTROL[5]]).toContain(text);
+      if (text.includes("set_config")) expect(text).toBe(CONTROL[4]);
       expect(text, text).not.toMatch(/\bset\s+(session|role|local)\b|reset\s+role|security\s+definer/i);
     }
   });
@@ -985,8 +778,7 @@ describe("the server's own code", () => {
     }
     const code = (sources["../src/for-tenant.ts"] ?? "").replace(/^\s*\/\/.*$/gm, "");
     const settings = code.match(/set_config\([^)]*\)/g) ?? [];
-    // The third is for a search by meaning only. It names no company and takes no value from anybody.
-    expect(settings).toEqual(["set_config('app.tenant_id', $1, true)", "set_config('statement_timeout', $2, true)", "set_config('hnsw.iterative_scan', 'strict_order', true)"]);
+    expect(settings).toEqual(["set_config('app.tenant_id', $1, true)", "set_config('statement_timeout', $2, true)"]);
   });
 
   it("gives forTenant the caller, and nothing a tool was sent", () => {
@@ -998,6 +790,6 @@ describe("the server's own code", () => {
         calls++;
       }
     }
-    expect(calls).toBeGreaterThan(20);
+    expect(calls).toBeGreaterThan(10);
   });
 });

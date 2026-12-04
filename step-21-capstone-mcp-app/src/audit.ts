@@ -1,16 +1,14 @@
 // The audit log (step 16): who did what in each company, kept in Neon.
 //
 // WHAT A ROW SAYS. The person and the app (the token's azp), the action (a
-// tool's name, or an events method that changes a webhook subscription), what
-// it acted on when that is a record's id and not a person's data (an order
-// number, a report, an import, a policy document, a member's user id), when,
-// and how it ended. Never what the call was sent or what it answered: the log
+// tool's name), what it acted on when that is a record's id and not a
+// person's data (an order number, a member's user id), when, and how it
+// ended. Never what the call was sent or what it answered: the log
 // must not become a second copy of anybody's data, nor a place where a secret
 // could end up.
 //
-// WHEN. After every tool call (tool-call.ts), after every refusal at the door
-// for a missing scope (index.ts), and after events/subscribe and
-// events/unsubscribe. A call that was turned away by the limit on all calls is
+// WHEN. After every tool call (tool-call.ts), and after every refusal at the
+// door for a missing scope (index.ts). A call that was turned away by the limit on all calls is
 // not written here, only logged: writing a row for each call of a flood would
 // make the flood twice as heavy.
 //
@@ -28,7 +26,6 @@ import { safeToLog } from "./failures";
 import { forAudit } from "./for-tenant";
 import { seal, unseal } from "./seal";
 import { type TenantContext, tenantFromEnvelope, tenantKey } from "./tenant";
-import { routerFor } from "./tenant-router";
 
 export type AuditOutcome = "ok" | "refused" | "limited" | "failed" | "asked_to_confirm" | "declined";
 /** How the person said yes to a tool that asked first (see confirmations.ts). */
@@ -94,7 +91,7 @@ export async function invitationTarget(id: string, role?: string): Promise<strin
  * builds it, from the company and the person, with their role as it is now.
  */
 export async function recordJoin(orgId: string, userId: string, invitationId: string): Promise<void> {
-  const tenant = await tenantFromEnvelope(env.DB, { orgId, userId, requestId: crypto.randomUUID() }, routerFor(env)).catch(() => null);
+  const tenant = await tenantFromEnvelope(env.DB, { orgId, userId, requestId: crypto.randomUUID() }).catch(() => null);
   if (!tenant) {
     console.error(JSON.stringify({ event: "audit_not_written", tenant: tenantKey({ orgId }), user: userId, action: "accept_invitation" }));
     return;

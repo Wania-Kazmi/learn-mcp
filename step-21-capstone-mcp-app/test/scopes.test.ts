@@ -73,31 +73,6 @@ describe("what an app may do with a person's token", () => {
     }
   });
 
-  it("needs stockroom:write to answer or cancel a report task, which change what the report does", async () => {
-    const admin = await userWithSampleData("Scopes Tasks");
-    const reader = await appOf(admin, "openid stockroom:read");
-    for (const method of ["tasks/update", "tasks/cancel"]) {
-      const refused = await mcpClient(reader.accessToken, { tasks: true }).raw(method, { taskId: crypto.randomUUID() });
-      expect(refused.status, method).toBe(403);
-      expect(refused.headers.get("WWW-Authenticate"), method).toContain('scope="stockroom:write"');
-    }
-    // Looking at a task is reading.
-    expect((await mcpClient(reader.accessToken, { tasks: true }).raw("tasks/get", { taskId: crypto.randomUUID() })).status).toBe(200);
-  });
-
-  it("needs stockroom:write to start or end a webhook subscription, which sends the company's events out; polling is reading", async () => {
-    const admin = await userWithSampleData("Scopes Webhooks");
-    const reader = await appOf(admin, "openid stockroom:read");
-    const events = mcpClient(reader.accessToken, { events: true });
-    for (const method of ["events/subscribe", "events/unsubscribe"]) {
-      const refused = await events.raw(method, { name: "order.created", delivery: { mode: "webhook", url: "https://hooks.example.com/receiver", secret: "whsec_x" } });
-      expect(refused.status, method).toBe(403);
-      expect(refused.headers.get("WWW-Authenticate"), method).toContain('scope="stockroom:write"');
-    }
-    expect((await events.raw("events/poll", { name: "order.created" })).status).toBe(200);
-    expect((await events.raw("events/list", {})).status).toBe(200);
-  });
-
   it("refuses a JSON-RPC batch, which would carry a call past the scope check and the call limit", async () => {
     const admin = await userWithSampleData("Scopes Batch");
     const reader = await appOf(admin, "openid stockroom:read");

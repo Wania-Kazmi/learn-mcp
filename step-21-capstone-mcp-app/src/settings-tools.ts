@@ -1,8 +1,8 @@
 // The two tools for a company's own settings: read them, and (admins only) set them.
 //
 // Like every tool here, they take no company and no user as input. Each
-// works for the tenant that the front door verified. The settings themselves,
-// and the copy of them in Workers KV, are in settings.ts.
+// works for the tenant that the front door verified. The settings themselves
+// are in settings.ts.
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -55,7 +55,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
     {
       title: "Get company settings",
       description:
-        "Show the settings of the signed-in user's company: its currency, the month its fiscal year starts, the amount above which an order counts as a large sale, and its monthly sales target. Every member may read them. It returns settings: null when no admin has set them yet. It reads a remembered copy, so for up to a minute after an admin changes the settings it may still show the old ones. It always shows the company the user connected as, and takes no input.",
+        "Show the settings of the signed-in user's company: its currency, the month its fiscal year starts, the amount above which an order counts as a large sale, and its monthly sales target. Every member may read them. It returns settings: null when no admin has set them yet. It always shows the company the user connected as, and takes no input.",
       inputSchema: z.strictObject({}, { error: onlyTakes("get_company_settings", [], "The company always comes from the signed-in user.") }),
       outputSchema: z.object({
         settings: settingsSchema.nullable().describe("The company's settings, or null when none were set yet."),
@@ -103,7 +103,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
             .nullable()
             .optional()
             .describe(
-              "When a month's sales reach this amount, the event sales.threshold_reached happens, once for that month, and the members who subscribed to it are told. Leave it out to keep the target as it is; null removes it.",
+              "The company's sales target for a month. Leave it out to keep the target as it is; null removes it.",
             ),
           confirmation: confirmationInput(),
         },
@@ -127,8 +127,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
 
         // The person confirms first (step 16): settings count for everybody in the company. Only when settings that
         // are there would change: the same values again change nothing, and a company's first settings replace
-        // nothing. Neither needs anybody's yes. Read from the database itself: the copy in KV can be a minute old in
-        // another place, and the person must be asked about the settings as they are.
+        // nothing. Neither needs anybody's yes. The person is asked about the settings as they are in the database now.
         const current = await forTenant(tenant, (db) => settingsFromDatabase(db, tenant.orgId));
         const changes = whatChanges(current, wanted);
         let confirmedWith: ConfirmedWith | undefined;

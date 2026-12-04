@@ -11,14 +11,12 @@ import { describe, expect, it, vi } from "vitest";
 import { userWithSampleData } from "./companies";
 import { mcpClient, textOf } from "./mcp";
 import { breakNextStatement } from "./sales-db";
-import { hookUrl, newSecret, withFakeInternet } from "./webhook-endpoint";
 
 describe("secrets", () => {
-  it("never appear in a log line or in an answer: not the two keys, a token, a password, a database address or a webhook secret", async () => {
+  it("never appear in a log line or in an answer: not the two keys, a token, a password or a database address", async () => {
     const written: string[] = [];
     const spies = (["log", "error", "warn", "info"] as const).map((level) => vi.spyOn(console, level).mockImplementation((...parts: unknown[]) => void written.push(parts.map(String).join(" "))));
     const answers: string[] = [];
-    const webhookSecret = newSecret();
     let tokens: string[] = [];
     try {
       const admin = await userWithSampleData("Secrets Kept");
@@ -39,10 +37,6 @@ describe("secrets", () => {
       // A token that is not right, and one that was changed.
       await keep((await mcpClient("not-a-token").raw("tools/list", {})).text());
       await keep((await mcpClient(`${admin.accessToken.slice(0, -2)}xx`).raw("tools/list", {})).text());
-      // A webhook subscription, with its secret.
-      await withFakeInternet(async () => {
-        await keep(mcpClient(admin.accessToken, { events: true }).send("events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: hookUrl(), secret: webhookSecret } }));
-      });
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
@@ -51,13 +45,11 @@ describe("secrets", () => {
       ["BETTER_AUTH_SECRET", env.BETTER_AUTH_SECRET],
       ["CONFIRMATION_SECRET", env.CONFIRMATION_SECRET],
       ["the test database's address", String(env.TEST_DATABASE_URL)],
-      ["the webhook secret", webhookSecret],
       ["the password", "a long password for tests"],
       ...tokens.map((token, index): [string, string] => [`token ${index + 1}`, token]),
     ];
-    // The log was really caught: a line for each tool call, and for the events method.
+    // The log was really caught: a line for each tool call.
     expect(written.filter((line) => line.includes('"event":"tool_call"')).length).toBeGreaterThanOrEqual(7);
-    expect(written.some((line) => line.includes('"event":"event_call"'))).toBe(true);
     const everything = { "the log": written.join("\n"), "the answers": answers.join("\n") };
     for (const [name, value] of secrets) {
       expect(value.length, name).toBeGreaterThan(10);

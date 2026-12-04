@@ -15,7 +15,7 @@ withTheRealCallLimit();
 // What SECURITY.md promises, written here rather than read from the code under test: a test that took its numbers
 // from src/call-limit.ts would still pass if they were changed there.
 const UNITS_A_MINUTE = 120;
-const UNITS_A_SEARCH = 5;
+const UNITS_A_DASHBOARD = 8;
 
 /**
  * Waits, when need be, until the rate limiter's minute has at least 20 seconds left. Its windows are aligned to the
@@ -59,16 +59,16 @@ describe("the limit on all of a person's calls", () => {
     expect(await sql("select count(*)::int as n from audit_log where org_id = $1 and outcome = 'refused'", [admin.orgId])).toEqual([{ n: UNITS_A_MINUTE }]);
   }, 90_000);
 
-  it(`counts a search by meaning as ${UNITS_A_SEARCH} units, because it costs more`, async () => {
+  it(`counts a dashboard as ${UNITS_A_DASHBOARD} units, because it adds up as much as several calls`, async () => {
     const admin = await userWithSampleData("Call Limit Weights");
     const client = mcpClient(admin.accessToken);
-    const searches = UNITS_A_MINUTE / UNITS_A_SEARCH;
+    const dashboards = UNITS_A_MINUTE / UNITS_A_DASHBOARD;
     await startOfAFreshEnoughMinute();
     const statuses = await Promise.all(
-      Array.from({ length: searches }, async () => (await client.raw("tools/call", { name: "search_sales_policy", arguments: { question: "How much discount can I give?" } })).status),
+      Array.from({ length: dashboards }, async () => (await client.raw("tools/call", { name: "show_dashboard", arguments: { panels: [{ show: "totals" }] } })).status),
     );
     expect(statuses.filter((status) => status !== 200)).toEqual([]);
-    // The searches used up the minute: the very next call, of any kind, waits.
+    // The dashboards used up the minute: the very next call, of any kind, waits.
     expect((await client.raw("tools/list", {})).status).toBe(429);
   }, 90_000);
 });

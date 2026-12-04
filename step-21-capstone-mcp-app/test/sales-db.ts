@@ -9,7 +9,7 @@ import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import type { Connection } from "../src/connection";
 import type { Cell } from "../src/results";
-import { type DatabaseName, SHARED_DATABASE, type TenantContext } from "../src/tenant";
+import type { TenantContext } from "../src/tenant";
 import type { TestDatabaseRequest } from "./database-server";
 
 export type Row = Record<string, Cell>;
@@ -17,14 +17,8 @@ export type Row = Record<string, Cell>;
 /** A database error, with the fields a Postgres driver puts on it. */
 type DatabaseError = { message: string; code?: string; constraint?: string; table?: string };
 
-/** The database of the one enterprise company in the tests. */
-export const DEDICATED: DatabaseName = "HYPERDRIVE_DEDICATED_1";
-
-/** Where each test database listens. The names are the server's own names for its databases. */
-const addressOf = (database: DatabaseName): string => (database === SHARED_DATABASE ? env.TEST_DATABASE_URL : env.TEST_DATABASE_URL_DEDICATED);
-
-async function ask<Answer>(request: TestDatabaseRequest, database: DatabaseName = SHARED_DATABASE): Promise<Answer> {
-  const response = await fetch(addressOf(database), { method: "POST", body: JSON.stringify(request) });
+async function ask<Answer>(request: TestDatabaseRequest): Promise<Answer> {
+  const response = await fetch(env.TEST_DATABASE_URL, { method: "POST", body: JSON.stringify(request) });
   const answer = (await response.json()) as Answer & { error?: DatabaseError };
   if (!response.ok) {
     const { message, ...fields } = answer.error ?? { message: "The test database refused the request." };
@@ -39,15 +33,15 @@ async function ask<Answer>(request: TestDatabaseRequest, database: DatabaseName 
 
 /** Every statement the server has sent for its work, so a test can check what was asked. */
 export const sent: { sql: string; params: unknown[] }[] = [];
-/** The database each of the server's connections for its work was opened on, in order. */
-export const opened: DatabaseName[] = [];
+/** One entry for each connection the server opened for its work, in order: a test counts them. */
+export const opened: "work"[] = [];
 /**
  * The same for the audit log's own connections (step 16): one after every
  * call, which writes the call's audit row. Kept apart, so that a test of what
  * a tool asks the database sees only the tool's own statements.
  */
 export const auditSent: { sql: string; params: unknown[] }[] = [];
-export const auditOpened: DatabaseName[] = [];
+export const auditOpened: "audit"[] = [];
 
 let connectAs: "server" | "owner" = "server";
 let breakOn: { matching: RegExp; error: Error } | null = null;
@@ -61,10 +55,11 @@ function borrower(purpose: string): string {
 }
 
 /** Stands in for openConnection (src/connection.ts) in the tests. */
-export async function openTestConnection(database: DatabaseName = SHARED_DATABASE, purpose: "work" | "audit" = "work"): Promise<Connection> {
-  const record = purpose === "audit" ? { sent: auditSent, opened: auditOpened } : { sent, opened };
-  record.opened.push(database);
-  const { connection } = await ask<{ connection: number }>({ action: "open", as: connectAs, who: borrower(purpose) }, database);
+export async function openTestConnection(purpose: "work" | "audit" = "work"): Promise<Connection> {
+  const record = purpose === "audit" ? { sent: auditSent } : { sent };
+  if (purpose === "audit") auditOpened.push("audit");
+  else opened.push("work");
+  const { connection } = await ask<{ connection: number }>({ action: "open", as: connectAs, who: borrower(purpose) });
 
   /** Whether the transaction that is open on this connection may write: it began with a plain BEGIN. */
   let writing = false;
@@ -81,20 +76,20 @@ export async function openTestConnection(database: DatabaseName = SHARED_DATABAS
         breakAudit = false;
         throw Object.assign(new Error("The test broke this audit row on purpose."), { code: "XX000" });
       }
-      return ask<{ rows: unknown[]; command: string }>({ action: "query", connection, sql, params }, database);
+      return ask<{ rows: unknown[]; command: string }>({ action: "query", connection, sql, params });
     }
     if (slipIn?.before.test(sql)) {
       // Somebody else's change, landing just before this statement.
       const other = slipIn;
       slipIn = null;
-      await ask({ action: "query", connection, sql: other.sql, params: other.params }, database);
+      await ask({ action: "query", connection, sql: other.sql, params: other.params });
     }
     if (breakOn?.matching.test(sql)) {
       const { error } = breakOn;
       breakOn = null;
       throw error;
     }
-    const answer = await ask<{ rows: unknown[]; command: string }>({ action: "query", connection, sql, params }, database);
+    const answer = await ask<{ rows: unknown[]; command: string }>({ action: "query", connection, sql, params });
     if (loseAnswerOn?.matching.test(sql) && (writing || !loseAnswerOn.onlyInWrites)) {
       // The database did the work. Its answer is the thing that gets lost.
       loseAnswerOn = null;
@@ -108,7 +103,7 @@ export async function openTestConnection(database: DatabaseName = SHARED_DATABAS
     // As the real connection does: true only when the database answered COMMIT.
     commit: async () => (await send("commit", [])).command === "COMMIT",
     async close() {
-      await ask({ action: "close", connection }, database);
+      await ask({ action: "close", connection });
     },
   };
 }
@@ -180,8 +175,8 @@ export async function withoutRowLevelSecurity<T>(work: () => Promise<T>): Promis
 // ---------------------------------------------------------------------------
 
 /** Runs one statement as the owner of a database, for setting a test up. */
-export async function sql(text: string, params: unknown[] = [], database: DatabaseName = SHARED_DATABASE): Promise<Row[]> {
-  return (await ask<{ rows: Row[] }>({ action: "query", sql: text, params }, database)).rows;
+export async function sql(text: string, params: unknown[] = []): Promise<Row[]> {
+  return (await ask<{ rows: Row[] }>({ action: "query", sql: text, params })).rows;
 }
 
 /** A borrowed connection, for a test that sends its own statements one by one. */
@@ -191,13 +186,13 @@ export type Session = (text: string, params?: unknown[]) => Promise<Row[]>;
  * Borrows the connection as the database user the server connects as, with
  * nothing prepared: no transaction and no company. The test decides.
  */
-export async function asServer<T>(work: (run: Session) => Promise<T>, database: DatabaseName = SHARED_DATABASE): Promise<T> {
-  const { connection } = await ask<{ connection: number }>({ action: "open", as: "server", who: borrower("a test's own statements") }, database);
+export async function asServer<T>(work: (run: Session) => Promise<T>): Promise<T> {
+  const { connection } = await ask<{ connection: number }>({ action: "open", as: "server", who: borrower("a test's own statements") });
   try {
-    return await work(async (text, params = []) => (await ask<{ rows: Row[] }>({ action: "query", connection, sql: text, params }, database)).rows);
+    return await work(async (text, params = []) => (await ask<{ rows: Row[] }>({ action: "query", connection, sql: text, params })).rows);
   } finally {
     // Closing undoes a transaction that is still open, so a test here never leaves a change behind.
-    await ask({ action: "close", connection }, database);
+    await ask({ action: "close", connection });
   }
 }
 
@@ -206,44 +201,30 @@ export async function asServer<T>(work: (run: Session) => Promise<T>, database: 
  * in a transaction with the given company set. With null, no company is set.
  * The transaction is always undone.
  */
-export async function sqlAsServer(orgId: string | null, text: string, params: unknown[] = [], database: DatabaseName = SHARED_DATABASE): Promise<Row[]> {
+export async function sqlAsServer(orgId: string | null, text: string, params: unknown[] = []): Promise<Row[]> {
   return asServer(async (run) => {
     await run("begin");
     if (orgId !== null) await run("select set_config('app.tenant_id', $1, true)", [orgId]);
     return run(text, params);
-  }, database);
+  });
 }
 
 /** Copies the sample sales data into a company, as "npm run db:seed" does. */
-export async function seedCompany(orgId: string, database: DatabaseName = SHARED_DATABASE): Promise<string> {
-  return (await ask<{ outcome: string }>({ action: "seed", orgId }, database)).outcome;
-}
-
-/**
- * Loads a set of sample policies for a company and embeds its catalogue, as
- * "npm run embed" does, with the stand-in embedder.
- */
-export async function prepareForSearch(
-  orgId: string,
-  policies: "standard" | "strict",
-  database: DatabaseName = SHARED_DATABASE,
-  /** Changes one product's description after the script has read it and before its embedding is stored. */
-  changeMeanwhile?: { product: string; description: string },
-): Promise<{ documents: number; passages: number; productsEmbedded: number; productsWithoutDescription: number }> {
-  return ask({ action: "prepare", orgId, policies, changeMeanwhile }, database);
+export async function seedCompany(orgId: string): Promise<string> {
+  return (await ask<{ outcome: string }>({ action: "seed", orgId })).outcome;
 }
 
 /** Runs the migrations again and returns the ones that were applied. */
-export async function migrateAgain(database: DatabaseName = SHARED_DATABASE): Promise<string[]> {
-  return (await ask<{ applied: string[] }>({ action: "migrate" }, database)).applied;
+export async function migrateAgain(): Promise<string[]> {
+  return (await ask<{ applied: string[] }>({ action: "migrate" })).applied;
 }
 
 /** Runs the role check (scripts/role-check.ts) on a test database. */
 /** What the role check found. */
 export type RoleCheck = { problems: string[]; canSkipRowLevelSecurity: string[]; companyTables: string[] };
 
-export async function checkRoles(database: DatabaseName = SHARED_DATABASE): Promise<RoleCheck> {
-  return ask({ action: "check-roles" }, database);
+export async function checkRoles(): Promise<RoleCheck> {
+  return ask({ action: "check-roles" });
 }
 
 /**
@@ -253,15 +234,15 @@ export async function checkRoles(database: DatabaseName = SHARED_DATABASE): Prom
  * change: the test files run side by side, and another file's role check
  * would otherwise find it.
  */
-export async function asOwnerAlone<T>(work: (run: Session, check: () => Promise<RoleCheck>) => Promise<T>, database: DatabaseName = SHARED_DATABASE): Promise<T> {
-  const { connection } = await ask<{ connection: number }>({ action: "open", as: "owner", who: borrower("a test's own statements") }, database);
+export async function asOwnerAlone<T>(work: (run: Session, check: () => Promise<RoleCheck>) => Promise<T>): Promise<T> {
+  const { connection } = await ask<{ connection: number }>({ action: "open", as: "owner", who: borrower("a test's own statements") });
   try {
     return await work(
-      async (text, params = []) => (await ask<{ rows: Row[] }>({ action: "query", connection, sql: text, params }, database)).rows,
-      () => ask<RoleCheck>({ action: "check-roles", connection }, database),
+      async (text, params = []) => (await ask<{ rows: Row[] }>({ action: "query", connection, sql: text, params })).rows,
+      () => ask<RoleCheck>({ action: "check-roles", connection }),
     );
   } finally {
-    await ask({ action: "close", connection }, database);
+    await ask({ action: "close", connection });
   }
 }
 
@@ -271,18 +252,5 @@ export async function asOwnerAlone<T>(work: (run: Session, check: () => Promise<
 
 /** A tenant context made by hand, for a test that calls forTenant itself. */
 export function tenantFor(orgId: string, more: Partial<TenantContext> = {}): TenantContext {
-  return { orgId, userId: "a-test-user", role: "member", tier: "shared", database: SHARED_DATABASE, app: "a-test", requestId: "test-request-0001", ...more };
-}
-
-/**
- * Makes a company an enterprise company, as the operator's script does: its
- * row in the tenants table of the shared database names the dedicated
- * database, and the copy of its route in KV is cleared.
- */
-export async function moveToDedicated(orgId: string): Promise<void> {
-  await sql(
-    "insert into tenants (org_id, tier, database_binding) values ($1, 'dedicated', $2) on conflict (org_id) do update set tier = excluded.tier, database_binding = excluded.database_binding",
-    [orgId, DEDICATED],
-  );
-  await env.TENANT_KV.delete(`org:${orgId}:route`);
+  return { orgId, userId: "a-test-user", role: "member", app: "a-test", requestId: "test-request-0001", ...more };
 }

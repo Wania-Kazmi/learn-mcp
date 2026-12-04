@@ -27,8 +27,6 @@ import { DEMO_COMPANY, copyCompany } from "../scripts/company-data.ts";
 import { OWNER_ROLE, startLocalPostgres } from "../scripts/local-postgres.ts";
 import { applyMigrations } from "../scripts/migrations.ts";
 import { SERVER_ROLE, checkRoles } from "../scripts/role-check.ts";
-import { type PolicySet, prepareCompany } from "../scripts/search-data.ts";
-import { TEST_MODEL, embedForTests } from "../src/test-embedder.ts";
 
 /** What a test may ask the test database to do. */
 export type TestDatabaseRequest =
@@ -43,11 +41,6 @@ export type TestDatabaseRequest =
   | { action: "close"; connection: number }
   // Copy the sample data into a company.
   | { action: "seed"; orgId: string }
-  // Load a set of sample policies for a company and embed its catalogue, as
-  // "npm run embed" does, but with the stand-in embedder.
-  // "changeMeanwhile" changes one product's description at the worst moment:
-  // after the script has read it, and before its embedding is stored.
-  | { action: "prepare"; orgId: string; policies: PolicySet; changeMeanwhile?: { product: string; description: string } }
   // Run the migrations again, and say which ones were applied.
   | { action: "migrate" }
   // Run the role check (scripts/role-check.ts).
@@ -161,18 +154,6 @@ export async function startTestDatabase(): Promise<string> {
 
       case "seed":
         return once(async () => ({ outcome: await copyCompany(db, DEMO_COMPANY, request.orgId) }));
-
-      case "prepare":
-        return once(() =>
-          prepareCompany(db, request.orgId, request.policies, {
-            model: TEST_MODEL,
-            embed: async (texts) => {
-              const change = request.changeMeanwhile;
-              if (change) await db.query("update products set description = $3 where org_id = $1 and name = $2", [request.orgId, change.product, change.description]);
-              return embedForTests(texts);
-            },
-          }),
-        );
 
       case "migrate":
         return once(async () => ({ applied: await applyMigrations(db, migrations) }));

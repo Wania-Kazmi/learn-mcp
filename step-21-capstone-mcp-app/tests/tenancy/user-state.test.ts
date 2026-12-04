@@ -6,8 +6,8 @@
 // names: can any call reach an object under another name, and does an object
 // under one name ever show what belongs to another?
 //
-// Alpha is on the shared tables. Bravo is an enterprise company with a
-// database of its own. Each has a customer and a product that only it has.
+// Alpha and Bravo are two companies in the same tables. Each has a customer
+// and a product that only it has.
 
 import { listDurableObjectIds, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -18,8 +18,8 @@ import type { Draft, UserState } from "../../src/user-state";
 import { memberOf } from "../../test/companies";
 import type { Connection } from "../../test/connect";
 import { dataOf, mcpClient, textOf } from "../../test/mcp";
-import { DEDICATED, opened, sql, tenantFor } from "../../test/sales-db";
-import { ALPHA_ONLY, ALPHA_OWN, BRAVO_ONLY, BRAVO_OWN, type User, sharedAndDedicated } from "./two-companies";
+import { opened, sql, tenantFor } from "../../test/sales-db";
+import { ALPHA_ONLY, ALPHA_OWN, BRAVO_ONLY, BRAVO_OWN, type User, alphaAndBravo } from "./two-companies";
 
 type Who = { accessToken: string; orgId: string; userId: string };
 type Viewed = { draft: { customer: { name: string } | null; lines: { product: string; quantity: number }[] } | null };
@@ -30,8 +30,7 @@ const view = (who: Who) => mcpClient(who.accessToken).callTool("view_draft");
 const inTheObject = (who: { orgId: string; userId: string }) =>
   runInDurableObject(env.USER_STATE.getByName(tenantObjectName(who)), (_instance: UserState, state) => state.storage.kv.get<Draft>("draft") ?? null);
 const idOf = (who: { orgId: string; userId: string }) => env.USER_STATE.idFromName(tenantObjectName(who)).toString();
-const draftOrders = (orgId: string, database?: typeof DEDICATED) =>
-  sql("select order_no, created_by from orders where org_id = $1 and submission_key is not null order by order_id", [orgId], database);
+const draftOrders = (orgId: string) => sql("select order_no, created_by from orders where org_id = $1 and submission_key is not null order by order_id", [orgId]);
 
 /**
  * The message of what a call to the object threw, or a note that it threw nothing.
@@ -56,7 +55,7 @@ let bravo: User;
 let colleague: Connection;
 
 beforeAll(async () => {
-  ({ alpha, bravo } = await sharedAndDedicated());
+  ({ alpha, bravo } = await alphaAndBravo());
   colleague = await memberOf(alpha, "Alpha Admin");
   // Each admin has a draft of their own, made of what only their company has.
   for (const [who, own] of [[alpha, ALPHA_OWN], [bravo, BRAVO_OWN]] as const) {
@@ -141,16 +140,12 @@ describe("a draft belongs to one person in one company", () => {
 // ---------------------------------------------------------------------------
 
 describe("submitting a draft", () => {
-  it("records the order in the person's own company, in that company's own database", async () => {
-    // One ordinary call each first, so that the front door has looked up where each company's data lives.
-    await mcpClient(bravo.accessToken).callTool("get_company_settings");
-    await mcpClient(alpha.accessToken).callTool("get_company_settings");
-
+  it("records the order in the person's own company, on one connection", async () => {
     const start = opened.length;
     const theirs = await mcpClient(bravo.accessToken).callTool("submit_draft");
     expect(theirs.result.isError, textOf(theirs)).toBeFalsy();
-    // The enterprise company's order was written through its own database, and no other was opened.
-    expect(opened.slice(start)).toEqual([DEDICATED]);
+    // One connection, for the one transaction that records the order.
+    expect(opened.slice(start)).toHaveLength(1);
     const mine = await mcpClient(alpha.accessToken).callTool("submit_draft");
     expect(mine.result.isError, textOf(mine)).toBeFalsy();
 
@@ -162,11 +157,9 @@ describe("submitting a draft", () => {
     expect(apartFromItsNumber(theirs)).not.toMatch(ALPHA_ONLY);
     expect(apartFromItsNumber(mine)).not.toMatch(BRAVO_ONLY);
 
-    // Bravo's order is in Bravo's own database only. Alpha's is in the shared one only.
-    expect(await draftOrders(bravo.orgId, DEDICATED)).toEqual([{ order_no: dataOf<Submitted>(theirs).order.order_no, created_by: bravo.userId }]);
-    expect(await draftOrders(bravo.orgId)).toEqual([]);
+    // Each company's order is under its own company, recorded by its own person.
+    expect(await draftOrders(bravo.orgId)).toEqual([{ order_no: dataOf<Submitted>(theirs).order.order_no, created_by: bravo.userId }]);
     expect(await draftOrders(alpha.orgId)).toEqual([{ order_no: dataOf<Submitted>(mine).order.order_no, created_by: alpha.userId }]);
-    expect(await draftOrders(alpha.orgId, DEDICATED)).toEqual([]);
   });
 });
 
@@ -197,12 +190,11 @@ describe("how an object gets its name", () => {
 
     for (const [path, text] of Object.entries(sources)) {
       if (path.endsWith("/my-state.ts")) {
-        // The one place: the signed-in person's own object, by the helper's name for the verified tenant; from step
-        // 15 the company's own object, and a person's object for background work, by the same helper.
+        // The one place: the signed-in person's own object, by the helper's name for the verified tenant, and the
+        // company's own object, by the same helper.
         expect(code(text).match(/USER_STATE[^\n]*/g)).toEqual([
           "USER_STATE.getByName(tenantObjectName(tenant));",
           'USER_STATE.getByName(tenantObjectName(tenant, "company"));',
-          "USER_STATE.getByName(tenantObjectName(caller));",
         ]);
         continue;
       }

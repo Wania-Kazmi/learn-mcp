@@ -1,10 +1,9 @@
 // Skills, across companies: can a company ever get another company's playbook?
 //
-// Four companies. Alpha, Charlie and Delta share the shared tables. Bravo is
-// an enterprise company with a database of its own. Alpha, Bravo and Charlie
-// each have a playbook, and every line of it is marked with its company, so
-// one line in the wrong answer shows at once. Delta has set none. Each
-// database also holds a trap: the playbook of a company that does not use it.
+// Four companies in the same tables: Alpha, Bravo, Charlie and Delta. Alpha,
+// Bravo and Charlie each have a playbook, and every line of it is marked with
+// its company, so one line in the wrong answer shows at once. Delta has set
+// none.
 //
 // THE ADDRESS HOLDS NO COMPANY. Every company asks for the same address,
 // skill://company-playbook/SKILL.md, and each gets its own page. So there is
@@ -24,8 +23,8 @@ import { skillUri } from "../../src/skills";
 import { memberOf } from "../../test/companies";
 import { newUser } from "../../test/connect";
 import { dataOf, mcpClient, textOf } from "../../test/mcp";
-import { DEDICATED, opened, seedCompany, sql, sqlAsServer, withoutRowLevelSecurity } from "../../test/sales-db";
-import { ALPHA_ONLY, BRAVO_ONLY, type User, WRONG_DATABASE, sharedAndDedicated } from "./two-companies";
+import { opened, seedCompany, sql, sqlAsServer, withoutRowLevelSecurity } from "../../test/sales-db";
+import { ALPHA_ONLY, BRAVO_ONLY, type User, alphaAndBravo } from "./two-companies";
 
 type Entry = { uri: string; frontmatter: { name: string; description: string; metadata?: Record<string, string> }; resources: { uri: string; digest: string; size: number }[] | "dynamic" };
 type Cached = { cacheScope?: string; ttlMs?: number };
@@ -45,10 +44,10 @@ let charlie: User;
 let delta: User;
 
 beforeAll(async () => {
-  // Alpha and Bravo come with a playbook each, and a trap in the database each does not use (see two-companies.ts).
-  ({ alpha, bravo } = await sharedAndDedicated());
+  // Alpha and Bravo come with a playbook each (see two-companies.ts).
+  ({ alpha, bravo } = await alphaAndBravo());
 
-  // A third company in the same shared tables as Alpha. Its admin sets its playbook through the tool.
+  // A third company in the same tables. Its admin sets its playbook through the tool.
   charlie = await newUser("Charlie Admin");
   await seedCompany(charlie.orgId);
   const set = await mcpClient(charlie.accessToken).callTool("update_company_playbook", {
@@ -59,7 +58,7 @@ beforeAll(async () => {
   });
   expect(set.result.isError, textOf(set)).toBeFalsy();
 
-  // A fourth, in the same shared tables, that has set no playbook.
+  // A fourth, in the same tables, that has set no playbook.
   delta = await newUser("Delta Admin");
   await seedCompany(delta.orgId);
 });
@@ -74,9 +73,9 @@ const digestOf = (entry: Entry | undefined) => (entry && entry.resources !== "dy
 /** Each company that has a playbook, with what only it has and what it must never be shown. */
 const companies = () =>
   [
-    { name: "Alpha", user: alpha, own: /alphaonly playbook/i, others: [BRAVO_ONLY, CHARLIE_ONLY, WRONG_DATABASE] },
-    { name: "Bravo", user: bravo, own: /\(bravo\)/i, others: [ALPHA_ONLY, CHARLIE_ONLY, WRONG_DATABASE] },
-    { name: "Charlie", user: charlie, own: CHARLIE_ONLY, others: [ALPHA_ONLY, BRAVO_ONLY, WRONG_DATABASE] },
+    { name: "Alpha", user: alpha, own: /alphaonly playbook/i, others: [BRAVO_ONLY, CHARLIE_ONLY] },
+    { name: "Bravo", user: bravo, own: /\(bravo\)/i, others: [ALPHA_ONLY, CHARLIE_ONLY] },
+    { name: "Charlie", user: charlie, own: CHARLIE_ONLY, others: [ALPHA_ONLY, BRAVO_ONLY] },
   ] as const;
 
 // ---------------------------------------------------------------------------
@@ -168,17 +167,15 @@ describe("each company gets its own playbook as a skill", () => {
     }
   });
 
-  it("answers the enterprise company from its own database only, and a shared-tier company from the shared one only", async () => {
-    for (const [user, database] of [[bravo, DEDICATED], [alpha, "HYPERDRIVE"]] as const) {
-      // One ordinary call first, so that the front door has looked up where this company's data lives and remembers it.
-      await mcpClient(user.accessToken).callTool("get_company_settings");
+  it("answers each call on one connection, in one transaction", async () => {
+    for (const user of [bravo, alpha]) {
       const start = opened.length;
       await list(user);
       await get(user);
       await read(user);
       await mcpClient(user.accessToken).callTool("get_company_playbook");
-      // Four calls, four connections, each to the company's own database and to no other.
-      expect(opened.slice(start), user.email).toEqual([database, database, database, database]);
+      // Four calls, four connections.
+      expect(opened.slice(start), user.email).toHaveLength(4);
     }
   });
 
@@ -219,8 +216,8 @@ describe("the two locks on a playbook, one at a time", () => {
     expect(await sqlAsServer(delta.orgId, everyRow)).toEqual([]);
     // With no company set at all, nothing.
     expect(await sqlAsServer(null, everyRow)).toEqual([]);
-    // The owner of the database sees them all, so the rows really are there: Alpha's, Charlie's, and the
-    // stale copy of Bravo's that the trap left in this database. (Other test files add companies of their own.)
+    // The owner of the database sees them all, so the rows really are there: Alpha's, Bravo's and Charlie's.
+    // (Other test files add companies of their own.)
     const everybodys = (await sql(everyRow)).map((row) => row.org_id);
     for (const user of [alpha, bravo, charlie]) expect(everybodys).toContain(user.orgId);
     expect(everybodys).not.toContain(delta.orgId);
@@ -246,17 +243,15 @@ describe("the two locks on a playbook, one at a time", () => {
 
 describe("setting a playbook", () => {
   /**
-   * The playbooks of this file's own four companies, in one database. Other
+   * The playbooks of this file's own four companies. Other
    * test files run at the same time against the same test database, and add
    * and change playbooks of companies of their own. So this looks at the four
    * companies here and at nobody else.
    */
-  const rows = (database?: typeof DEDICATED) =>
-    sql(
-      "select org_id, version, array_to_string(sales_targets, ' | ') as targets from company_playbooks where org_id = any($1::text[]) order by org_id",
-      [[alpha.orgId, bravo.orgId, charlie.orgId, delta.orgId]],
-      database,
-    );
+  const rows = () =>
+    sql("select org_id, version, array_to_string(sales_targets, ' | ') as targets from company_playbooks where org_id = any($1::text[]) order by org_id", [
+      [alpha.orgId, bravo.orgId, charlie.orgId, delta.orgId],
+    ]);
   /** The rows that were there before and are different now. */
   const changedSince = (before: Awaited<ReturnType<typeof rows>>, after: Awaited<ReturnType<typeof rows>>) =>
     after.filter((row) => {
@@ -266,8 +261,7 @@ describe("setting a playbook", () => {
 
   it("changes one's own playbook only, although every company has one under the same address", async () => {
     const before = { alpha: digestOf(playbookOf(await list(alpha))), bravo: digestOf(playbookOf(await list(bravo))), charlie: digestOf(playbookOf(await list(charlie))) };
-    const sharedBefore = await rows();
-    const dedicatedBefore = await rows(DEDICATED);
+    const rowsBefore = await rows();
 
     const reply = await mcpClient(charlie.accessToken).callTool("update_company_playbook", {
       sales_targets: ["Monthly revenue of Rs 950,000 (charlieonly)"],
@@ -282,27 +276,8 @@ describe("setting a playbook", () => {
     // Nobody else's did. Their users are not asked anything.
     expect(digestOf(playbookOf(await list(alpha)))).toBe(before.alpha);
     expect(digestOf(playbookOf(await list(bravo)))).toBe(before.bravo);
-    // In the databases: one row changed, Charlie's, in the shared one.
-    expect(changedSince(sharedBefore, await rows())).toEqual([{ org_id: charlie.orgId, version: 2, targets: "Monthly revenue of Rs 950,000 (charlieonly)" }]);
-    expect(changedSince(dedicatedBefore, await rows(DEDICATED))).toEqual([]);
-  });
-
-  it("stores an enterprise company's playbook in its own database, and leaves the stale copy in the shared one alone", async () => {
-    const sharedBefore = await rows();
-    const reply = await mcpClient(bravo.accessToken).callTool("update_company_playbook", {
-      sales_targets: ["Monthly revenue of Rs 2,000,000 (bravo)"],
-      product_terms: [],
-      sign_off_steps: ["The (bravo) board signs the review"],
-      expected_version: 1,
-    });
-    expect(reply.result.isError, textOf(reply)).toBeFalsy();
-
-    expect(await sql("select array_to_string(sales_targets, ' | ') as targets from company_playbooks where org_id = $1", [bravo.orgId], DEDICATED)).toEqual([{ targets: "Monthly revenue of Rs 2,000,000 (bravo)" }]);
-    // The shared database, where a trap row of Bravo's sits, was not touched.
-    expect(changedSince(sharedBefore, await rows())).toEqual([]);
-    expect(sharedBefore.map((row) => row.org_id)).toContain(bravo.orgId);
-    expect(await page(bravo)).toContain('"Monthly revenue of Rs 2,000,000 (bravo)"');
-    expect(await page(bravo)).not.toMatch(WRONG_DATABASE);
+    // In the database: one row changed, Charlie's.
+    expect(changedSince(rowsBefore, await rows())).toEqual([{ org_id: charlie.orgId, version: 2, targets: "Monthly revenue of Rs 950,000 (charlieonly)" }]);
   });
 
   it("is refused for a member, who can still read their own company's playbook and nobody else's", async () => {
@@ -332,7 +307,7 @@ describe("the shared skill, across companies", () => {
 
     expect(new Set(pages).size).toBe(1);
     expect(pages[0]).toContain("# Monthly sales review");
-    for (const mark of [ALPHA_ONLY, BRAVO_ONLY, CHARLIE_ONLY, WRONG_DATABASE]) expect(pages[0]).not.toMatch(mark);
+    for (const mark of [ALPHA_ONLY, BRAVO_ONLY, CHARLIE_ONLY]) expect(pages[0]).not.toMatch(mark);
     for (const user of [alpha, bravo, charlie, delta]) {
       expect(pages[0]).not.toContain(user.orgId);
       expect(pages[0]).not.toContain(user.email);

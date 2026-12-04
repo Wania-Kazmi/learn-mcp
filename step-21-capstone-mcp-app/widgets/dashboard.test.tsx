@@ -59,16 +59,6 @@ const customers: Panel = {
   empty: "No customers bought anything.",
 };
 
-const report: Panel = {
-  part: "report",
-  view: "reports",
-  title: "Newest sales report",
-  state: "working",
-  words: "The 2026 report is being made: 7 of 12 months read.",
-  progress: { done: 7, of: 12, counts: "months read" },
-  figures: [],
-};
-
 describe("the dashboard screen", () => {
   it("shows the model's title and the time with its days, and the period the changes compare with, as text", () => {
     const html = draw({ title: "Q3 <b>at a glance</b>", window: lastQuarter, panels: [totals] });
@@ -101,12 +91,6 @@ describe("the dashboard screen", () => {
     expect(html).toContain('<p class="note">And 4 more rows, not shown.</p>');
   });
 
-  it("draws a background job's stage and how far it got", () => {
-    const html = draw({ title: "My work", window: lastQuarter, panels: [report] });
-    expect(html).toContain('<p class="job working">The 2026 report is being made: 7 of 12 months read.</p>');
-    expect(html).toContain('role="progressbar" aria-valuemin="0" aria-valuemax="12" aria-valuenow="7" aria-label="7 of 12 months read"');
-  });
-
   it("says why when a panel has nothing to draw, or was a notice from the server", () => {
     const emptyChart: Panel = { ...forecast, bars: [] } as Panel;
     const notice: Panel = { part: "notice", view: "my_draft", title: "Your draft", words: "Your draft could not be read just now." };
@@ -122,7 +106,7 @@ describe("the dashboard screen", () => {
   });
 
   it("draws only the approved parts: nothing it was sent becomes markup or a script", () => {
-    const html = draw({ title: "<script>alert(1)</script>", window: { ...lastQuarter, words: "<img src=x>" }, panels: [totals, forecast, customers, report] });
+    const html = draw({ title: "<script>alert(1)</script>", window: { ...lastQuarter, words: "<img src=x>" }, panels: [totals, forecast, customers] });
     // A name may hold the letters onerror=, written as text with its quote escaped; never as an attribute with a real quote.
     expect(html).not.toMatch(/<script|<img|onerror="/);
   });

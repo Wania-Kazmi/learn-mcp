@@ -126,9 +126,6 @@ h2 { margin: 14px 0 4px; font-size: var(--font-text-sm-size, 14px); font-weight:
 .stats dd small.change.down { color: var(--bad); }
 /* An estimated bar is hatched and edged, so it is never taken for a month that happened. Its detail says "estimate" in words. */
 .bars li.estimate .fill { background: repeating-linear-gradient(135deg, var(--bar) 0 6px, transparent 6px 10px); box-shadow: inset 0 0 0 1px var(--accent); }
-.job { margin: 0 0 6px; }
-.job.stopped { color: var(--bad); }
-.job.none, .job.waiting { color: var(--soft); }
 
 /* The dashboard (step 19): its panels, one under another, so that they fit a narrow chat too. */
 .panel { margin-top: 14px; }

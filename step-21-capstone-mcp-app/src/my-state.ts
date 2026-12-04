@@ -24,21 +24,12 @@ export function myState(tenant: TenantContext) {
 }
 
 /**
- * The company's own object (step 15): the list of the company's people who
- * have webhook subscriptions. Named "org:<orgId>" from the verified company,
- * and nothing else.
+ * The company's own object (step 20): the units the company has used of its
+ * plan this month. Named "org:<orgId>" from the verified company, and nothing
+ * else.
  */
 export function companyState(tenant: Pick<TenantContext, "orgId" | "userId">) {
   return env.USER_STATE.getByName(tenantObjectName(tenant, "company"));
-}
-
-/**
- * A person's object, for background work (step 15): the ids come from a
- * queue message's tenant envelope, which this server wrote, and the work
- * looks the person up in the database before it acts for them.
- */
-export function stateOf(caller: Caller) {
-  return env.USER_STATE.getByName(tenantObjectName(caller));
 }
 
 /**

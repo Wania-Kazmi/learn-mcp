@@ -1,19 +1,17 @@
 # CI for step 21: the architecture check, the types, the bundle, the
-# cross-tenant suite, every other test, the screens' tests and the retrieval
-# question set.
+# cross-tenant suite, every other test and the screens' tests.
 #
 # It runs on GitHub's computers on every push to a branch that touches the
 # step. Nothing here needs a secret, a Cloudflare account or a Neon account:
-# the tests bring their own Postgres (with pgvector), a stand-in for the
-# embeddings model, and the Workers runtime, which runs the step's Durable
-# Object, its queue consumer and its Workflow.
+# the tests bring their own Postgres and the Workers runtime, which runs the
+# step's Durable Object.
 #
 # It deploys nothing. Step 18 deployed from CI, through staging and a person's
 # approval; steps 19 to 21 have production only so far (see
 # step-21-capstone-mcp-app/PRODUCTION.md), so a person releases by
 # hand from a commit this passed, and runs the live checks right after
 # (RELEASES.md).
-name: step-21 tests, architecture, bundle and retrieval question set
+name: step-21 tests, architecture and bundle
 
 on:
   push:
@@ -31,7 +29,7 @@ permissions:
 
 jobs:
   test:
-    name: Tests (architecture, types, bundle, cross-tenant suite, every other test, the screens, retrieval)
+    name: Tests (architecture, types, bundle, cross-tenant suite, every other test, the screens)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -54,11 +52,9 @@ jobs:
         run: npm run check:bundle
       - name: Run the cross-tenant suite (companies stay apart)
         run: npx vitest run tests/tenancy
-      - name: Run every other test (the checks of both eval sets among them)
+      - name: Run every other test (the checks of the eval set among them)
         # "test/" with its slash: vitest picks files whose path contains the words given, and plain "test" is also in
         # tests/tenancy/, which would run the cross-tenant suite a second time.
         run: npx vitest run test/
       - name: Run the screens' tests
         run: npx vitest run widgets/
-      - name: Measure retrieval with the question set
-        run: npm run eval:retrieval

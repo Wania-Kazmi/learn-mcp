@@ -50,7 +50,6 @@ export function ownerAddress(): string {
 /**
  * Runs some work as the owner of a database, and closes the connection
  * afterwards. Without an address it is the database in MIGRATION_DATABASE_URL.
- * For another one, pass ownerAddressOf(database) from databases.ts.
  */
 export async function asOwner<T>(work: (db: MigrationDatabase, client: Client) => Promise<T>, address: string = ownerAddress()): Promise<T> {
   const client = clientFor(address);

@@ -20,9 +20,9 @@
 // have production only, so they live in a company of their own on it, as in
 // step 17.
 //
-// The new company is empty. It prints the two commands that give it the
-// sample sales data and the sample policies on the server's Neon branch, so
-// the evals ask about a company that looks like a real one.
+// The new company is empty. It prints the command that gives it the sample
+// sales data on the server's Neon branch, so the evals ask about a company
+// that looks like a real one.
 
 import { appendFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -69,6 +69,5 @@ appendFileSync(
 );
 console.log(`Done: ${rival ? "RIVAL_EMAIL and RIVAL_PASSWORD are" : "EVAL_EMAIL, EVAL_PASSWORD, EVAL_CLIENT_ID and EVAL_ENV are"} in .dev.vars.`);
 console.log(`The ${rival ? "rival's" : "eval user's"} company: ${connection.orgId}`);
-console.log("Give it the sample data and policies on the server's Neon branch, with that branch's MIGRATION_DATABASE_URL:");
+console.log("Give it the sample data on the server's Neon branch, with that branch's MIGRATION_DATABASE_URL:");
 console.log(`  npm run db:seed -- ${connection.orgId}`);
-console.log(`  npm run embed -- ${connection.orgId} --policies standard`);

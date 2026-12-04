@@ -20,7 +20,7 @@
 import { z } from "zod";
 
 /** The screens this server has, by name. Each is served as a ui:// resource (see widgets.ts). */
-export const SCREENS = ["orders-table", "sales-chart", "order-form", "task-status", "dashboard", "my-plan"] as const;
+export const SCREENS = ["orders-table", "sales-chart", "order-form", "dashboard", "my-plan"] as const;
 export type ScreenName = (typeof SCREENS)[number];
 
 // ---------------------------------------------------------------------------
@@ -201,55 +201,6 @@ export const orderFormSchema = z.object({
 export type OrderFormData = z.infer<typeof orderFormSchema>;
 
 // ---------------------------------------------------------------------------
-// The sales reports (steps 13 and 14), shown by the task status screen
-// ---------------------------------------------------------------------------
-
-/**
- * The stages of a report that is still being made. While a report is in one
- * of them, the task status screen asks get_report_status again every few
- * seconds. A test checks this list against the server's own.
- */
-export const REPORT_BEING_MADE = ["starting", "confirming", "reading", "summing"] as const;
-/** How often the task status screen asks again, in milliseconds: as often as the server asks a chat app to look at a task. */
-export const REPORT_POLL_MS = 5_000;
-/** How often while the report waits for its asker to confirm it, which can take up to a day. */
-export const REPORT_POLL_WHILE_WAITING_MS = 30_000;
-
-const cellSchema = z.union([z.string(), z.number(), z.null()]);
-
-/** A made report's figures, as it is saved: the period's totals, each month, and the best products and customers. */
-export const reportFiguresSchema = z.object({
-  totals: z.object({ orders: z.number(), units: z.number(), revenue: z.number(), averageOrderValue: z.number() }),
-  months: z.array(z.object({ month: z.string(), orders: z.number(), units: z.number(), revenue: z.number() })),
-  topProducts: z.array(z.record(z.string(), cellSchema)),
-  otherProducts: z.object({ groups: z.number(), revenue: z.number() }),
-  topCustomers: z.array(z.record(z.string(), cellSchema)),
-  otherCustomers: z.object({ groups: z.number(), revenue: z.number() }),
-});
-export type ReportFigures = z.infer<typeof reportFiguresSchema>;
-
-/**
- * One report, as the task status screen reads it: the part that every answer
- * about a report shares. That is get_report_status's, start_sales_report's
- * and generate_sales_report's answer, and an MCP task's result, which holds
- * only the made report, and so no stage. A test checks all of them.
- */
-export const reportOnScreenSchema = z.object({
-  report_id: z.string(),
-  period: z.object({ from: z.string(), to: z.string(), months: z.number() }),
-  stage: z.string().optional(),
-  months_read: z.number().optional(),
-  stopped_why: z.string().nullable().optional(),
-  published_at: z.string().nullable().optional(),
-  report: reportFiguresSchema.nullable().optional(),
-});
-export type ReportOnScreen = z.infer<typeof reportOnScreenSchema>;
-
-/** What the task status screen gets: one report, or get_report_status's list of them. */
-export const reportScreenSchema = z.union([z.object({ report: reportOnScreenSchema }), z.object({ reports: z.array(reportOnScreenSchema) })]);
-export type ReportScreenData = z.infer<typeof reportScreenSchema>;
-
-// ---------------------------------------------------------------------------
 // show_dashboard (step 19), shown by the dashboard: an "approved parts" screen
 // ---------------------------------------------------------------------------
 //
@@ -271,9 +222,6 @@ export const DASHBOARD_VIEWS = [
   "slow_products",
   "recent_orders",
   "my_draft",
-  "my_imports",
-  "reports",
-  "recent_events",
 ] as const;
 export type DashboardView = (typeof DASHBOARD_VIEWS)[number];
 
@@ -338,16 +286,6 @@ export const tablePartSchema = z.object({
   empty: z.string().describe("What to say when there are no rows."),
 });
 
-/** A background job, a sales report or an import: how it stands, how far it got, and its figures once done. */
-export const jobPartSchema = z.object({
-  part: z.literal("report"),
-  ...partBase,
-  state: z.enum(["none", "working", "waiting", "done", "stopped"]).describe("none: there is no such job. waiting: it waits for a person, to confirm or approve."),
-  words: z.string().describe("How the job stands, in words."),
-  progress: z.object({ done: z.number(), of: z.number(), counts: z.string() }).nullable().describe("How far the job got: done of of, counting counts (months, rows). Null when nothing can be counted."),
-  figures: z.array(z.object({ label: z.string(), value: z.number(), unit: unitSchema })).max(4),
-});
-
 /** A panel the server could not fill, and why. The model never asks for one: the server sends it in a panel's place. */
 export const noticePartSchema = z.object({
   part: z.literal("notice"),
@@ -356,12 +294,11 @@ export const noticePartSchema = z.object({
 });
 
 /** One panel of a dashboard: one of the parts, told apart by "part". */
-export const panelSchema = z.discriminatedUnion("part", [kpiPartSchema, chartPartSchema, tablePartSchema, jobPartSchema, noticePartSchema]);
+export const panelSchema = z.discriminatedUnion("part", [kpiPartSchema, chartPartSchema, tablePartSchema, noticePartSchema]);
 export type Panel = z.infer<typeof panelSchema>;
 export type KpiPart = z.infer<typeof kpiPartSchema>;
 export type ChartPart = z.infer<typeof chartPartSchema>;
 export type TablePart = z.infer<typeof tablePartSchema>;
-export type JobPart = z.infer<typeof jobPartSchema>;
 export type NoticePart = z.infer<typeof noticePartSchema>;
 
 const shownDates = {

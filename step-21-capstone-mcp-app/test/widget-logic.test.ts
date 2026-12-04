@@ -21,11 +21,7 @@ import {
   recordedOrderSchema,
   salesSummarySchema,
 } from "../src/widget-contract";
-import { BEING_MADE_STAGES } from "../src/sales-reports";
-import { REPORT_BEING_MADE, type ReportFigures, type ReportOnScreen } from "../src/widget-contract";
-import { POLL_INTERVAL_MS, POLL_WHILE_ASKING_MS } from "../src/report-tasks";
 import { pageOf } from "../src/widgets";
-import { bestThree, monthBars, moreInList, nextLookIn, periodInWords, progressOf, reportOfAnswer, stageInWords, stillBeingMade } from "../widgets/report";
 import { type Answered, NO_DATA, UNREADABLE, orAskInChat, read, wordsOf } from "../widgets/answers";
 import { askAgain, barsOf, headingOf } from "../widgets/chart";
 import {
@@ -574,73 +570,6 @@ describe("looking for an order that is in doubt", () => {
   });
 });
 
-describe("the task status screen", () => {
-  const report = (changes: Partial<ReportOnScreen> = {}): ReportOnScreen => ({ report_id: "r1", period: { from: "2026-01", to: "2026-12", months: 12 }, ...changes });
-  const figures: ReportFigures = {
-    totals: { orders: 5, units: 50, revenue: 5000, averageOrderValue: 1000 },
-    months: [
-      { month: "2026-01", orders: 2, units: 20, revenue: 2000 },
-      { month: "2026-02", orders: 3, units: 30, revenue: 4000 },
-      { month: "2026-03", orders: 0, units: 0, revenue: 0 },
-    ],
-    topProducts: [{ product: "Sugar 5kg", revenue: 3000 }, { product: "Cooking Oil 5L", revenue: 2000 }, { product: "Tea 950g", revenue: 500 }, { product: "Daal 1kg", revenue: 100 }],
-    otherProducts: { groups: 0, revenue: 0 },
-    topCustomers: [{ customer: "Lahore Traders", revenue: 5000 }],
-    otherCustomers: { groups: 0, revenue: 0 },
-  };
-
-  it("shows the report of a start or of a task, or the newest of a list", () => {
-    const one = report();
-    expect(reportOfAnswer({ report: one })).toBe(one);
-    expect(reportOfAnswer({ reports: [one, report({ report_id: "r2" })] })).toBe(one);
-    expect(reportOfAnswer({ reports: [] })).toBeNull();
-    expect(moreInList({ reports: [one, report(), report()] })).toBe(2);
-    expect(moreInList({ report: one })).toBe(0);
-  });
-
-  it("asks again only while the report is being made: not once it is made, stopped, or is a task's result", () => {
-    for (const stage of ["starting", "confirming", "reading", "summing"]) expect(stillBeingMade(report({ stage })), stage).toBe(true);
-    for (const stage of ["waiting-approval", "published", "refused", "expired", "failed", "cancelled"]) expect(stillBeingMade(report({ stage })), stage).toBe(false);
-    // A task's result holds the made report and no stage.
-    expect(stillBeingMade(report({ report: figures }))).toBe(false);
-    expect(stillBeingMade(report({ stage: "reading", report: figures }))).toBe(false);
-  });
-
-  it("asks again as often as the server asks a chat app to look at a task, and every 30 seconds while the report waits for an answer", () => {
-    for (const stage of ["starting", "reading", "summing"]) expect(nextLookIn(report({ stage })), stage).toBe(POLL_INTERVAL_MS);
-    expect(nextLookIn(report({ stage: "confirming" }))).toBe(POLL_WHILE_ASKING_MS);
-    expect(POLL_WHILE_ASKING_MS).toBe(30_000);
-    expect(POLL_INTERVAL_MS).toBe(5_000);
-  });
-
-  it("knows the stages a report is being made in, as the server does", () => {
-    expect([...REPORT_BEING_MADE]).toEqual([...BEING_MADE_STAGES]);
-  });
-
-  it("writes the period, the progress and the stage in words", () => {
-    expect(periodInWords({ from: "2026-01", to: "2026-12", months: 12 })).toBe("2026");
-    expect(periodInWords({ from: "2025-07", to: "2026-12", months: 18 })).toBe("Jul 2025 to Dec 2026");
-    expect(periodInWords({ from: "2026-03", to: "2026-03", months: 1 })).toBe("Mar 2026");
-    expect(progressOf(report({ months_read: 3 }))).toEqual({ read: 3, of: 12, percent: 25 });
-    expect(progressOf(report({ months_read: 40 }))).toEqual({ read: 12, of: 12, percent: 100 });
-    expect(progressOf(report())).toEqual({ read: 0, of: 12, percent: 0 });
-    expect(stageInWords(report({ stage: "reading", months_read: 3 }))).toBe("Reading the orders: 3 of 12 months.");
-    expect(stageInWords(report({ stage: "confirming", period: { from: "2025-01", to: "2026-06", months: 18 } }))).toContain("It covers 18 months, and waits for the person who asked for it to confirm it");
-    expect(stageInWords(report({ stage: "cancelled", stopped_why: "You said no." }))).toBe("You said no.");
-    expect(stageInWords(report({ report: figures }))).toBe("Made. An admin publishes it.");
-  });
-
-  it("draws a bar for each month, the best month longest, and names the three best", () => {
-    expect(monthBars(figures)).toEqual([
-      { label: "Jan 2026", percent: 50, revenueText: "Rs 2,000", orders: 2 },
-      { label: "Feb 2026", percent: 100, revenueText: "Rs 4,000", orders: 3 },
-      { label: "Mar 2026", percent: 0, revenueText: "Rs 0", orders: 0 },
-    ]);
-    expect(bestThree(figures.topProducts, "product").map((row) => row.name)).toEqual(["Sugar 5kg", "Cooking Oil 5L", "Tea 950g"]);
-    expect(bestThree(figures.topCustomers, "customer")).toEqual([{ name: "Lahore Traders", revenueText: "Rs 5,000" }]);
-  });
-});
-
 describe("the dashboard's contract (step 19)", () => {
   /** A dashboard with one panel of each part. */
   const sample: Dashboard = {
@@ -650,7 +579,6 @@ describe("the dashboard's contract (step 19)", () => {
       { part: "kpis", view: "totals", title: "Sales", figures: [{ label: "Revenue", value: 1000, unit: "rupees", before: 800, change: 25 }] },
       { part: "chart", view: "forecast", title: "Forecast", unit: "rupees", bars: [{ label: "2026-12", value: 900, estimate: true }], more: null, empty: "No sales." },
       { part: "table", view: "slow_products", title: "Slow products", columns: [{ key: "product", label: "Product", kind: "text" }], rows: [{ product: "Honey 500g" }], more: 0, empty: "None." },
-      { part: "report", view: "reports", title: "Newest report", state: "done", words: "Published.", progress: { done: 12, of: 12, counts: "months" }, figures: [] },
     ],
   };
 
@@ -662,7 +590,7 @@ describe("the dashboard's contract (step 19)", () => {
   it("holds one to four panels, of the parts it knows only", () => {
     expect(MOST_PANELS).toBe(4);
     expect(dashboardSchema.safeParse({ ...sample, panels: [] }).success).toBe(false);
-    expect(dashboardSchema.safeParse({ ...sample, panels: [...sample.panels, sample.panels[0]] }).success).toBe(false);
+    expect(dashboardSchema.safeParse({ ...sample, panels: [...sample.panels, sample.panels[0], sample.panels[1]] }).success).toBe(false);
     expect(panelSchema.safeParse({ part: "gauge", view: "totals", title: "A part nobody approved" }).success).toBe(false);
   });
 
@@ -699,7 +627,7 @@ describe("the parts' figures (step 19)", () => {
     expect(changeOf(500, null, null)).toBeUndefined();
   });
 
-  it("gives the sales chart and a made report the same four figures", () => {
+  it("gives the sales chart its four figures", () => {
     expect(totalsFigures({ orders: 3, units: 40, revenue: 1500, averageOrderValue: 500 })).toEqual([
       { label: "Revenue", text: "Rs 1,500" },
       { label: "Orders", text: "3" },

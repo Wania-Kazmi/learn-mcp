@@ -1,11 +1,11 @@
 // Cross-tenant attacks on what step 16 added (SECURITY.md, R3): the audit log
-// and the confirmations, between a company on the shared tables (Alpha) and
-// an enterprise company in a database of its own (Bravo).
+// and the confirmations, between two companies in the same tables (Alpha and
+// Bravo).
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { dataOf, mcpClient, textOf, type ToolReply } from "../../test/mcp";
-import { DEDICATED, sql, withoutRowLevelSecurity } from "../../test/sales-db";
-import { type User, sharedAndDedicated } from "./two-companies";
+import { sql, withoutRowLevelSecurity } from "../../test/sales-db";
+import { type User, alphaAndBravo } from "./two-companies";
 
 type Page = { entries: { user_id: string; action: string }[]; nextCursor?: string };
 const logOf = async (who: User, args: Record<string, unknown> = {}) => dataOf<Page>(await mcpClient(who.accessToken).callTool("list_audit_log", { limit: 50, ...args }));
@@ -16,21 +16,20 @@ let alpha: User;
 let bravo: User;
 
 beforeAll(async () => {
-  ({ alpha, bravo } = await sharedAndDedicated());
+  ({ alpha, bravo } = await alphaAndBravo());
   // Each company's first settings, which replace nothing and ask nothing: from now on a change asks.
   for (const who of [alpha, bravo]) expect((await mcpClient(who.accessToken).callTool("update_company_settings", SETTINGS)).result.isError).toBeFalsy();
 });
 
 describe("the audit log", () => {
-  it("shows each company its own people's calls only, each kept in the company's own database", async () => {
+  it("shows each company its own people's calls only, each kept under its own company", async () => {
     for (const who of [alpha, bravo]) await mcpClient(who.accessToken).callTool("list_orders", {});
     for (const who of [alpha, bravo]) {
       const people = new Set((await logOf(who)).entries.map((entry) => entry.user_id));
       expect([...people]).toEqual([who.userId]);
     }
-    // Bravo's rows are in its own database, and not one is in the shared one.
-    expect(Number((await sql("select count(*)::int as n from audit_log where org_id = $1", [bravo.orgId], DEDICATED))[0]?.n)).toBeGreaterThan(0);
-    expect(await sql("select count(*)::int as n from audit_log where org_id = $1", [bravo.orgId])).toEqual([{ n: 0 }]);
+    // Every row of Bravo's names one of Bravo's people, and none of Alpha's.
+    expect(await sql("select distinct user_id from audit_log where org_id = $1", [bravo.orgId])).toEqual([{ user_id: bravo.userId }]);
   });
 
   it("still shows each company its own rows only with row-level security out of the way: the query names the company too", async () => {

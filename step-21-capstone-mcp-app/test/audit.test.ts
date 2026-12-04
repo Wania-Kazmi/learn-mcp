@@ -1,11 +1,10 @@
 // The audit log (step 16, see src/audit.ts and src/audit-tools.ts): one row
-// for each tool call, in the company's own database, that only an admin reads.
+// for each tool call, under the company's own id, that only an admin reads.
 
 import { describe, expect, it, vi } from "vitest";
 import { type User, memberOf, userWithSampleData } from "./companies";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { breakNextAuditRow, sql, sqlAsServer } from "./sales-db";
-import { HOOK_HOST, hookUrl, newSecret, withFakeInternet } from "./webhook-endpoint";
 
 type Entry = { at: string; person: string; user_id: string; app: string; action: string; target: string | null; outcome: string; confirmed_with: string | null };
 
@@ -51,28 +50,6 @@ describe("a row for each tool call", () => {
     expect(rows[3]?.target).toBe("settings");
   });
 
-  it("records starting and ending a webhook subscription, by the event's name, and never the address or its secret", async () => {
-    const admin = await userWithSampleData("Audit Webhooks");
-    const secret = newSecret();
-    const events = mcpClient(admin.accessToken, { events: true });
-    await withFakeInternet(async () => {
-      const subscribed = await events.send("events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: hookUrl(), secret } });
-      expect(subscribed.error, JSON.stringify(subscribed.error)).toBeUndefined();
-      // An address that is not a public https one is refused, and that is written down too.
-      expect((await events.send("events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: "http://10.0.0.1/hook", secret } })).error).toBeDefined();
-      expect((await events.send("events/unsubscribe", { name: "order.created", delivery: { url: hookUrl() } })).error).toBeUndefined();
-    });
-
-    const rows = (await logOf(admin, { limit: MOST_AUDIT_ROWS })).entries.filter((entry) => entry.action.startsWith("events/")).reverse();
-    expect(rows.map((row) => [row.action, row.target, row.outcome])).toEqual([
-      ["events/subscribe", "order.created", "ok"],
-      ["events/subscribe", "order.created", "refused"],
-      ["events/unsubscribe", "order.created", "ok"],
-    ]);
-    const stored = JSON.stringify(await rowsOf(admin.orgId));
-    for (const text of [HOOK_HOST, "10.0.0.1", secret]) expect(stored).not.toContain(text);
-  });
-
   it("records how the person said yes: in a form, or in two calls, where the server cannot see their answer", async () => {
     const admin = await userWithSampleData("Audit Confirmed With");
     const settings = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
@@ -95,22 +72,6 @@ describe("a row for each tool call", () => {
     expect(submitted.result.isError, textOf(submitted)).toBeFalsy();
     const [entry] = (await logOf(admin, { action: "submit_draft" })).entries;
     expect(entry?.target).toBe(dataOf<{ order: { order_no: string } }>(submitted).order.order_no);
-  });
-
-  it("writes a row for answering or cancelling a report task, even one it refuses", async () => {
-    const admin = await userWithSampleData("Audit Tasks");
-    for (const method of ["tasks/cancel", "tasks/update"]) {
-      const reply = await mcpClient(admin.accessToken, { tasks: true }).send(method, { taskId: "no-such-task", ...(method === "tasks/update" ? { inputResponses: {} } : {}) });
-      expect(reply.error, method).toBeDefined();
-    }
-    const rows = await sql("select action, outcome from audit_log where org_id = $1 and action like 'tasks/%' order by at", [admin.orgId]);
-    expect(rows).toEqual([
-      { action: "tasks/cancel", outcome: "refused" },
-      { action: "tasks/update", outcome: "refused" },
-    ]);
-    // Looking at a task is reading, and leaves no row.
-    await mcpClient(admin.accessToken, { tasks: true }).send("tasks/get", { taskId: "no-such-task" });
-    expect(await sql("select count(*)::int as n from audit_log where org_id = $1 and action = 'tasks/get'", [admin.orgId])).toEqual([{ n: 0 }]);
   });
 
   it("can only be added to: the server's own database user can neither change nor delete a row", async () => {

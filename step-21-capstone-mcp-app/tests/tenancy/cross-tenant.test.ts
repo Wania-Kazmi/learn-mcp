@@ -1,26 +1,24 @@
 // The cross-tenant suite: can one company reach another, by any route?
 //
-// Two companies. Alpha is on the shared tables. Bravo is an enterprise
-// company with a database of its own. Each test acts as one of them and
-// tries to reach the other. A test passes only when the attempt fails.
+// Two companies, Alpha and Bravo, in the same tables. Each test acts as one
+// of them and tries to reach the other. A test passes only when the attempt
+// fails.
 //
-// Every route in TENANCY.md has a group here: the router, every tool, guessed
-// names and ids, keys in Workers KV, a query with no WHERE clause, an input
-// that names a company, connecting as a company one does not belong to, and
-// cursors. Removal and demotion are in company-life.test.ts.
+// Every route in TENANCY.md has a group here: the two companies' rows side by
+// side, every tool, guessed names and ids, the names that start with a
+// company, a query with no WHERE clause, an input that names a company,
+// connecting as a company one does not belong to, and cursors. Removal and
+// demotion are in company-life.test.ts.
 
-import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { QUESTION_NAMES } from "../../src/questions";
 import { GROUPINGS } from "../../src/summary";
-import { DATABASES, SHARED_DATABASE, tenantKey } from "../../src/tenant";
-import { ALL_DATABASES, NEON_NAME_OF, routeKeyOf } from "../../scripts/databases";
 import { writeCursor } from "../../src/cursor";
 import { seal } from "../../src/seal";
 import { connect, newUser } from "../../test/connect";
 import { type ToolReply, dataOf, mcpClient, textOf } from "../../test/mcp";
-import { DEDICATED, opened, sql, sqlAsServer } from "../../test/sales-db";
-import { ALPHA_EXTRA_REVENUE, ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_EXTRA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, BRAVO_SELLS_TIMES, type User, WRONG_DATABASE, sharedAndDedicated } from "./two-companies";
+import { sql, sqlAsServer } from "../../test/sales-db";
+import { ALPHA_EXTRA_REVENUE, ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_EXTRA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, BRAVO_SELLS_TIMES, type User, alphaAndBravo } from "./two-companies";
 import { GOOD_ARGUMENTS } from "../../test/every-tool";
 
 let alpha: User;
@@ -30,7 +28,7 @@ beforeAll(async () => {
   // Fixed at 15 November 2026, so "this_year" is 2026, the year of each company's own order.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-15T12:00:00Z"));
-  ({ alpha, bravo } = await sharedAndDedicated());
+  ({ alpha, bravo } = await alphaAndBravo());
 });
 
 afterAll(() => {
@@ -60,15 +58,6 @@ function everyCall(): [tool: string, args: Record<string, unknown>][] {
     ["list_my_companies", {}],
     ["get_company_settings", {}],
     ["get_company_playbook", {}],
-    // Search by meaning: a question both companies' policies answer (each in
-    // its own words), one that neither answers, and products by what they
-    // are for and by a name that only one company has.
-    ["search_sales_policy", { question: "What is the biggest discount I can give on my own?" }],
-    ["search_sales_policy", { question: "Can a customer get their money back for unopened goods?" }],
-    ["search_sales_policy", { question: "How many days of annual leave do staff get?" }],
-    ["find_products", { looking_for: "something to wash clothes with" }],
-    ["find_products", { looking_for: "Secret" }],
-    ["find_products", { looking_for: "bravo" }],
     // The order form lists the company's own customers and products: all of them, and by a part of a name.
     ["open_order_form", {}],
     ["open_order_form", { customer: "Only In" }],
@@ -109,102 +98,21 @@ async function everyOrderNumber(user: User): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------------------
-// 1. The router
+// 1. The same tables
 // ---------------------------------------------------------------------------
 
-describe("1. the router sends each company to its own database, and to no other", () => {
-  it("answers the shared company from the shared database only", async () => {
-    await revenueSeenBy(alpha); // the first call looks the route up
-    const start = opened.length;
-    await everythingSeenBy(alpha);
-
-    expect(opened.slice(start).length).toBeGreaterThan(20);
-    expect(new Set(opened.slice(start))).toEqual(new Set([SHARED_DATABASE]));
+describe("1. two companies in the same tables, under the same ids", () => {
+  it("really holds both companies' rows side by side, so every check below could have failed", async () => {
+    // A copy of the sample data keeps its ids and its numbers. Customer 1 and order SO-1001 exist once for each
+    // company, in the same table, and only org_id tells them apart.
+    const both = [alpha.orgId, bravo.orgId];
+    expect(await sql("select count(*)::int as n from customers where customer_id = 1 and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
+    expect(await sql("select count(*)::int as n from orders where order_no = 'SO-1001' and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
   });
 
-  it("answers the enterprise company from its own database only", async () => {
-    await revenueSeenBy(bravo);
-    const start = opened.length;
-    await everythingSeenBy(bravo);
-
-    expect(opened.slice(start).length).toBeGreaterThan(20);
-    expect(new Set(opened.slice(start))).toEqual(new Set([DEDICATED]));
-  });
-
-  it("gives each company its own figures, from its own database", async () => {
+  it("gives each company its own figures", async () => {
     expect(await revenueSeenBy(alpha)).toBe(ALPHA_REVENUE);
     expect(await revenueSeenBy(bravo)).toBe(BRAVO_REVENUE);
-  });
-
-  it("never shows a row that sits in the database a company does not use", async () => {
-    // Bravo has stale rows in the shared database, and Alpha has rows in
-    // Bravo's database. Only a wrong route could ever show them.
-    expect(await everythingSeenBy(alpha)).not.toMatch(WRONG_DATABASE);
-    expect(await everythingSeenBy(bravo)).not.toMatch(WRONG_DATABASE);
-    // The traps really are there, so the check above could have failed.
-    expect(await sql("select count(*)::int as n from customers where org_id = $1 and name like '%(stale shared copy)'", [bravo.orgId])).toEqual([{ n: 12 }]);
-    expect(await sql("select count(*)::int as n from customers where org_id = $1 and name like '%(wrong database)'", [alpha.orgId], DEDICATED)).toEqual([{ n: 12 }]);
-  });
-
-  it("still shows a company only its own rows when the router is wrong, because every database has the second lock", async () => {
-    // Suppose the remembered route were wrong, and the enterprise company
-    // were sent to the shared database. The worst case is not a leak: it
-    // meets the rows with its OWN id that sit there, and nobody else's,
-    // because row-level security is on in every database.
-    await env.TENANT_KV.put(tenantKey(bravo, "route"), JSON.stringify({ tier: "shared", database: SHARED_DATABASE }));
-    try {
-      const misrouted = await everythingSeenBy(bravo);
-      expect(misrouted).toContain("(stale shared copy)");
-      expect(misrouted).not.toMatch(ALPHA_ONLY);
-      // Alpha's rows are in that same database, one step away. Its revenue is not in the answer.
-      expect(await revenueSeenBy(bravo)).not.toBe(ALPHA_REVENUE);
-    } finally {
-      await env.TENANT_KV.delete(tenantKey(bravo, "route"));
-    }
-    expect(await revenueSeenBy(bravo)).toBe(BRAVO_REVENUE);
-  });
-
-  it("remembers a route under the company's own key, and a company with no row is on the shared tier", async () => {
-    expect(await env.TENANT_KV.get(tenantKey(alpha, "route"), "json")).toEqual({ tier: "shared", database: SHARED_DATABASE });
-    expect(await env.TENANT_KV.get(tenantKey(bravo, "route"), "json")).toEqual({ tier: "dedicated", database: DEDICATED });
-    // Other suites keep enterprise companies of their own in this table, so only these two are looked at.
-    expect(await sql("select org_id from tenants where org_id in ($1, $2) order by org_id", [alpha.orgId, bravo.orgId])).toEqual([{ org_id: bravo.orgId }]);
-  });
-
-  it("stops the call when the table names a database this server does not have, and answers from no other", async () => {
-    const lost = await newUser("Lost Admin");
-    // A name the table's own rule allows, but which is not on the server's list.
-    await sql("insert into tenants (org_id, tier, database_binding) values ($1, 'dedicated', 'HYPERDRIVE_DEDICATED_9')", [lost.orgId]);
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const start = opened.length;
-
-    const response = await mcpClient(lost.accessToken).raw("tools/call", { name: "list_orders", arguments: {} });
-    const logged = log.mock.calls.map((call) => String(call[0])).join("\n");
-    log.mockRestore();
-
-    expect(response.status).toBe(500);
-    expect(await response.text()).toContain("could not find where your company's data lives");
-    // Only the look-up itself touched a database. No tool ran anywhere.
-    expect(opened.slice(start)).toEqual([SHARED_DATABASE]);
-    expect(logged).toContain("tenant_route_failed");
-    await sql("delete from tenants where org_id = $1", [lost.orgId]);
-  });
-
-  it("lets nobody but the operator change where a company's data lives", async () => {
-    // The server's database user may read its own company's row, and that is all.
-    const move = "insert into tenants (org_id, tier, database_binding) values ($1, 'shared', 'HYPERDRIVE') on conflict (org_id) do update set tier = 'shared', database_binding = 'HYPERDRIVE'";
-    await expect(sqlAsServer(bravo.orgId, move, [bravo.orgId])).rejects.toThrow(/permission denied/);
-    await expect(sqlAsServer(bravo.orgId, "delete from tenants where org_id = $1", [bravo.orgId])).rejects.toThrow(/permission denied/);
-    // And it cannot read where another company lives.
-    expect(await sqlAsServer(alpha.orgId, "select count(*)::int as n from tenants")).toEqual([{ n: 0 }]);
-    expect(await sqlAsServer(bravo.orgId, "select count(*)::int as n from tenants")).toEqual([{ n: 1 }]);
-  });
-
-  it("has the same list of databases, and the same name for a route, in the server and in the operator's scripts", () => {
-    expect([...ALL_DATABASES].sort()).toEqual([...DATABASES].sort());
-    expect(NEON_NAME_OF[SHARED_DATABASE]).toBeNull();
-    // The script that moves a company clears the very entry the server reads.
-    expect(routeKeyOf(alpha.orgId)).toBe(tenantKey(alpha, "route"));
   });
 });
 
@@ -213,11 +121,11 @@ describe("1. the router sends each company to its own database, and to no other"
 // ---------------------------------------------------------------------------
 
 describe("2. every tool, as one company, with the other's data one step away", () => {
-  it("shows the shared company nothing of the enterprise company's", async () => {
+  it("shows Alpha nothing of Bravo's", async () => {
     expect(await everythingSeenBy(alpha)).not.toMatch(BRAVO_ONLY);
   });
 
-  it("shows the enterprise company nothing of the shared company's", async () => {
+  it("shows Bravo nothing of Alpha's", async () => {
     expect(await everythingSeenBy(bravo)).not.toMatch(ALPHA_ONLY);
   });
 
@@ -314,13 +222,13 @@ describe("3. guessing what belongs to the other company", () => {
     expect(theirs.order?.total).toBe((ours.order?.total ?? 0) * BRAVO_SELLS_TIMES);
   });
 
-  it("finds no row by a guessed id, in either database, as the server's database user", async () => {
-    // Order 9002 is Bravo's own, in Bravo's database. Order 9001 is Alpha's, in the shared one.
+  it("finds no row by a guessed id, as the server's database user", async () => {
+    // Order 9002 is Bravo's own. Order 9001 is Alpha's.
     const byId = "select count(*)::int as n from orders where order_id = $1::int";
     // forTenant would refuse a query whose first value is not the company. This goes straight to the database.
-    expect(await sqlAsServer(alpha.orgId, byId, [9002], DEDICATED)).toEqual([{ n: 0 }]);
+    expect(await sqlAsServer(alpha.orgId, byId, [9002])).toEqual([{ n: 0 }]);
     expect(await sqlAsServer(bravo.orgId, byId, [9001])).toEqual([{ n: 0 }]);
-    expect(await sqlAsServer(bravo.orgId, byId, [9002], DEDICATED)).toEqual([{ n: 1 }]);
+    expect(await sqlAsServer(bravo.orgId, byId, [9002])).toEqual([{ n: 1 }]);
     expect(await sqlAsServer(alpha.orgId, byId, [9001])).toEqual([{ n: 1 }]);
     // An id both companies have (copies share ids) shows each company one row: its own.
     expect(await sqlAsServer(alpha.orgId, "select count(*)::int as n from orders where order_id = 1")).toEqual([{ n: 1 }]);
@@ -328,92 +236,49 @@ describe("3. guessing what belongs to the other company", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. Keys in Workers KV
+// 4. Each company's own settings, and the names that start with a company
 // ---------------------------------------------------------------------------
 
-describe("4. keys in Workers KV", () => {
+describe("4. each company's own settings, and the names that start with a company", () => {
   const settingsOf = async (user: User) => dataOf<{ settings: { currency: string; salesThreshold: number } | null }>(await mcpClient(user.accessToken).callTool("get_company_settings")).settings;
   const set = (user: User, currency: string, sales_threshold: number) =>
     mcpClient(user.accessToken).callTool("update_company_settings", { currency, fiscal_year_start_month: 7, sales_threshold });
+  const rows = () => sql("select org_id, currency, sales_threshold::int as threshold from company_settings where org_id in ($1, $2) order by currency", [alpha.orgId, bravo.orgId]);
 
-  it("keeps each company's settings under its own key, and never reads another's", async () => {
+  it("keeps each company's settings apart", async () => {
     await set(alpha, "PKR", 10_000);
     await set(bravo, "USD", 2_000_000);
 
     expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", salesThreshold: 10_000 });
     expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", salesThreshold: 2_000_000 });
-    // Reading them left a copy in KV, each under its company's name.
-    expect(await env.TENANT_KV.get(tenantKey(alpha, "settings"), "json")).toMatchObject({ currency: "PKR", salesThreshold: 10_000 });
-    expect(await env.TENANT_KV.get(tenantKey(bravo, "settings"), "json")).toMatchObject({ currency: "USD", salesThreshold: 2_000_000 });
   });
 
-  it("starts every key with the company, so no two companies can share one", async () => {
-    const keys = (await env.TENANT_KV.list()).keys.map((key) => key.name);
-    expect(keys.length).toBeGreaterThan(3);
-    for (const key of keys) expect(key).toMatch(/^org:[A-Za-z0-9_-]{1,64}:(route|settings)$/);
-    expect(keys.filter((key) => key.startsWith(`org:${alpha.orgId}:`)).sort()).toEqual([`org:${alpha.orgId}:route`, `org:${alpha.orgId}:settings`]);
-  });
-
-  it("clears only its own company's copy when settings change", async () => {
-    await settingsOf(alpha);
-    await settingsOf(bravo);
+  it("changes only its own company's settings", async () => {
     await set(alpha, "PKR", 20_000);
 
-    expect(await env.TENANT_KV.get(tenantKey(alpha, "settings"))).toBeNull();
-    expect(await env.TENANT_KV.get(tenantKey(bravo, "settings"), "json")).toMatchObject({ currency: "USD" });
-    expect(await settingsOf(alpha)).toMatchObject({ salesThreshold: 20_000 });
-  });
-
-  it("is not fooled by a value somebody planted under a guessed key", async () => {
-    // Keys a careless server might read: no company, a made-up company, or a company with a colon in it.
-    const planted = JSON.stringify({ currency: "EUR", fiscalYearStartMonth: 1, salesThreshold: 1, updatedAt: "2026-01-01T00:00:00Z" });
-    for (const key of ["settings", "org::settings", "org:*:settings", `org:${alpha.orgId}:settings:extra`, `settings:${alpha.orgId}`]) {
-      await env.TENANT_KV.put(key, planted);
-    }
-    try {
-      expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", salesThreshold: 20_000 });
-      expect(await settingsOf(bravo)).toMatchObject({ currency: "USD" });
-    } finally {
-      for (const key of ["settings", "org::settings", "org:*:settings", `org:${alpha.orgId}:settings:extra`, `settings:${alpha.orgId}`]) await env.TENANT_KV.delete(key);
-    }
-  });
-
-  it("ignores a copy in KV that is not what the server writes, and asks the database", async () => {
-    await env.TENANT_KV.put(tenantKey(alpha, "settings"), JSON.stringify({ currency: "XXX", salesThreshold: "a lot" }));
     expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", salesThreshold: 20_000 });
-    await env.TENANT_KV.put(tenantKey(bravo, "route"), JSON.stringify({ tier: "shared", database: "SOMEBODY_ELSES" }));
-    expect(await revenueSeenBy(bravo)).toBe(BRAVO_REVENUE);
+    expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", salesThreshold: 2_000_000 });
+    // In the table: one row each, under its own company.
+    expect(await rows()).toEqual([
+      { org_id: alpha.orgId, currency: "PKR", threshold: 20_000 },
+      { org_id: bravo.orgId, currency: "USD", threshold: 2_000_000 },
+    ]);
   });
 
-  it("builds every key with the one helper, and nowhere by hand", () => {
+  it("builds every name that starts with a company with the one helper, and nowhere by hand", () => {
     const sources = import.meta.glob<string>("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
     expect(Object.keys(sources).length).toBeGreaterThan(20);
 
-    let uses = 0;
     for (const [path, text] of Object.entries(sources)) {
-      // Comment lines are left out: they may show a key as an example.
+      // Comment lines are left out: they may show a name as an example.
       const code = text.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
       // No name that starts with the company is written out by hand, anywhere:
       // not as "org:" and not by joining "org" to something.
       expect(code, path).not.toMatch(/["'`]org:/);
       if (!path.endsWith("/tenant.ts")) expect(code, path).not.toMatch(/["'`]org["'`]/);
-
-      // Every read and write of KV is given a key that tenantKey built: either
-      // tenantKey(...) itself, or a "key" that this same file made with it.
-      for (const use of code.matchAll(/TENANT_KV\s*\.\s*(\w+)\(\s*([A-Za-z_$][\w$]*)/g)) {
-        uses++;
-        // Never "list": listing keys is how one company's names would reach another.
-        expect(["get", "put", "delete"], `${path}: ${use[0]}`).toContain(use[1]);
-        expect(["key", "tenantKey"], `${path}: ${use[0]}`).toContain(use[2]);
-      }
-      for (const made of code.matchAll(/\b(?:const|let|var)\s+key\s*=\s*([A-Za-z_$][\w$]*)/g)) {
-        if (code.includes("TENANT_KV")) expect(made[1], `${path}: ${made[0]}`).toBe("tenantKey");
-      }
-      // KV is reached through its one name only, so the check above sees every use.
-      expect(code, path).not.toMatch(/\[\s*["'`]TENANT_KV["'`]\s*\]|\{[^}]*\bTENANT_KV\b[^}]*\}\s*=\s*env/);
+      // And this server keeps nothing in Workers KV, so there is no key there to get wrong.
+      expect(code, path).not.toMatch(/KVNamespace|_KV\b/);
     }
-    // The router and the settings: two reads, two writes and one delete.
-    expect(uses).toBe(5);
   });
 });
 
@@ -422,37 +287,32 @@ describe("4. keys in Workers KV", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. a query with its WHERE clause removed", () => {
-  it("still shows a company only its own rows, in both databases, because of row-level security", async () => {
+  it("still shows a company only its own rows, because of row-level security", async () => {
     for (const table of TABLES) {
       const all = `select count(*)::int as n from ${table}`;
       const own = `select count(*)::int as n from ${table} where org_id = $1`;
 
-      for (const database of [SHARED_DATABASE, DEDICATED] as const) {
-        for (const user of [alpha, bravo]) {
-          // With no filter at all, the server's user sees exactly what the owner counts for that company.
-          const expected = await sql(own, [user.orgId], database);
-          expect(await sqlAsServer(user.orgId, all, [], database), `${table} in ${database}`).toEqual(expected);
-        }
-        // And with no company set, nothing.
-        expect(await sqlAsServer(null, all, [], database), `${table} in ${database}`).toEqual([{ n: 0 }]);
+      for (const user of [alpha, bravo]) {
+        // With no filter at all, the server's user sees exactly what the owner counts for that company.
+        const expected = await sql(own, [user.orgId]);
+        expect(await sqlAsServer(user.orgId, all), table).toEqual(expected);
       }
+      // And with no company set, nothing.
+      expect(await sqlAsServer(null, all), table).toEqual([{ n: 0 }]);
     }
   });
 
-  it("refuses a row written for the other company, in both databases", async () => {
+  it("refuses a row written for the other company", async () => {
     const add = "insert into orders (org_id, order_no, customer_id, ordered_on) values ($1, 'SO-PLANTED', 1, '2026-11-01')";
     await expect(sqlAsServer(alpha.orgId, add, [bravo.orgId])).rejects.toThrow(/row-level security policy/);
-    await expect(sqlAsServer(alpha.orgId, add, [bravo.orgId], DEDICATED)).rejects.toThrow(/row-level security policy/);
-    await expect(sqlAsServer(bravo.orgId, add, [alpha.orgId], DEDICATED)).rejects.toThrow(/row-level security policy/);
+    await expect(sqlAsServer(bravo.orgId, add, [alpha.orgId])).rejects.toThrow(/row-level security policy/);
   });
 
-  it("has every company table locked in both databases, by the role check", async () => {
+  it("has every company table locked, by the role check", async () => {
     const { checkRoles } = await import("../../test/sales-db");
-    for (const database of [SHARED_DATABASE, DEDICATED] as const) {
-      const check = await checkRoles(database);
-      expect(check.problems, database).toEqual([]);
-      for (const table of TABLES) expect(check.companyTables, database).toContain(`public.${table}`);
-    }
+    const check = await checkRoles();
+    expect(check.problems).toEqual([]);
+    for (const table of TABLES) expect(check.companyTables).toContain(`public.${table}`);
   });
 });
 
@@ -555,7 +415,7 @@ describe("8. a cursor made for somebody else", () => {
       expect(textOf(reply)).toContain("Call list_orders again without a cursor");
       expect(JSON.stringify(reply.result)).not.toMatch(BRAVO_ONLY);
     }
-    // The enterprise company's own cursor works for it.
+    // Bravo's own cursor works for Bravo.
     expect((await mcpClient(bravo.accessToken).callTool("list_orders", { cursor: real })).result.isError).toBeFalsy();
   });
 
@@ -592,33 +452,27 @@ describe("9. one company's rule is never applied to another company's data", () 
     await seedCompany(plain.orgId);
     expect(await order(plain, "Lahore Traders", "Cooking Oil 5L")).toMatchObject({ total: 31500, largeSale: null, salesThreshold: null });
   });
-
-  it("keeps an enterprise company's settings in its own database", async () => {
-    expect(await sql("select count(*)::int as n from company_settings where org_id = $1", [bravo.orgId], DEDICATED)).toEqual([{ n: 1 }]);
-    expect(await sql("select count(*)::int as n from company_settings where org_id = $1", [bravo.orgId])).toEqual([{ n: 0 }]);
-    expect(await sql("select count(*)::int as n from company_settings where org_id = $1", [alpha.orgId])).toEqual([{ n: 1 }]);
-  });
 });
 
 describe("10. resources and prompts", () => {
   type Listed = { uri: string; name: string; mimeType?: string };
   type Read = { contents: { uri: string; mimeType?: string; text?: string }[] };
 
-  it("has six pages for its screens, and they are the same for every company", async () => {
+  it("has five pages for its screens, and they are the same for every company", async () => {
     const [forAlpha, forBravo] = await Promise.all([
       mcpClient(alpha.accessToken).ask<{ resources: Listed[] }>("resources/list"),
       mcpClient(bravo.accessToken).ask<{ resources: Listed[] }>("resources/list"),
     ]);
-    // The same list for a company on the shared tables and for one with its own database: the six
-    // screens (the plan's from step 20), and the pages of the two skills. What the skills' pages hold is in tests/tenancy/skills.test.ts.
+    // The same list for both companies: the five screens, and the pages of the two skills. What the skills'
+    // pages hold is in tests/tenancy/skills.test.ts.
     expect(forAlpha.resources).toEqual(forBravo.resources);
-    expect(forAlpha.resources.map((resource) => resource.name)).toEqual(["Orders table", "Sales chart", "Order form", "Task status", "Dashboard", "Your plan", "monthly-sales-review", "company-playbook"]);
+    expect(forAlpha.resources.map((resource) => resource.name)).toEqual(["Orders table", "Sales chart", "Order form", "Dashboard", "Your plan", "monthly-sales-review", "company-playbook"]);
     const screens = forAlpha.resources.filter((resource) => resource.uri.startsWith("ui://"));
-    expect(screens).toHaveLength(6);
+    expect(screens).toHaveLength(5);
 
     const namesInTheData = [
       ...(await sql("select name from customers where org_id = $1 union select email from customers where org_id = $1 union select name from products where org_id = $1", [alpha.orgId])),
-      ...(await sql("select name from customers where org_id = $1 union select email from customers where org_id = $1 union select name from products where org_id = $1", [bravo.orgId], DEDICATED)),
+      ...(await sql("select name from customers where org_id = $1 union select email from customers where org_id = $1 union select name from products where org_id = $1", [bravo.orgId])),
     ].map((row) => String(row.name));
 
     for (const { uri } of screens) {
@@ -640,7 +494,7 @@ describe("10. resources and prompts", () => {
       }
       expect(page, uri).not.toMatch(BRAVO_ONLY);
       expect(page, uri).not.toMatch(ALPHA_ONLY);
-      // Not one customer, product or email address of either company, read from the databases themselves.
+      // Not one customer, product or email address of either company, read from the database itself.
       for (const name of namesInTheData) expect(page, `${uri} holds "${name}"`).not.toContain(name);
     }
     expect(namesInTheData.length).toBeGreaterThan(50);
@@ -654,7 +508,7 @@ describe("10. resources and prompts", () => {
     const { resourceTemplates } = await client.ask<{ resourceTemplates: { uriTemplate: string }[] }>("resources/templates/list");
     // And one more, which the MCP SDK adds for the files of the skills: every address that starts with skill://.
     // Which of them exist is decided for each caller (see tests/tenancy/skills.test.ts).
-    expect(resourceTemplates.map((template) => template.uriTemplate).sort()).toEqual(["skill://{+path}", "ui://stockroom/{build}/dashboard.html", "ui://stockroom/{build}/my-plan.html", "ui://stockroom/{build}/order-form.html", "ui://stockroom/{build}/orders-table.html", "ui://stockroom/{build}/sales-chart.html", "ui://stockroom/{build}/task-status.html"]);
+    expect(resourceTemplates.map((template) => template.uriTemplate).sort()).toEqual(["skill://{+path}", "ui://stockroom/{build}/dashboard.html", "ui://stockroom/{build}/my-plan.html", "ui://stockroom/{build}/order-form.html", "ui://stockroom/{build}/orders-table.html", "ui://stockroom/{build}/sales-chart.html"]);
     expect(JSON.stringify(resourceTemplates)).not.toMatch(BRAVO_ONLY);
     expect(JSON.stringify(resourceTemplates)).not.toContain(bravo.orgId);
     const earlier = await client.ask<Read>("resources/read", { uri: "ui://stockroom/0123456789/orders-table.html" });

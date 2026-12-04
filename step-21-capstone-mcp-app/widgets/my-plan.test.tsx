@@ -16,8 +16,7 @@ const plan = (more: Partial<MyPlan> = {}): MyPlan =>
     units: { used: 120, allowance: 300, left: 180, percent: 40 },
     includes: [
       { label: "300 units a month", included: true },
-      { label: "Bulk imports of orders", included: false },
-      { label: "Sales reports", included: false },
+      { label: "Every tool and screen", included: true },
     ],
     upgrade: { plan_title: "Pro", dollars_a_month: 29, units_a_month: 5000, url: LINK, minutes: 30 },
     note: null,
@@ -34,7 +33,7 @@ describe("the plan screen", () => {
     expect(html).toContain("Units of December 2026; they start again on 1 January 2027.");
     for (const figure of [">Used<", ">120<", ">Left<", ">180<", ">300<"]) expect(html).toContain(figure);
     expect(html).toContain('role="progressbar"');
-    expect(html).toContain("Bulk imports of orders");
+    expect(html).toContain("Every tool and screen");
   });
 
   it("holds no checkout: no form, no field, no card, only a button that asks the chat app to open the link", () => {

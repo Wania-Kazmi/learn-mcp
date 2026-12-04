@@ -11,9 +11,9 @@
 // ("a broader scope implies narrower ones"):
 //
 //   stockroom:admin   manage the company: members, settings, the playbook,
-//                     policy documents, publishing a report, the audit log
-//   stockroom:write   record and change: orders, drafts, imports, reports
-//   stockroom:read    read the company's data, and follow its events
+//                     the audit log, the plan
+//   stockroom:write   record and change: orders, drafts
+//   stockroom:read    read the company's data
 //
 // THE DOOR checks them (index.ts), before the MCP server is reached: a token
 // without the scope a request needs gets HTTP 403 with an insufficient_scope
@@ -25,9 +25,9 @@ export type Scope = (typeof SCOPES)[number];
 
 /** What each scope lets an app do, in the words of the consent page. */
 export const SCOPE_WORDS: Record<Scope, string> = {
-  "stockroom:read": "read your company's sales, orders, settings and events",
-  "stockroom:write": "record orders and drafts, import orders, and start sales reports",
-  "stockroom:admin": "manage your company: members, settings, the playbook and policy documents, publishing reports, reading the audit log, and starting an upgrade of its plan",
+  "stockroom:read": "read your company's sales, orders and settings",
+  "stockroom:write": "record orders and drafts",
+  "stockroom:admin": "manage your company: members, settings and the playbook, reading the audit log, and starting an upgrade of its plan",
 };
 
 /** The scope each tool needs. */
@@ -40,16 +40,11 @@ export const TOOL_SCOPES: Record<string, Scope> = {
   get_sales_summary: "stockroom:read",
   show_dashboard: "stockroom:read",
   open_order_form: "stockroom:read",
-  find_products: "stockroom:read",
-  search_sales_policy: "stockroom:read",
   list_my_companies: "stockroom:read",
   get_company_settings: "stockroom:read",
   list_company_members: "stockroom:read",
   get_company_playbook: "stockroom:read",
   view_draft: "stockroom:read",
-  get_import_status: "stockroom:read",
-  get_report_status: "stockroom:read",
-  list_recent_events: "stockroom:read",
   // The company's plan and this month's units (step 20).
   get_my_plan: "stockroom:read",
   // Recording and changing.
@@ -57,41 +52,26 @@ export const TOOL_SCOPES: Record<string, Scope> = {
   add_to_draft: "stockroom:write",
   clear_draft: "stockroom:write",
   submit_draft: "stockroom:write",
-  bulk_import_orders: "stockroom:write",
-  generate_sales_report: "stockroom:write",
-  start_sales_report: "stockroom:write",
   // Managing the company.
   invite_member: "stockroom:admin",
   remove_member: "stockroom:admin",
   update_company_settings: "stockroom:admin",
   update_company_playbook: "stockroom:admin",
-  add_policy_document: "stockroom:admin",
-  approve_report: "stockroom:admin",
   list_audit_log: "stockroom:admin",
   // Starting an upgrade of the company's plan, on Stripe's page outside the chat (step 20).
   upgrade_plan: "stockroom:admin",
 };
 
-/** The scope of a request that is not a tool call. Anything not named here needs only reading. */
-const METHOD_SCOPES: Record<string, Scope> = {
-  // Answering a report task's question, and cancelling a report, change what the report does.
-  "tasks/update": "stockroom:write",
-  "tasks/cancel": "stockroom:write",
-  // A webhook subscription sends the company's events to an outside address until it runs out: a standing change,
-  // counted as a write by the write limit too. Listing, polling and streaming events are reading.
-  "events/subscribe": "stockroom:write",
-  "events/unsubscribe": "stockroom:write",
-};
-
 /**
  * The scope a request needs, from its JSON-RPC method and, for a tool call,
  * the tool's name. A tool this server does not have needs only reading: the
- * MCP server answers that it does not exist.
+ * MCP server answers that it does not exist. So does every request that is
+ * not a tool call: listing tools, reading a screen's page or a skill.
  */
 export function scopeNeeded(method: string, toolName: string | undefined): Scope {
   // Object.hasOwn: a name such as "constructor" is a key of every object, and must not count as a tool or a method.
   if (method === "tools/call") return toolName !== undefined && Object.hasOwn(TOOL_SCOPES, toolName) ? TOOL_SCOPES[toolName] : "stockroom:read";
-  return Object.hasOwn(METHOD_SCOPES, method) ? METHOD_SCOPES[method] : "stockroom:read";
+  return "stockroom:read";
 }
 
 /**
@@ -110,14 +90,6 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "prompts/get",
   "skills/list",
   "skills/get",
-  "tasks/get",
-  "tasks/update",
-  "tasks/cancel",
-  "events/list",
-  "events/poll",
-  "events/subscribe",
-  "events/unsubscribe",
-  "events/stream",
 ]);
 
 const RANK: Record<Scope, number> = { "stockroom:read": 1, "stockroom:write": 2, "stockroom:admin": 3 };
@@ -133,9 +105,9 @@ export function scopesOf(claim: unknown): string[] {
 }
 
 /**
- * The most bytes a request to /mcp may hold (step 16). The largest real one,
- * a bulk import of 60,000 characters, fits several times over, even with
- * every character escaped in JSON. The MCP SDK is given the same bound.
+ * The most bytes a request to /mcp may hold (step 16). The largest real one
+ * fits many times over, even with every character escaped in JSON. The MCP
+ * SDK is given the same bound.
  */
 export const MOST_BODY_BYTES = 1024 * 1024;
 

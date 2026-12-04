@@ -1,7 +1,6 @@
 // npm run db:query -- "select * from customers limit 3"
 // npm run db:query -- --as-server "select count(*) from orders"
 // npm run db:query -- --as-server --company <company id> "select count(*) from orders"
-// npm run db:query -- --dedicated "select count(*) from orders"      the enterprise company's own database
 //
 // Runs SQL you type and prints the rows. It is for looking and for trying
 // things out.
@@ -28,9 +27,8 @@
 //     keeps counting from there.
 
 import { COMPANY_ID } from "./company-data.ts";
-import { type DatabaseName, databaseFromArguments, ownerAddressOf } from "./databases.ts";
 import { transactionControlIn } from "./one-transaction.ts";
-import { clientFor } from "./owner.ts";
+import { clientFor, ownerAddress } from "./owner.ts";
 
 const args = process.argv.slice(2);
 const asServer = args.includes("--as-server");
@@ -39,15 +37,13 @@ const companyAt = args.indexOf("--company");
 const companyValueAt = companyAt >= 0 ? companyAt + 1 : -1;
 const company = companyAt >= 0 ? (args[companyValueAt] ?? "") : null;
 const sql = args
-  .filter((arg, index) => arg !== "--as-server" && arg !== "--company" && arg !== "--dedicated" && index !== companyValueAt)
+  .filter((arg, index) => arg !== "--as-server" && arg !== "--company" && index !== companyValueAt)
   .join(" ")
   .trim();
 
-// Which database: the shared one, or with --dedicated the enterprise company's own.
-const database: DatabaseName = databaseFromArguments(args);
-const serverAddress = process.env[`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${database}`];
+const serverAddress = process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
 if (!sql || (company !== null && (!asServer || !COMPANY_ID.test(company)))) {
-  console.error('Usage: npm run db:query -- [--dedicated] [--as-server [--company <company id>]] "select ..."');
+  console.error('Usage: npm run db:query -- [--as-server [--company <company id>]] "select ..."');
   process.exit(1);
 }
 if (asServer && !serverAddress) {
@@ -61,7 +57,7 @@ if (forbidden) {
   process.exit(1);
 }
 
-const client = clientFor(asServer && serverAddress ? serverAddress : ownerAddressOf(database));
+const client = clientFor(asServer && serverAddress ? serverAddress : ownerAddress());
 await client.connect();
 try {
   await client.query("begin");

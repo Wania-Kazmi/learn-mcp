@@ -7,12 +7,10 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type TenantContext, envelopeOf } from "./tenant";
+import type { TenantContext } from "./tenant";
 import { didNotAnswer } from "./failures";
 import { SaveNotConfirmed, forTenant } from "./for-tenant";
-import { handOut } from "./event-queue";
-import { recordOrderWithEvents } from "./events";
-import { allowedOrderDays } from "./orders";
+import { allowedOrderDays, recordOrder } from "./orders";
 import { asDay } from "./periods";
 import { ADDS_A_RECORD, errorResult, result, rupees, tableAsText } from "./results";
 import { runWriteTool } from "./tool-call";
@@ -125,15 +123,13 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
             return errorResult(`${twice.product} is listed twice. Put each product once, with the total quantity. Nothing was recorded.`);
           }
 
-          // The order and its events (step 15) in one transaction.
-          const { outcome, events } = await forTenant(
+          // The order and its lines in one transaction.
+          const outcome = await forTenant(
             tenant,
-            (db) => recordOrderWithEvents(db, tenant.orgId, tenant.userId, { customer: input.customer, items: input.items, orderedOn, ...(input.note ? { note: input.note } : {}) }),
+            (db) => recordOrder(db, tenant.orgId, tenant.userId, { customer: input.customer, items: input.items, orderedOn, ...(input.note ? { note: input.note } : {}) }),
             "write",
           );
           if ("problem" in outcome) return errorResult(`${outcome.problem} Nothing was recorded.`);
-          // Webhook subscribers hear of the events in the background (event-queue.ts). The answer does not wait for them.
-          if (events.length > 0) await handOut(envelopeOf(tenant));
 
           const { order } = outcome;
           recordedAs = order.order_no;

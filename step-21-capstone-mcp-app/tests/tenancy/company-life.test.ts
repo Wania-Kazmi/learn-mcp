@@ -17,7 +17,7 @@ import { seedCompany, sql } from "../../test/sales-db";
 
 type User = Connection & { email: string; browser: Browser };
 type Invited = { invitation: { email: string; role: string; company: string; link: string; expiresAt: string }; alreadyInvited: boolean };
-type Removed = { removed: { name: string; email: string; role: string } | null; invitationsTakenBack: number; reportsCancelled: number | null; webhooksEnded: number | null; company: string };
+type Removed = { removed: { name: string; email: string; role: string } | null; invitationsTakenBack: number; company: string };
 type Members = { members: { name: string; email: string; role: string }[] };
 type Companies = { companies: { name: string; role: string; connected: boolean }[]; howToSwitch: string };
 
@@ -398,7 +398,6 @@ describe("what a member may not do", () => {
       ["invite_member", { email: newAddress("friend"), role: "admin" }],
       ["remove_member", { email: admin.email }],
       ["update_company_settings", { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1 }],
-      ["add_policy_document", { document_id: "discounts", title: "Discount policy", text: "1. Members decide the discounts." }],
       ["update_company_playbook", { sales_targets: ["Members set the targets"], product_terms: [], sign_off_steps: [], expected_version: 0 }],
     ];
     for (const [tool, args] of attempts) {
@@ -433,14 +432,12 @@ describe("what a member may not do", () => {
       ["invite_member", { email: newAddress("friend") }],
       ["remove_member", { email: admin.email }],
       ["update_company_settings", { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1 }],
-      ["add_policy_document", { document_id: "discounts", title: "Discount policy", text: "1. A former admin decides the discounts." }],
       ["update_company_playbook", { sales_targets: ["A former admin sets the targets"], product_terms: [], sign_off_steps: [], expected_version: 0 }],
     ] as const) {
       const reply = await client.callTool(tool, args);
       expect(textOf(reply), tool).toContain(REFUSED);
     }
-    // Nothing was loaded or set while being refused.
-    expect(await sql("select count(*)::int as n from policy_documents where org_id = $1", [admin.orgId])).toEqual([{ n: 0 }]);
+    // Nothing was set while being refused.
     expect(await sql("select count(*)::int as n from company_playbooks where org_id = $1", [admin.orgId])).toEqual([{ n: 0 }]);
     // They are still a member, so the company's data is still theirs to read.
     expect(await revenueSeenBy(second)).toBe(SAMPLE_REVENUE);
@@ -481,8 +478,6 @@ describe("removing a member", () => {
     expect(dataOf<Removed>(reply)).toEqual({
       removed: { name: "Sara Member", email: sara.email, role: "member" },
       invitationsTakenBack: 0,
-      reportsCancelled: 0,
-      webhooksEnded: 0,
       company: "Admin Ali's company",
     });
 
@@ -492,8 +487,6 @@ describe("removing a member", () => {
       ["get_sales_summary", { group_by: "month" }],
       ["get_company_settings", {}],
       ["list_my_companies", {}],
-      ["search_sales_policy", { question: "How much discount can I give?" }],
-      ["find_products", { looking_for: "something to wash clothes with" }],
       ["get_company_playbook", {}],
       // What a screen that is still open in her chat would ask for.
       ["open_order_form", {}],
@@ -691,7 +684,7 @@ describe("removing a member", () => {
     const reply = await mcpClient(admin.accessToken).callTool("remove_member", { email });
 
     expect(reply.result.isError).toBeFalsy();
-    expect(dataOf<Removed>(reply)).toEqual({ removed: null, invitationsTakenBack: 1, reportsCancelled: 0, webhooksEnded: 0, company: "Admin Ali's company" });
+    expect(dataOf<Removed>(reply)).toEqual({ removed: null, invitationsTakenBack: 1, company: "Admin Ali's company" });
     expect(textOf(reply)).toContain("Took back the invitation");
     // The link is dead, also for the person it was made for.
     const browser = await signUp(email, "Typo Tariq");

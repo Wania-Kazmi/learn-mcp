@@ -2,7 +2,6 @@
 // every tool call, a span for every tool call and for what Cloudflare cannot
 // trace by itself, and nothing in either that is a person's data or a secret.
 
-import { introspectWorkflow } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import wranglerConfig from "../wrangler.jsonc?raw";
@@ -10,7 +9,6 @@ import { type User, userWithSampleData } from "./companies";
 import { connect } from "./connect";
 import { GOOD_ARGUMENTS } from "./every-tool";
 import { dataOf, mcpClient, textOf } from "./mcp";
-import { jobOf } from "../src/report-jobs";
 import { breakNextStatement } from "./sales-db";
 import { type RecordedSpan, everyValue, recordSpans } from "./spans";
 
@@ -56,8 +54,7 @@ async function privateOf(user: User): Promise<string[]> {
 
 describe("the log", () => {
   it("has one structured line for every tool call: the tool, the company and the person by id, the app, how it ended and how long it took", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
+    {
       const admin = await userWithSampleData("Observability Admin");
       // A chat app that asks the person: a tool that asks first answers once, and its line says so.
       const client = mcpClient(admin.accessToken, { confirm: "ask" });
@@ -80,10 +77,6 @@ describe("the log", () => {
       const everything = JSON.stringify(lines);
       for (const text of await privateOf(admin)) expect(everything.includes(text), "a person's data in the log").toBe(false);
       for (const text of SENT) expect(everything.includes(text), `"${text}" in the log`).toBe(false);
-      // The runs the two report tools started reach their quiet point (waiting for approval) before the test ends.
-      for (const run of await reports.get()) await run.waitForStepResult({ name: "save the report" });
-    } finally {
-      await reports.dispose();
     }
   });
 
@@ -221,85 +214,6 @@ describe("the spans", () => {
     const refused = await mcpClient(reader.accessToken).raw("tools/call", { name: "create_order", arguments: {} });
     expect(refused.status).toBe(403);
     expect(recording.request.attributes).toMatchObject({ "mcp.tool.name": "create_order", "stockroom.turned_away": "missing scope" });
-  });
-
-  it("put the Workflow's calls in spans: starting a run, asking after it, and sending it an approval", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    const admin = await userWithSampleData("Observability Workflow");
-    const client = mcpClient(admin.accessToken);
-    const recording = recordSpans();
-    stop = recording.stop;
-    try {
-      const started = await client.callTool("start_sales_report", { year: 2026 });
-      expect(started.result.isError, textOf(started)).toBeFalsy();
-      const reportId = dataOf<{ report: { report_id: string } }>(started).report.report_id;
-      const [run] = await reports.get();
-      // Asked while the report is still being made, so its job is asked after.
-      await client.callTool("get_report_status", { report_id: reportId });
-      await run.waitForStepResult({ name: "save the report" });
-      const approved = await client.callTool("approve_report", { report_id: reportId });
-      expect(approved.result.isError, textOf(approved)).toBeFalsy();
-      await run.waitForStatus("complete");
-    } finally {
-      await reports.dispose();
-    }
-    const company = `org:${admin.orgId}`;
-    expect(named(recording.spans, "workflow create")[0]?.attributes).toMatchObject({ "stockroom.tenant": company, "stockroom.months": 12 });
-    const [status] = named(recording.spans, "workflow status");
-    expect(status?.parent?.name).toBe("mcp tool get_report_status");
-    expect(status?.attributes).toMatchObject({ "stockroom.tenant": company, "stockroom.job": expect.any(String) });
-    const [sent] = named(recording.spans, "workflow send event");
-    expect(sent?.parent?.name).toBe("mcp tool approve_report");
-    expect(sent?.attributes).toMatchObject({ "stockroom.tenant": company, "stockroom.event": expect.any(String) });
-    expect(recording.spans.filter((span) => span.name.startsWith("workflow ")).every((span) => span.status === undefined && span.ended)).toBe(true);
-  });
-
-  it("put the stopping of a report's run in a span", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    const admin = await userWithSampleData("Observability Terminate");
-    const recording = recordSpans();
-    stop = recording.stop;
-    try {
-      // A report of more than 12 months, as a task: it waits for the person to confirm, and the person cancels it.
-      const tasks = mcpClient(admin.accessToken, { tasks: true });
-      const reply = await tasks.send<{ taskId: string }>("tools/call", { name: "generate_sales_report", arguments: { from_month: "2025-01", to_month: "2026-06" } });
-      expect(reply.error, JSON.stringify(reply.error)).toBeUndefined();
-      const [run] = await reports.get();
-      expect((await tasks.send("tasks/cancel", { taskId: reply.result?.taskId })).error).toBeUndefined();
-      await run.waitForStatus("terminated");
-    } finally {
-      await reports.dispose();
-    }
-    expect(named(recording.spans, "workflow terminate")[0]?.attributes).toEqual({ "stockroom.tenant": `org:${admin.orgId}` });
-  });
-
-  it("do not mark a report's job that is gone as an error, since that is an answer", async () => {
-    // Stand-ins for the Workflow binding, whose get() fails the way Cloudflare's does.
-    const failing = (message: string) => ({ get: async () => Promise.reject(new Error(message)) }) as unknown as Workflow;
-    const recording = recordSpans();
-    stop = recording.stop;
-    expect(await jobOf(failing("instance.not_found"), "a-run", "org:test")).toBe("gone");
-    expect(await jobOf(failing("Too many requests"), "a-run", "org:test")).toBe("unknown");
-    const [gone, unknown] = named(recording.spans, "workflow status");
-    expect(gone?.status).toBeUndefined();
-    expect(gone?.attributes).toEqual({ "stockroom.tenant": "org:test", "stockroom.job": "gone" });
-    expect(unknown?.status).toBe("error");
-  });
-
-  it("put the sending of an import's messages in a span, with how many were sent", async () => {
-    // The tests keep import messages rather than send them (test/setup.ts), so the real sending is called here,
-    // with only the queue itself stood in for.
-    const { importMessages, sendImportMessages } = await vi.importActual<typeof import("../src/import-queue")>("../src/import-queue");
-    const sendBatch = vi.fn(async () => ({ metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } }));
-    const recording = recordSpans();
-    stop = recording.stop;
-    const envelope = { orgId: "ObservabilityCompany000000000001", userId: "ObservabilityUser00000000000001", requestId: crypto.randomUUID() };
-    const row = (rowNo: number) => ({ rowNo, fields: ["2026-11-02", "Lahore Traders", "Cooking Oil 5L", "1"] });
-    await sendImportMessages(importMessages(envelope, crypto.randomUUID(), [[row(1), row(2)], [row(3)]]), { sendBatch });
-    expect(sendBatch).toHaveBeenCalledTimes(1);
-    const [send] = named(recording.spans, "queue send imports");
-    expect(send?.attributes).toEqual({ "messaging.batch.message_count": 2 });
-    expect(send?.ended).toBe(true);
   });
 
   it("hold nothing of a person: no name, address, note or token", async () => {

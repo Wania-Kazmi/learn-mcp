@@ -16,27 +16,18 @@
 //      row-level security. The database panels succeed or fail together: a
 //      failed statement ends the whole transaction, and rule 1 of
 //      ARCHITECTURE.md keeps savepoints out.
-//   3. After it, the newest report's job, from its Workflow (only for
-//      reports).
 //
-// A Durable Object or a Workflow that cannot be reached turns its own panel
-// into a notice; the other panels are still shown.
+// A Durable Object that cannot be reached turns its own panel into a notice;
+// the other panels are still shown.
 
 import type { Database } from "./db";
 import { NO_LINES, priceDraft, shown as shownDraft } from "./draft-tools";
-import { lineOf } from "./event-tools";
-import { recentEvents } from "./events";
 import { MOST_HISTORY_MONTHS, forecast, monthsAfter } from "./forecast";
 import { forTenant } from "./for-tenant";
-import { importInWords } from "./import-tools";
-import { type ImportSummary, myImports } from "./imports";
 import { withMyState } from "./my-state";
 import { type DateRange, type Period, type When, addDays, completeMonthsBefore, describeRange, monthsIn, previousOf } from "./periods";
 import { MOST_ROWS, answer } from "./questions";
-import { withItsJob } from "./report-jobs";
-import { describe as reportInWords, showReport } from "./report-views";
 import { rupees } from "./results";
-import { type ReportRow, reportsOf } from "./sales-reports";
 import { periodTotals, summarize } from "./summary";
 import type { TenantContext } from "./tenant";
 import type { Draft, LastOrder } from "./user-state";
@@ -44,7 +35,6 @@ import {
   type ChartPart,
   type Dashboard,
   type DashboardView,
-  type JobPart,
   MOST_ROWS_IN_A_PANEL,
   type Panel,
   type TablePart,
@@ -67,16 +57,13 @@ export const VIEW_TITLES: Record<DashboardView, string> = {
   slow_products: "Slowest-selling products",
   recent_orders: "Newest orders",
   my_draft: "Your draft order",
-  my_imports: "Your newest import",
-  reports: "Newest sales report",
-  recent_events: "What happened lately",
 };
 
 /** The views that read the time the dashboard was asked for. The others show how things stand now (and the forecast its own months). */
 const TIME_VIEWS: ReadonlySet<DashboardView> = new Set(["totals", "by_month", "by_product", "by_customer", "by_category", "by_city", "slow_products", "recent_orders"]);
 
 /** How many rows a view shows when the model does not say: every month of a quarter or a year, five of a list. */
-const USUAL_ROWS: Partial<Record<DashboardView, number>> = { by_month: 12, by_product: 5, by_customer: 5, by_category: 5, by_city: 5, slow_products: 5, recent_orders: 5, recent_events: 5 };
+const USUAL_ROWS: Partial<Record<DashboardView, number>> = { by_month: 12, by_product: 5, by_customer: 5, by_category: 5, by_city: 5, slow_products: 5, recent_orders: 5 };
 
 /** A period's name, in the words of the screen. */
 const PERIOD_WORDS: Record<Period, string> = {
@@ -371,92 +358,6 @@ async function myDraft(db: Database, context: Context): Promise<Filled> {
   };
 }
 
-/** How an import's status reads on the report part. */
-const IMPORT_STATE: Record<ImportSummary["status"], JobPart["state"]> = { queued: "working", running: "working", finished: "done", refused: "stopped", stalled: "stopped", "not-queued": "stopped" };
-
-async function myImport(db: Database, context: Context): Promise<Filled> {
-  const { tenant } = context;
-  const [newest] = await myImports(db, tenant.orgId, tenant.userId, 1);
-  const title = VIEW_TITLES.my_imports;
-  if (!newest) {
-    const words = "You have not imported any orders. bulk_import_orders imports them from a CSV file.";
-    return { panel: { part: "report", view: "my_imports", title, state: "none", words, progress: null, figures: [] }, line: `${title}: ${words}` };
-  }
-  const words = importInWords(newest).replace("\n", " ");
-  return {
-    panel: {
-      part: "report",
-      view: "my_imports",
-      title,
-      state: IMPORT_STATE[newest.status],
-      words,
-      progress: { done: newest.rows_done + newest.rows_failed, of: newest.total_rows, counts: "rows dealt with" },
-      figures: [
-        { label: "Rows imported", value: newest.rows_done, unit: "count" },
-        { label: "Rows failed", value: newest.rows_failed, unit: "count" },
-      ],
-    },
-    line: `${title}: ${words}`,
-  };
-}
-
-/** How a report's stage reads on the report part. */
-function reportState(stage: string): JobPart["state"] {
-  if (stage === "published") return "done";
-  if (stage === "confirming" || stage === "waiting-approval") return "waiting";
-  if (stage === "starting" || stage === "reading" || stage === "summing") return "working";
-  return "stopped";
-}
-
-/** The newest report's panel, from its row and, when the Workflow answered, its job's own word. */
-function reportPanel(context: Context, row: ReportRow | null, jobUnavailable: boolean): Filled {
-  const title = VIEW_TITLES.reports;
-  if (!row) {
-    const words = "Your company has no sales reports yet. start_sales_report makes one for a year, generate_sales_report for any months.";
-    return { panel: { part: "report", view: "reports", title, state: "none", words, progress: null, figures: [] }, line: `${title}: ${words}` };
-  }
-  const shown = showReport(context.tenant, row);
-  const words = reportInWords(row).replace(/\n/g, " ");
-  const totals = shown.report?.totals;
-  return {
-    panel: {
-      part: "report",
-      view: "reports",
-      title,
-      ...(jobUnavailable ? { note: "Its Workflow could not be asked just now: this is how the report stood when it last changed." } : {}),
-      state: reportState(shown.stage),
-      words,
-      progress: { done: shown.months_read, of: shown.period.months, counts: "months read" },
-      figures: totals
-        ? [
-            { label: "Revenue", value: totals.revenue, unit: "rupees" },
-            { label: "Orders", value: totals.orders, unit: "orders" },
-            { label: "Units", value: totals.units, unit: "units" },
-            { label: "Average order", value: totals.averageOrderValue, unit: "rupees" },
-          ]
-        : [],
-    },
-    line: `${title}: ${words}`,
-  };
-}
-
-async function events(db: Database, context: Context, limit: number): Promise<Filled> {
-  const found = await recentEvents(db, context.tenant.orgId, null, limit);
-  const title = VIEW_TITLES.recent_events;
-  const columns: TablePart["columns"] = [
-    { key: "when", label: "When", kind: "text" },
-    { key: "what", label: "What happened", kind: "text" },
-  ];
-  const rows = found.map((event) => {
-    const line = lineOf(event);
-    return { when: `${event.timestamp.slice(0, 10)} ${event.timestamp.slice(11, 16)} UTC`, what: line.replace(/^- [^:]+ UTC: /, "") };
-  });
-  return {
-    panel: { part: "table", view: "recent_events", title, columns, rows, more: 0, empty: "Nothing happened in the last 7 days." },
-    line: rows.length === 0 ? `${title}: nothing in the last 7 days.` : `${title}: ${rows.map((row) => `${row.when}, ${row.what}`).join(" ")}`,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Filling a dashboard
 // ---------------------------------------------------------------------------
@@ -467,7 +368,7 @@ async function events(db: Database, context: Context, limit: number): Promise<Fi
  * the request (rangeOf in periods.ts).
  */
 export async function fillDashboard(tenant: TenantContext, request: DashboardRequest, range: DateRange, today: Date): Promise<{ dashboard: Dashboard; text: string }> {
-  // A dashboard of the person's work in progress (the draft, imports, reports, events, the forecast) reads no time: it has no period before either.
+  // A dashboard of the person's work in progress (the draft, the forecast) reads no time: it has no period before either.
   const usesTime = request.panels.some((panel) => TIME_VIEWS.has(panel.show));
   const before = usesTime ? previousOf(request.when, range, today) : null;
   const period = request.when.from_date !== undefined || request.when.to_date !== undefined ? null : (request.when.period ?? "all_time");
@@ -486,9 +387,8 @@ export async function fillDashboard(tenant: TenantContext, request: DashboardReq
   const context: Context = { tenant, range, before, beforeWords, today, draft };
 
   // 2. Every database view, in one transaction.
-  let newestReport: ReportRow | null = null;
-  const filled = await forTenant(tenant, async (db) => {
-    const out: (Filled | "reports")[] = [];
+  const panels = await forTenant(tenant, async (db) => {
+    const out: Filled[] = [];
     for (const panel of request.panels) {
       const limit = Math.min(panel.limit ?? USUAL_ROWS[panel.show] ?? MOST_ROWS_IN_A_PANEL, MOST_ROWS_IN_A_PANEL);
       const as = panel.as ?? "chart";
@@ -519,36 +419,10 @@ export async function fillDashboard(tenant: TenantContext, request: DashboardReq
         case "my_draft":
           out.push(await myDraft(db, context));
           break;
-        case "my_imports":
-          out.push(await myImport(db, context));
-          break;
-        case "reports":
-          newestReport = (await reportsOf(db, tenant.orgId, 1))[0] ?? null;
-          out.push("reports");
-          break;
-        case "recent_events":
-          out.push(await events(db, context, limit));
-          break;
       }
     }
     return out;
   });
-
-  // 3. The newest report's job, after the transaction.
-  let reportFilled: Filled | null = null;
-  if (filled.includes("reports")) {
-    let row: ReportRow | null = newestReport;
-    let jobUnavailable = false;
-    if (row) {
-      try {
-        row = (await withItsJob(tenant, row)).row;
-      } catch {
-        jobUnavailable = true;
-      }
-    }
-    reportFilled = reportPanel(context, row, jobUnavailable);
-  }
-  const panels = filled.map((item) => (item === "reports" ? (reportFilled as Filled) : item));
 
   const window = {
     ...shownDates(range),

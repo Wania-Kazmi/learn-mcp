@@ -1,11 +1,10 @@
 // Custom spans (step 17): what Cloudflare's traces cannot see by themselves.
 //
 // WHY. With tracing on (observability.traces in wrangler.jsonc), Cloudflare
-// traces each request and, on its own, every fetch, D1 query, KV read or
-// write, Durable Object call, queue send and rate limit check. It does not
-// see Postgres through Hyperdrive (a TCP socket), the Workflow, or Workers AI.
-// A span is put around each of those here, and one around every tool call,
-// so that one trace shows where a slow or failed call spent its time.
+// traces each request and, on its own, every fetch, D1 query, Durable Object
+// call and rate limit check. It does not see Postgres through Hyperdrive (a
+// TCP socket). A span is put around that here, and one around every tool
+// call, so that one trace shows where a slow or failed call spent its time.
 //
 // WHAT A SPAN HOLDS. Names and ids only, the same as a log line (see
 // tool-call.ts): the tool, the company key, the user id, the outcome, counts.

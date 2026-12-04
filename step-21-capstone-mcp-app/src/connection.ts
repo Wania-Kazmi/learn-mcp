@@ -10,17 +10,11 @@
 // that cannot skip row-level security (see db/migrations/0007_server_role.sql).
 // So the deployed Worker has no way to connect as anybody else.
 //
-// THERE IS MORE THAN ONE DATABASE NOW. Most companies share one. An
-// enterprise company has a database of its own, behind a Hyperdrive
-// configuration of its own (see TENANCY.md). Which one to open is decided by
-// the tenant router, never here and never by a tool.
-//
 // ONLY for-tenant.ts MAY IMPORT THIS FILE. A query sent on a connection that
 // forTenant did not prepare runs with no company set, and a test fails if any
 // other file opens one.
 
 import { Client } from "pg";
-import type { DatabaseName } from "./tenant";
 
 /** A borrowed connection. It runs statements one after another, and is closed once. */
 export type Connection = {
@@ -45,19 +39,6 @@ const CONNECT_TIME_LIMIT_MS = 5_000;
 const ANSWER_TIME_LIMIT_MS = 10_000;
 
 /**
- * The address of one database's Hyperdrive. Every database on the list in
- * tenant.ts has a line here, and the compiler complains when one is missing.
- */
-export function addressOf(env: Env, database: DatabaseName): string {
-  switch (database) {
-    case "HYPERDRIVE":
-      return env.HYPERDRIVE.connectionString;
-    case "HYPERDRIVE_DEDICATED_1":
-      return env.HYPERDRIVE_DEDICATED_1.connectionString;
-  }
-}
-
-/**
  * What a connection is for: a tool's or a job's own work, or writing one row
  * of the audit log (step 16, see audit.ts). The server treats both the same.
  * The label is there for the tests, which check exactly what a tool sends to
@@ -65,10 +46,10 @@ export function addressOf(env: Env, database: DatabaseName): string {
  */
 export type ConnectionPurpose = "work" | "audit";
 
-/** Borrows a connection to one database from its Hyperdrive. */
-export async function openConnection(env: Env, database: DatabaseName, _purpose: ConnectionPurpose = "work"): Promise<Connection> {
+/** Borrows a connection to the database from Hyperdrive. */
+export async function openConnection(env: Env, _purpose: ConnectionPurpose = "work"): Promise<Connection> {
   const client = new Client({
-    connectionString: addressOf(env, database),
+    connectionString: env.HYPERDRIVE.connectionString,
     connectionTimeoutMillis: CONNECT_TIME_LIMIT_MS,
     query_timeout: ANSWER_TIME_LIMIT_MS,
   });

@@ -25,8 +25,8 @@ import { onlyTakes } from "./tool-inputs";
 export const MOST_AUDIT_ROWS = 50;
 const USUAL_AUDIT_ROWS = 20;
 
-/** The actions a row can name: every tool, and the two events methods that change a webhook subscription. */
-const ACTIONS = [...Object.keys(TOOL_SCOPES), "events/subscribe", "events/unsubscribe"].sort() as [string, ...string[]];
+/** The actions a row can name: every tool. */
+const ACTIONS = Object.keys(TOOL_SCOPES).sort() as [string, ...string[]];
 
 const CONFIRMED_WORDS: Record<string, string> = { form: " (the person confirmed in a form)", two_calls: " (confirmed in two calls)" };
 
@@ -54,8 +54,8 @@ const entryShape = z.object({
   person: z.string().describe("The person's name, or their user id when they no longer have an account."),
   user_id: z.string(),
   app: z.string().describe("The app the person used: the id of the app their token was given to."),
-  action: z.string().describe("The tool, or the events method."),
-  target: z.string().nullable().describe("What the call acted on: an order number, a report, an import, a policy document, a member's user id. Null when there is nothing to name."),
+  action: z.string().describe("The tool."),
+  target: z.string().nullable().describe("What the call acted on: an order number, a member's user id. Null when there is nothing to name."),
   outcome: z.enum(["ok", "refused", "limited", "failed", "asked_to_confirm", "declined"]),
   confirmed_with: z
     .enum(["form", "two_calls"])
@@ -68,10 +68,10 @@ export function registerAuditTools(server: McpServer, tenant: TenantContext): vo
     "list_audit_log",
     {
       title: "Audit log",
-      description: `Show who did what in the signed-in user's company, newest first: every tool call and every change to a webhook subscription, with the person, the app they used, the tool, what it acted on (an order number, a report, an import, a member's user id), when, and how it ended. Only an admin of the company may use it. It never shows what a call was sent or what it answered. Up to ${MOST_AUDIT_ROWS} rows a page; send nextCursor back as cursor for the next page. Set action to see the calls of one tool only. It always shows the company the user connected as.`,
+      description: `Show who did what in the signed-in user's company, newest first: every tool call, with the person, the app they used, the tool, what it acted on (an order number, a member's user id), when, and how it ended. Only an admin of the company may use it. It never shows what a call was sent or what it answered. Up to ${MOST_AUDIT_ROWS} rows a page; send nextCursor back as cursor for the next page. Set action to see the calls of one tool only. It always shows the company the user connected as.`,
       inputSchema: z.strictObject(
         {
-          action: z.enum(ACTIONS, { error: "action must be the name of one of this server's tools, or events/subscribe or events/unsubscribe." }).optional().describe("Only the rows of this tool. Leave it out for every tool."),
+          action: z.enum(ACTIONS, { error: "action must be the name of one of this server's tools." }).optional().describe("Only the rows of this tool. Leave it out for every tool."),
           limit: z
             .number({ error: `limit must be a whole number from 1 to ${MOST_AUDIT_ROWS}.` })
             .int(`limit must be a whole number from 1 to ${MOST_AUDIT_ROWS}.`)

@@ -20,7 +20,6 @@ A review only reads. Do not record, change or remove anything while you prepare 
 - **The user named a month.** Use its first and its last day as `from_date` and `to_date`.
 - **The user asked about a quarter.** Use `period: "last_quarter"` for the last full calendar quarter, or the quarter's first and last day.
 - **The user did not say.** Review the last full calendar month: `period: "last_month"`. The server knows today's date, so do not work the dates out yourself.
-- **An event named it.** When the review starts from a `sales.threshold_reached` event, delivered to the chat app or listed by `list_recent_events`, review the event's month. The event says that the month's sales reached the company's monthly sales target: say so, and take the figures from the tools, because the month's sales may have grown since the event. In a chat app that supports MCP Tasks, offer `generate_sales_report` with `from_month` and `to_month` set to that month, for the full report.
 
 Say in your first sentence which month or quarter you reviewed.
 

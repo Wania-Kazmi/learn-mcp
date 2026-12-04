@@ -8,8 +8,8 @@
 // tool here, it takes no company and no person: both come from the verified
 // token, and the views read only through forTenant.
 //
-// It only reads. Recording an order, approving a report or importing stay
-// with their own tools and their own checks: a dashboard is for looking.
+// It only reads. Recording an order stays with its own tool and its own
+// checks: a dashboard is for looking.
 
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -33,8 +33,8 @@ const PANELS_HELP = `panels must hold 1 to ${MOST_PANELS} views.`;
 export const DASHBOARD_DESCRIPTION = [
   "Show a sales dashboard of the signed-in user's company: one to four panels, chosen from a fixed list of views, which the server fills with the company's own figures. In an app that shows screens it appears as a dashboard on screen, with KPI cards, charts and tables.",
   "Use it when the person asks how the company did over a time (an overview), how a time compares with the one before, for a sales forecast, for revenue by category or by city, for the slowest-selling products, or for several of these at once, such as their own work at a glance.",
-  "Do not use it for one breakdown by month, by product or by customer: get_sales_summary draws that chart. To browse orders use list_orders, to follow one report use get_report_status, and to record an order use open_order_form.",
-  "The views: totals (revenue, orders, units and average order, each with its change against the period before); by_month, by_product, by_customer, by_category and by_city (a chart, or a table with as); forecast (the next 3 months, estimated from the last 12 complete months whatever the period: an estimate, not a promise); slow_products (fewest units first); recent_orders; my_draft (the person's draft order); my_imports (their newest import); reports (the company's newest sales report); recent_events (the last 7 days).",
+  "Do not use it for one breakdown by month, by product or by customer: get_sales_summary draws that chart. To browse orders use list_orders, and to record an order use open_order_form.",
+  "The views: totals (revenue, orders, units and average order, each with its change against the period before); by_month, by_product, by_customer, by_category and by_city (a chart, or a table with as); forecast (the next 3 months, estimated from the last 12 complete months whatever the period: an estimate, not a promise); slow_products (fewest units first); recent_orders; my_draft (the person's draft order).",
   'Choose the time with period ("last_quarter" is the calendar quarter before this one) or with from_date and to_date. Amounts are in rupees. Every figure comes from the database, never from you.',
 ].join(" ");
 

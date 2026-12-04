@@ -1,24 +1,22 @@
 // The dashboard (step 19), across companies: can any view of one company's
-// dashboard ever show anything of another company, on the shared tables or
-// in a company's own database, or of another person in the same company?
+// dashboard ever show anything of another company, or of another person in
+// the same company?
 //
-// Two companies: Alpha on the shared tables, and Bravo, an enterprise company
-// with a database of its own. The shared database also holds a stale copy of
-// Bravo's rows (a trap: a wrong route would read it). The dashboard takes no
+// Two companies in the same tables: Alpha and Bravo. The dashboard takes no
 // company: every view is filled inside the caller's own transaction.
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DASHBOARD_VIEWS, type Dashboard, dashboardSchema } from "../../src/widget-contract";
 import { memberOf } from "../../test/companies";
 import { mcpClient, textOf } from "../../test/mcp";
-import { DEDICATED, opened, withoutRowLevelSecurity } from "../../test/sales-db";
-import { ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_ONLY, BRAVO_REVENUE, type User, WRONG_DATABASE, sharedAndDedicated } from "./two-companies";
+import { opened, withoutRowLevelSecurity } from "../../test/sales-db";
+import { ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_ONLY, BRAVO_REVENUE, type User, alphaAndBravo } from "./two-companies";
 
 let alpha: User;
 let bravo: User;
 
 beforeAll(async () => {
-  ({ alpha, bravo } = await sharedAndDedicated());
+  ({ alpha, bravo } = await alphaAndBravo());
 });
 
 /** Every view of the catalog, in dashboards of four, as many rows as a panel holds: the dashboards and all their text. */
@@ -50,26 +48,23 @@ describe("every view of the dashboard, across companies", () => {
 
     expect(alphaSaw).not.toMatch(BRAVO_ONLY);
     expect(bravoSaw).not.toMatch(ALPHA_ONLY);
-    // Nor the rows of a database the company does not use.
-    expect(alphaSaw).not.toMatch(WRONG_DATABASE);
-    expect(bravoSaw).not.toMatch(WRONG_DATABASE);
-    // And each its own sales, to the rupee: Bravo's from its own database, never the stale copy in the shared one.
+    // And each its own sales, to the rupee.
     expect(revenueOf(ofAlpha.dashboards)).toBe(ALPHA_REVENUE);
     expect(revenueOf(ofBravo.dashboards)).toBe(BRAVO_REVENUE);
   });
 
-  it("reads an enterprise company's dashboard from its own database only, once for each call", async () => {
+  it("fills a dashboard on one connection, in one transaction, for each call", async () => {
     const start = opened.length;
     await everyView(bravo);
-    expect(opened.slice(start)).toEqual([DEDICATED, DEDICATED, DEDICATED, DEDICATED]);
+    // One call for every four views, and one connection for each call.
+    expect(opened.slice(start)).toHaveLength(Math.ceil(DASHBOARD_VIEWS.length / 4));
   });
 
   it("keeps to the caller's company with row-level security out of the way", async () => {
-    // As the owner, the database hides nothing: only the queries' own "where org_id = $1" keeps Bravo's stale copy out.
+    // As the owner, the database hides nothing: only the queries' own "where org_id = $1" keeps Bravo's rows out.
     const { dashboards, text } = await withoutRowLevelSecurity(() => everyView(alpha));
     const saw = JSON.stringify(dashboards) + text;
     expect(saw).not.toMatch(BRAVO_ONLY);
-    expect(saw).not.toMatch(WRONG_DATABASE);
     expect(revenueOf(dashboards)).toBe(ALPHA_REVENUE);
   });
 });
@@ -80,7 +75,7 @@ describe("a person's own work, inside one company", () => {
     const colleague = await memberOf(alpha, "Alpha Admin");
 
     const draftOf = async (who: { accessToken: string }) => {
-      const reply = await mcpClient(who.accessToken).callTool("show_dashboard", { panels: [{ show: "my_draft" }, { show: "my_imports" }] });
+      const reply = await mcpClient(who.accessToken).callTool("show_dashboard", { panels: [{ show: "my_draft" }] });
       expect(reply.result.isError, textOf(reply)).toBeFalsy();
       return dashboardSchema.parse(reply.result.structuredContent);
     };
@@ -90,6 +85,5 @@ describe("a person's own work, inside one company", () => {
     expect(JSON.stringify(admins.panels[0])).toContain(ALPHA_OWN.product);
     expect(theirs.panels[0]).toMatchObject({ part: "table", rows: [], empty: "You have no draft order. add_to_draft starts one." });
     expect(JSON.stringify(theirs)).not.toContain(ALPHA_OWN.product);
-    expect(theirs.panels[1]).toMatchObject({ part: "report", state: "none" });
   });
 });

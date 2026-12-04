@@ -38,13 +38,9 @@ const ABOUT: Record<ScreenName, { name: string; description: string }> = {
   "orders-table": { name: "Orders table", description: "A table of the company's orders, with a button for the next page. It is the screen of list_orders." },
   "sales-chart": { name: "Sales chart", description: "Sales totals, and a bar for each month, product or customer. It is the screen of get_sales_summary." },
   "order-form": { name: "Order form", description: "A form to enter a new order and record it with create_order. It is the screen of open_order_form." },
-  "task-status": {
-    name: "Task status",
-    description: "A sales report's progress while it is made, and then the report: its totals, a bar for each month, and the best products and customers. It is the screen of generate_sales_report, start_sales_report and get_report_status.",
-  },
   dashboard: {
     name: "Dashboard",
-    description: "One to four panels the model chose and the server filled with the company's own figures: KPI cards with the change against the period before, charts, tables, and how a report or an import stands. It is the screen of show_dashboard.",
+    description: "One to four panels the model chose and the server filled with the company's own figures: KPI cards with the change against the period before, charts and tables. It is the screen of show_dashboard.",
   },
   "my-plan": {
     name: "Your plan",

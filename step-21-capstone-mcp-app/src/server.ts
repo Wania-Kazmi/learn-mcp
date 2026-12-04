@@ -8,14 +8,7 @@ import { registerDashboard } from "./dashboard-tool";
 import { registerPlanTools } from "./plan-tools";
 import { registerMemberTools } from "./members";
 import { registerDraftTools } from "./draft-tools";
-import { registerEventMethods } from "./event-methods";
-import { registerEventTools } from "./event-tools";
-import { EVENTS_EXTENSION } from "./events";
-import { registerImportTools } from "./import-tools";
-import { registerReportTools } from "./report-tools";
-import { TASKS_EXTENSION, registerReportTasks } from "./report-tasks";
 import { registerPlaybookTools } from "./playbook-tools";
-import { registerSearchTools } from "./search-tools";
 import { registerOrderTools } from "./order-tools";
 import { registerSalesTools } from "./sales-tools";
 import { registerSettingsTools } from "./settings-tools";
@@ -62,14 +55,10 @@ export function createServer(tenant: TenantContext): McpServer {
     },
     {
       // MCP Apps is an extension to MCP: screens that a chat app shows in the
-      // conversation. Tasks (step 14) is another: a slow tool answers with a
-      // task to follow. Events (step 15) is a third: a chat app subscribes to
-      // what happens in the company. A chat app only uses an extension when
-      // both sides say they support it, and this is where the server says so.
-      // (Skills says so itself when it is attached below.) Events' empty
-      // settings say that this server sends no notice when its list of event
-      // types changes: it never does.
-      capabilities: { extensions: { [EXTENSION_ID]: {}, [TASKS_EXTENSION]: {}, [EVENTS_EXTENSION]: {} } },
+      // conversation. A chat app only uses an extension when both sides say
+      // they support it, and this is where the server says so. (Skills says
+      // so itself when it is attached below.)
+      capabilities: { extensions: { [EXTENSION_ID]: {} } },
       // A few words every chat app gets about this server. They name the two
       // skills by address, so a chat app that can load a skill by its address
       // finds them even if it never asks for the list.
@@ -89,14 +78,8 @@ export function createServer(tenant: TenantContext): McpServer {
   registerCompanyTools(server, tenant); // which companies the person belongs to
   registerSettingsTools(server, tenant); // the company's own settings
   registerMemberTools(server, tenant); // for admins only: list, invite and remove members
-  registerSearchTools(server, tenant); // policies and products, found by meaning
   registerPlaybookTools(server, tenant); // the company's own playbook: read it, and for admins, set it
   registerDraftTools(server, tenant); // a draft order, built over several messages in the person's own Durable Object
-  registerImportTools(server, tenant); // for admins: import many orders from a CSV file, in the background, and see how far it has got
-  registerReportTools(server, tenant); // a sales report, made by a Workflow, published once an admin approves it
-  registerReportTasks(server, tenant); // the same report as an MCP task: tasks/get, tasks/update and tasks/cancel
-  registerEventMethods(server, tenant); // the company's events: events/list, events/poll, events/subscribe and events/unsubscribe
-  registerEventTools(server, tenant); // the same events as a plain tool, for chat apps without the Events extension
   registerAuditTools(server, tenant); // for admins: who did what in the company (step 16)
   registerPlanTools(server, tenant); // the company's plan and this month's units, and for admins the way to a bigger plan (step 20)
   registerScreens(server); // the pages of the screens, the same for everybody

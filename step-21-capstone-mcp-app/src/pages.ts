@@ -281,17 +281,17 @@ export function abilitiesFor(scopes: readonly string[] | null): { text: string; 
   // address names. (Without any scope in the address there is nothing to take from, and no box.)
   const choice = (scope: Scope) => (scopes === null ? {} : { choice: scope });
   const lines = [
-    ...(reads ? [{ text: "read your company's sales data and search its policies and its products, and, if you are its admin, see who belongs to it" }] : []),
+    ...(reads ? [{ text: "read your company's sales data, and, if you are its admin, see who belongs to it" }] : []),
     ...(writes
       ? [
           {
-            text: "record new orders, drafts and imports in your name, start sales reports, and send news of new orders to an address it chooses. It can <strong>not</strong> change or delete an order",
+            text: "record new orders and drafts in your name. It can <strong>not</strong> change or delete an order",
             ...choice("stockroom:write"),
           },
         ]
       : []),
     ...(manages
-      ? [{ text: "list, invite and remove the people in your company, change its settings, playbook and policy documents, publish its reports and read its audit log, if you are its admin", ...choice("stockroom:admin") }]
+      ? [{ text: "list, invite and remove the people in your company, change its settings and playbook and read its audit log, if you are its admin", ...choice("stockroom:admin") }]
       : []),
     ...(asked("profile") || asked("email") ? [{ text: "see your name and your email address" }] : []),
     ...(asked("offline_access") ? [{ text: "keep this access after you close this page, until you remove the connection in that app" }] : []),
@@ -502,7 +502,7 @@ export function noCompanyPage(userEmail: string): Response {
 }
 
 /** One plan, as the plans page shows it (step 20). */
-export type PlanToShow = Readonly<{ title: string; dollarsAMonth: number; unitsAMonth: number; backgroundWork: boolean; forWhom: string }>;
+export type PlanToShow = Readonly<{ title: string; dollarsAMonth: number; unitsAMonth: number; forWhom: string }>;
 
 /**
  * The page that only DESCRIBES the plans (step 20): what each includes and
@@ -513,12 +513,12 @@ export function plansPage(plans: readonly PlanToShow[]): Response {
   const items = plans
     .map(
       (plan) =>
-        `<li><strong>${escapeHtml(plan.title)}</strong>: ${plan.dollarsAMonth === 0 ? "free" : `$${plan.dollarsAMonth} a month`}, ${plan.unitsAMonth.toLocaleString("en-US")} units a month${plan.backgroundWork ? ", with bulk imports and sales reports" : ""}. For ${escapeHtml(plan.forWhom)}.</li>`,
+        `<li><strong>${escapeHtml(plan.title)}</strong>: ${plan.dollarsAMonth === 0 ? "free" : `$${plan.dollarsAMonth} a month`}, ${plan.unitsAMonth.toLocaleString("en-US")} units a month. For ${escapeHtml(plan.forWhom)}.</li>`,
     )
     .join("\n");
   const body = `
 <h1>Stockroom's plans</h1>
-<p>Every call to Stockroom uses units of the company's month: 1 for most, 2 for a summary, 5 for a search by meaning, 8 for a dashboard. A sales report uses 30 for each month it covers, and an import 1 for each 10 rows. The units start again on the first day of each month.</p>
+<p>Every call to Stockroom uses units of the company's month: 1 for most, 2 for a summary, 8 for a dashboard. The units start again on the first day of each month.</p>
 <ul>
 ${items}
 </ul>

@@ -78,9 +78,6 @@ describe("the views, filled with the caller's own figures", () => {
       slow_products: ["table"],
       recent_orders: ["table"],
       my_draft: ["table"],
-      my_imports: ["report"],
-      reports: ["report"],
-      recent_events: ["table"],
     };
     for (let start = 0; start < DASHBOARD_VIEWS.length; start += 4) {
       const views = DASHBOARD_VIEWS.slice(start, start + 4);
@@ -177,26 +174,16 @@ describe("the views, filled with the caller's own figures", () => {
 });
 
 describe("what the person has on the go", () => {
-  it("shows the person's own draft, priced today, and their newest import and report, or that there is none", async () => {
+  it("shows the person's own draft, priced today", async () => {
     const person = await userWithSampleData("Dashboard Drafter");
     await mcpClient(person.accessToken).callTool("add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 2 }] });
-    const dashboard = dashboardOf(await show({ panels: [{ show: "my_draft" }, { show: "my_imports" }, { show: "reports" }] }, person));
+    const dashboard = dashboardOf(await show({ panels: [{ show: "my_draft" }] }, person));
     const draft = panelOf(dashboard, "my_draft");
     if (draft.part !== "table") throw new Error("the draft is not a table");
     expect(draft.rows).toEqual([{ product: "Cooking Oil 5L", quantity: 2, unit_price: expect.any(Number), line_total: expect.any(Number) }]);
     expect(draft.note).toMatch(/^For Lahore Traders \(.+\)\. [\d,.]+ rupees at today's prices\. It is not an order yet: submit_draft records it\.$/);
-    expect(panelOf(dashboard, "my_imports")).toMatchObject({ part: "report", state: "none" });
     // Work in progress reads no time, so the dashboard names none, and compares with nothing.
     expect(dashboard.window).toMatchObject({ words: "as it stands now", before: null });
-    expect(panelOf(dashboard, "reports")).toMatchObject({ part: "report", state: "none" });
-  });
-
-  it("lists an order recorded a moment ago among what happened lately", async () => {
-    const person = await userWithSampleData("Dashboard Recorder");
-    const recorded = dataOf<{ order: { order_no: string } }>(await mcpClient(person.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }));
-    const events = panelOf(dashboardOf(await show({ panels: [{ show: "recent_events" }] }, person)), "recent_events");
-    if (events.part !== "table") throw new Error("the events are not a table");
-    expect(JSON.stringify(events.rows)).toContain(recorded.order.order_no);
   });
 
   it("turns a draft that cannot be read into a notice, and still shows the rest", async () => {
@@ -222,10 +209,9 @@ describe("a company with nothing yet", () => {
     expect(panelOf(first, "by_month")).toMatchObject({ part: "chart", bars: [], empty: "No sales in this time." });
     expect(panelOf(first, "slow_products")).toMatchObject({ part: "table", rows: [], empty: "The company has no products." });
     expect(panelOf(first, "recent_orders")).toMatchObject({ part: "table", rows: [], empty: "No orders in this time." });
-    const second = dashboardOf(await show({ panels: [{ show: "forecast" }, { show: "my_draft" }, { show: "recent_events" }] }, empty));
+    const second = dashboardOf(await show({ panels: [{ show: "forecast" }, { show: "my_draft" }] }, empty));
     expect(panelOf(second, "forecast")).toMatchObject({ part: "chart", bars: [] });
     expect(panelOf(second, "my_draft")).toMatchObject({ part: "table", rows: [], empty: "You have no draft order. add_to_draft starts one." });
-    expect(panelOf(second, "recent_events")).toMatchObject({ part: "table", rows: [], empty: "Nothing happened in the last 7 days." });
   });
 });
 

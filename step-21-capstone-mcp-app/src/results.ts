@@ -14,22 +14,6 @@ export function result(summary: string, data: Record<string, unknown>): ToolResu
   return { content: [{ type: "text", text: summary }], structuredContent: data };
 }
 
-/**
- * The first answer of a tool that runs as an MCP task (step 14): a handle that
- * the chat app follows with tasks/get, instead of the tool's result. Only a
- * chat app that says it supports the Tasks extension ever gets one.
- */
-export type TaskHandle = {
-  resultType: "task";
-  taskId: string;
-  status: "working" | "input_required" | "completed" | "failed" | "cancelled";
-  statusMessage?: string;
-  createdAt: string;
-  lastUpdatedAt: string;
-  ttlMs: number | null;
-  pollIntervalMs?: number;
-};
-
 /** An error result: it tells the model what went wrong and what to try next. */
 export function errorResult(message: string): ToolResult {
   return { isError: true, content: [{ type: "text", text: message }] };

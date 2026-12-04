@@ -21,7 +21,7 @@ import { whole } from "../format";
 import { type Host, useHost } from "../host";
 import { DataTable } from "../parts/data-table";
 import { KpiCards } from "../parts/kpi-cards";
-import { ProgressBar } from "../parts/report";
+import { ProgressBar } from "../parts/progress-bar";
 import { Notice, Shell } from "../ui";
 
 /** The words for how a paid plan stands, as a person reads them. */

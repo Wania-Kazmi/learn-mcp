@@ -21,7 +21,7 @@
 import { auditOf, recordAudit } from "./audit";
 import { COULD_NOT_ANSWER, DID_NOT_ANSWER, didNotAnswer, safeToLog } from "./failures";
 import type { InputRequiredResult } from "@modelcontextprotocol/server";
-import { type TaskHandle, type ToolResult, errorResult } from "./results";
+import { type ToolResult, errorResult } from "./results";
 import { type TenantContext, tenantKey } from "./tenant";
 import { type SpanLike, inSpan } from "./spans";
 import { LIMIT_NOT_CHECKED, checkWriteLimit } from "./write-limit";
@@ -70,25 +70,16 @@ export function runWriteTool<R extends ToolResult | InputRequiredResult = ToolRe
 }
 
 /**
- * Runs the work of a tool that writes, and that may answer with an MCP task
- * handle instead of its result (step 14). It is counted, logged and turned
- * into a message on failure like any other tool that writes.
- */
-export function runTaskTool(tool: string, tenant: TenantContext, work: () => Promise<ToolResult | TaskHandle>, messageFor: MessageFor = theDatabasesWords): Promise<ToolResult | TaskHandle> {
-  return run(tool, tenant, work, messageFor, true);
-}
-
-/**
  * Every tool call runs in a span of its own (step 17, see spans.ts): the tool, the company key, the person's id and
- * whether it writes, and at the end how it ended. Its database transactions, queue sends and Workflow calls are spans
- * inside it, so one trace shows where the call spent its time.
+ * whether it writes, and at the end how it ended. Its database transactions are spans inside it, so one trace shows
+ * where the call spent its time.
  */
-function run<R extends ToolResult | TaskHandle | InputRequiredResult>(tool: string, tenant: TenantContext, work: () => Promise<R>, messageFor: MessageFor, writes: boolean): Promise<R | ToolResult> {
+function run<R extends ToolResult | InputRequiredResult>(tool: string, tenant: TenantContext, work: () => Promise<R>, messageFor: MessageFor, writes: boolean): Promise<R | ToolResult> {
   const attributes = { "mcp.tool.name": tool, "stockroom.tenant": tenantKey(tenant), "enduser.id": tenant.userId, "mcp.request.id": tenant.requestId, "stockroom.writes": writes };
   return inSpan(`mcp tool ${tool}`, attributes, (span) => runCall(tool, tenant, work, messageFor, writes, span));
 }
 
-async function runCall<R extends ToolResult | TaskHandle | InputRequiredResult>(
+async function runCall<R extends ToolResult | InputRequiredResult>(
   tool: string,
   tenant: TenantContext,
   work: () => Promise<R>,

@@ -539,7 +539,7 @@ describe("when the database fails while a skill is asked for", () => {
       expect(pages).toContain("skill://monthly-sales-review/SKILL.md");
       expect(pages).not.toContain(PAGE);
       // The six screens (the sixth, the plan, from step 20).
-      expect(pages.filter((uri) => uri.startsWith("ui://"))).toHaveLength(6);
+      expect(pages.filter((uri) => uri.startsWith("ui://"))).toHaveLength(5);
       expect(JSON.stringify(listed)).not.toMatch(LEAKS);
       const line = failed.mock.calls.map((call) => String(call[0])).find((candidate) => candidate.includes('"event":"skill_list_incomplete"')) ?? "";
       expect(line).toContain('"method":"resources/list"');

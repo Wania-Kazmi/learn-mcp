@@ -49,29 +49,10 @@ const NAME_FIELD: Record<string, string> = {
   "tools/call": "name",
   "prompts/get": "name",
   "resources/read": "uri",
-  // The Tasks extension (step 14): every request about a task names it, so a load balancer can route it.
-  "tasks/get": "taskId",
-  "tasks/update": "taskId",
-  "tasks/cancel": "taskId",
-  // The Events extension (step 15): a request about a subscription names its event.
-  "events/poll": "name",
-  "events/stream": "name",
-  "events/subscribe": "name",
-  "events/unsubscribe": "name",
 };
-
-/** The extension a chat app names when it supports MCP Events (step 15). */
-export const EVENTS_EXTENSION = "io.modelcontextprotocol/events";
-
-/** The extension a chat app names when it supports MCP Tasks (step 14). */
-export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
 
 /** What a test client says about itself on every request. */
 export type ClientOptions = {
-  /** Say, in every request, that this client supports MCP Tasks, as Claude does. */
-  tasks?: boolean;
-  /** Say, in every request, that this client supports MCP Events. */
-  events?: boolean;
   /**
    * Say, in every request, that this client can show a form (MCP elicitation, form mode), as Claude does (step 16), or,
    * with "url", that it can also open a link for the person (URL mode, step 20).
@@ -126,9 +107,6 @@ function buildRequest(
         _meta: {
           "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
           "io.modelcontextprotocol/clientCapabilities": {
-            ...(options.tasks || options.events
-              ? { extensions: { ...(options.tasks ? { [TASKS_EXTENSION]: {} } : {}), ...(options.events ? { [EVENTS_EXTENSION]: {} } : {}) } }
-              : {}),
             ...(options.elicitation === "url" ? { elicitation: { form: {}, url: {} } } : options.elicitation ? { elicitation: {} } : {}),
           },
           "io.modelcontextprotocol/clientInfo": { name: "notes-test", version: "0.1.0" },

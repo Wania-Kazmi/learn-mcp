@@ -6,25 +6,24 @@
 // everything a screen asks for is an ordinary tool call, made by the chat app
 // with the signed-in user's own token and checked at the same front door.
 //
-// Two companies: Alpha on the shared tables, and Bravo, an enterprise
-// company with a database of its own. Each test acts as a screen of one of
-// them would, and tries to reach the other.
+// Two companies in the same tables: Alpha and Bravo. Each test acts as a
+// screen of one of them would, and tries to reach the other.
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { type OrderFormData, type OrdersPage, orderFormSchema, ordersPageSchema, recordedOrderSchema, salesSummarySchema } from "../../src/widget-contract";
 import { screenUri } from "../../src/widgets";
 import { dataOf, mcpClient, textOf } from "../../test/mcp";
-import { DEDICATED, opened, sql, withoutRowLevelSecurity } from "../../test/sales-db";
+import { opened, sql, withoutRowLevelSecurity } from "../../test/sales-db";
 import { read } from "../../widgets/answers";
 import { askAgain } from "../../widgets/chart";
 import { type Draft, problemsOf, toRecord } from "../../widgets/draft";
-import { ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, type User, WRONG_DATABASE, sharedAndDedicated } from "./two-companies";
+import { ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, type User, alphaAndBravo } from "./two-companies";
 
 let alpha: User;
 let bravo: User;
 
 beforeAll(async () => {
-  ({ alpha, bravo } = await sharedAndDedicated());
+  ({ alpha, bravo } = await alphaAndBravo());
 });
 
 const call = (user: User, tool: string, input: Record<string, unknown> = {}) => mcpClient(user.accessToken).callTool(tool, input);
@@ -49,23 +48,19 @@ describe("what a screen is handed", () => {
 
     expect(JSON.stringify(forAlpha)).not.toMatch(BRAVO_ONLY);
     expect(JSON.stringify(forBravo)).not.toMatch(ALPHA_ONLY);
-    // Nor a row that sits in the database the company does not use.
-    expect(JSON.stringify(forAlpha)).not.toMatch(WRONG_DATABASE);
-    expect(JSON.stringify(forBravo)).not.toMatch(WRONG_DATABASE);
     // Every name on Bravo's form carries Bravo's mark, except the one that is only Bravo's.
     for (const customer of forBravo.customers) expect(customer.name === BRAVO_OWN.customer || customer.name.endsWith("(bravo)"), customer.name).toBe(true);
   });
 
   it("the order form's own queries keep to the caller's company, with row-level security out of the way", async () => {
-    // The shared database also holds a stale copy of Bravo's rows. As the owner, the database hides nothing,
-    // so only the queries' own "where org_id = $1" keeps them off Alpha's form.
+    // The same tables hold Bravo's rows. As the owner, the database hides nothing, so only the queries' own
+    // "where org_id = $1" keeps them off Alpha's form.
     const form = await withoutRowLevelSecurity(() => formOf(alpha));
 
     expect(form.customers).toHaveLength(13);
     expect(form.products).toHaveLength(16);
     // A join that forgot the company would list a product once for each company's category of that id.
     expect(new Set(form.products.map((product) => product.name)).size).toBe(16);
-    expect(JSON.stringify(form)).not.toMatch(WRONG_DATABASE);
     expect(JSON.stringify(form)).not.toMatch(BRAVO_ONLY);
     // By a part of a name, too.
     const some = await withoutRowLevelSecurity(() => formOf(alpha, { customer: "Traders" }));
@@ -81,7 +76,7 @@ describe("what a screen is handed", () => {
     }
   });
 
-  it("the table and the chart: each company's own figures, from its own database", async () => {
+  it("the table and the chart: each company's own figures", async () => {
     const figures = async (user: User) => {
       const table = read((await call(user, "list_orders", { limit: 50 })).result, ordersPageSchema);
       const chart = read((await call(user, "get_sales_summary", { group_by: "customer", limit: 50 })).result, salesSummarySchema);
@@ -98,14 +93,13 @@ describe("what a screen is handed", () => {
     expect(JSON.stringify(forBravo)).not.toMatch(ALPHA_ONLY);
   });
 
-  it("the enterprise company's screens are fed from its own database only", async () => {
-    await call(bravo, "list_orders"); // the first call looks the route up
+  it("each call of a screen opens one connection, for one transaction", async () => {
     const start = opened.length;
     await call(bravo, "open_order_form");
     await call(bravo, "list_orders", { limit: 5 });
     await call(bravo, "get_sales_summary", { group_by: "month" });
 
-    expect(opened.slice(start)).toEqual([DEDICATED, DEDICATED, DEDICATED]);
+    expect(opened.slice(start)).toHaveLength(3);
   });
 });
 
@@ -126,7 +120,7 @@ describe("what a screen sends back", () => {
   it("an order for the other company's customer or product is not recorded", async () => {
     const counts = async () => [
       await sql("select count(*)::int as n from orders where org_id = $1", [alpha.orgId]),
-      await sql("select count(*)::int as n from orders where org_id = $1", [bravo.orgId], DEDICATED),
+      await sql("select count(*)::int as n from orders where org_id = $1", [bravo.orgId]),
     ];
     const before = await counts();
     const theirs = await formOf(bravo);
@@ -150,8 +144,10 @@ describe("what a screen sends back", () => {
     expect(await counts()).toEqual(before);
   });
 
-  it("an order from the form is recorded in the caller's company, in the caller's database, at the caller's prices", async () => {
-    for (const [user, own, database] of [[alpha, ALPHA_OWN, undefined], [bravo, BRAVO_OWN, DEDICATED]] as const) {
+  it("an order from the form is recorded in the caller's company, at the caller's prices", async () => {
+    const ordersOf = (orgId: string) => sql("select count(*)::int as n from orders where org_id = $1", [orgId]);
+    for (const [user, own, other] of [[alpha, ALPHA_OWN, bravo], [bravo, BRAVO_OWN, alpha]] as const) {
+      const othersBefore = await ordersOf(other.orgId);
       const form = await formOf(user);
       // The form names a customer by email, which it was given with the caller's own customers.
       const email = form.customers.find((customer) => customer.name === own.customer)?.email ?? "";
@@ -165,15 +161,15 @@ describe("what a screen sends back", () => {
       // The price is the one in the caller's own catalogue. The form sent none.
       expect(order.lines).toEqual([{ product: own.product, quantity: 2, unit_price: 5000, line_total: 10_000 }]);
 
-      // It is in the caller's company, in the caller's database, and nowhere else.
+      // It is in the caller's company, and the other company has not gained an order. (The number alone says
+      // nothing: order numbers are counted in each company on its own, so two companies can have the same one.)
       const here = "select count(*)::int as n from orders where org_id = $1 and order_no = $2";
-      expect(await sql(here, [user.orgId, order.order_no], database)).toEqual([{ n: 1 }]);
-      const elsewhere = database === DEDICATED ? undefined : DEDICATED;
-      expect(await sql("select count(*)::int as n from orders where order_no = $1 and ordered_on = $2::date and org_id <> $3", [order.order_no, order.ordered_on, user.orgId], elsewhere)).toEqual([{ n: 0 }]);
+      expect(await sql(here, [user.orgId, order.order_no])).toEqual([{ n: 1 }]);
+      expect(await ordersOf(other.orgId)).toEqual(othersBefore);
 
       // Clean up: the other suites count each company's orders.
-      await sql("delete from order_items where org_id = $1 and order_id in (select order_id from orders where org_id = $1 and order_no = $2)", [user.orgId, order.order_no], database);
-      await sql("delete from orders where org_id = $1 and order_no = $2", [user.orgId, order.order_no], database);
+      await sql("delete from order_items where org_id = $1 and order_id in (select order_id from orders where org_id = $1 and order_no = $2)", [user.orgId, order.order_no]);
+      await sql("delete from orders where org_id = $1 and order_no = $2", [user.orgId, order.order_no]);
     }
   });
 

@@ -11,8 +11,7 @@
 //
 // Anything else gets "Not found".
 //
-// Cloudflare also calls this Worker without a request: queue() below gets
-// the messages of a bulk import, in the background (see import-consumer.ts).
+// The Worker only answers requests: it has no queue and no scheduled work.
 //
 // NO REQUEST ENDS IN THE PLATFORM'S RAW ERROR PAGE. If showing a page fails,
 // the person gets this Worker's own page, which says to connect again. If
@@ -34,7 +33,6 @@ import { callLimitReached } from "./call-limit";
 import { KNOWN_METHODS, MOST_BODY_BYTES, SCOPES, SCOPE_WORDS, type Scope, TOOL_SCOPES, methodOf, scopeGranted, scopeNeeded, scopesOf } from "./scopes";
 import { describeRequest } from "./spans";
 import { lineFor, unrunCall } from "./unrun-calls";
-import { routerFor } from "./tenant-router";
 import { companiesOf, companyForConnection, currentRole } from "./companies";
 import { safeToLog } from "./failures";
 import { consentPage, invitationPage, invitationUnusablePage, messagePage, noCompanyPage, selectCompanyPage, signInPage } from "./pages";
@@ -43,16 +41,10 @@ import { verifyAccessToken } from "./token";
 
 import { checkoutCancelled, checkoutDone, showCheckout, showPlans } from "./billing-pages";
 import { stripeWebhook } from "./stripe-webhook";
-import { consumeDeadImports, consumeImports } from "./import-consumer";
-import { eventHeaderMismatch } from "./event-methods";
-import { consumeDeadEvents, consumeEvents } from "./event-queue";
-import { queueRole } from "./queue-roles";
 
 // The Durable Object class of this Worker. Cloudflare finds a class by the
 // name it is exported under from this file (see "migrations" in wrangler.jsonc).
 export { UserState } from "./user-state";
-// The Workflow that makes a year-end sales report (step 13). Cloudflare finds its class here, by the name in wrangler.jsonc.
-export { GenerateSalesReport } from "./sales-report-workflow";
 
 // Created once, when the Worker starts. It holds nothing about any request:
 // for each one it builds a new server for the caller that the door below verified.
@@ -172,27 +164,6 @@ export default {
       );
     }
   },
-
-  // The background work of bulk imports (step 12). Cloudflare calls this with
-  // a batch of messages from one of the two queues this Worker consumes (see
-  // "queues" in wrangler.jsonc).
-  async queue(batch) {
-    // By what the queue is for, so that each environment's own queues reach the same code (step 18, see queue-roles.ts).
-    switch (queueRole(batch.queue)) {
-      case "order-imports":
-        return consumeImports(batch);
-      case "order-imports-dlq":
-        return consumeDeadImports(batch);
-      // The deliveries of the company's events to webhook subscriptions (step 15).
-      case "events":
-        return consumeEvents(batch);
-      case "events-dlq":
-        return consumeDeadEvents(batch);
-    }
-    // A queue this Worker does not know. Its messages are left to be tried again, and the log says so.
-    console.error(JSON.stringify({ event: "queue_unknown", queue: batch.queue, messages: batch.messages.length }));
-    batch.retryAll();
-  },
 } satisfies ExportedHandler<Env>;
 
 /**
@@ -270,20 +241,7 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
   });
   if (!claims) return unauthorized(resource, "The access token is not valid for this server, or it has expired.");
 
-  let tenant: TenantContext | null;
-  try {
-    tenant = await resolveTenant(env.DB, claims, routerFor(env));
-  } catch (error) {
-    // The person and the company are known, but not where the company's data
-    // lives: the tenants table could not be read, or it names a database this
-    // server does not have. The call stops here. It is never answered from
-    // another database.
-    console.error(JSON.stringify({ event: "tenant_route_failed", ...safeToLog(error) }));
-    return Response.json(
-      { jsonrpc: "2.0", error: { code: -32603, message: "The server could not find where your company's data lives. Try again in a moment." }, id: null },
-      { status: 500 },
-    );
-  }
+  const tenant: TenantContext | null = await resolveTenant(env.DB, claims);
   if (!tenant) {
     // A real token, but its user has left the company it names. Signing in
     // again lets them choose only a company they belong to today.
@@ -325,11 +283,6 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
       return turnedAway("missing scope", insufficientScope(resource, needed));
     }
   }
-
-  // An events/* request must name its event in the Mcp-Name header too (step 15). The SDK checks this header for
-  // its own methods only, so the check is here, once the caller is known: a mismatch is answered with 400.
-  const mismatch = await eventHeaderMismatch(request);
-  if (mismatch) return mismatch;
 
   const started = Date.now();
   const response = await mcpHandler.fetch(request, {

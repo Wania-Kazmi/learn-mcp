@@ -2,7 +2,7 @@
 //
 // WHY. The limit of step 11 counts only the calls that change something, 20 a
 // minute. Reading is cheap one call at a time, but not in thousands: each is
-// a database query, and a search spends an embedding on Workers AI. One person
+// a database query. One person
 // (or one stolen token) sending reads in a loop would use up the Free plan's
 // daily allowances for every company. So every call to /mcp is counted too.
 //
@@ -21,10 +21,8 @@
 import { env } from "cloudflare:workers";
 import { type TenantContext, tenantKey } from "./tenant";
 
-/** Calls that cost more than one unit: those that spend an embedding, or add up many rows. */
+/** Calls that cost more than one unit: those that add up many rows. */
 export const CALL_WEIGHTS: Record<string, number> = {
-  search_sales_policy: 5,
-  find_products: 5,
   get_sales_summary: 2,
   answer_business_question: 2,
   // Up to four panels, each adding up as much as a summary.

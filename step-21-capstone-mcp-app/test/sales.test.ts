@@ -344,62 +344,48 @@ describe("how the tools present themselves", () => {
     // replaces settings or removes a member does, and says so.
     // Putting something on a draft and submitting a draft add as well: a
     // draft is the user's own note, and nothing of the company's is replaced.
-    // Starting a report adds one, and approving one moves it on to be published: nothing that was there is replaced.
-    const adds = ["create_order", "invite_member", "add_to_draft", "submit_draft", "bulk_import_orders", "start_sales_report", "generate_sales_report", "approve_report"];
-    // Loading a policy document replaces the earlier version of that document,
-    // setting a playbook replaces the lines that were there, and clearing a
+    const adds = ["create_order", "invite_member", "add_to_draft", "submit_draft"];
+    // Setting a playbook replaces the lines that were there, and clearing a
     // draft removes it.
-    const changes = ["update_company_settings", "remove_member", "add_policy_document", "update_company_playbook", "clear_draft"];
+    const changes = ["update_company_settings", "remove_member", "update_company_playbook", "clear_draft"];
     // Starting an upgrade changes nothing here: it makes a link to Stripe's page, outside this server, where the person
     // may pay (step 20). Asking twice makes another link, which is harmless.
     const outside = ["upgrade_plan"];
     // A client may repeat these by itself: doing them twice ends where doing
     // them once does. It must never repeat the two that add a new record each time.
-    const safeToRepeat = [...changes, ...outside, "add_to_draft", "submit_draft", "bulk_import_orders", "start_sales_report", "generate_sales_report", "approve_report"];
+    const safeToRepeat = [...changes, ...outside, "add_to_draft", "submit_draft"];
 
     for (const tool of await client.listTools()) {
       const reads = !adds.includes(tool.name) && !changes.includes(tool.name) && !outside.includes(tool.name);
       expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: reads, destructiveHint: changes.includes(tool.name), openWorldHint: outside.includes(tool.name) });
       if (!reads) expect(tool.annotations?.idempotentHint, tool.name).toBe(safeToRepeat.includes(tool.name));
       expect(tool.title, tool.name).toBeTruthy();
-      // Every tool says what its structured content holds, but one: generate_sales_report may first answer with an MCP
-      // task handle, which has none, and McpServer refuses that answer from a tool that declares an output schema.
-      if (tool.name === "generate_sales_report") expect(tool.outputSchema, tool.name).toBeUndefined();
-      else expect(tool.outputSchema, tool.name).toBeTruthy();
+      // Every tool says what its structured content holds.
+      expect(tool.outputSchema, tool.name).toBeTruthy();
     }
   });
 
-  it("has the twenty-eight tools of step 14, the one of step 15, the dashboard of step 19 and the plan's two of step 20", async () => {
+  it("has exactly these tools, and no other", async () => {
     const names = (await client.listTools()).map((tool) => tool.name).sort();
     expect(names).toEqual([
-      "add_policy_document",
       "add_to_draft",
       "answer_business_question",
-      "approve_report",
-      "bulk_import_orders",
       "clear_draft",
       "create_order",
       "describe_schema",
-      "find_products",
-      "generate_sales_report",
       "get_company_playbook",
       "get_company_settings",
-      "get_import_status",
       "get_my_plan",
       "get_order",
-      "get_report_status",
       "get_sales_summary",
       "invite_member",
       "list_audit_log",
       "list_company_members",
       "list_my_companies",
       "list_orders",
-      "list_recent_events",
       "open_order_form",
       "remove_member",
-      "search_sales_policy",
       "show_dashboard",
-      "start_sales_report",
       "submit_draft",
       "update_company_playbook",
       "update_company_settings",

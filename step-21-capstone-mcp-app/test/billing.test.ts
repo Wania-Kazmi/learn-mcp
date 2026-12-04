@@ -12,25 +12,20 @@
 //     (tests/tenancy/billing.test.ts, with two companies);
 //   - the same event delivered twice changes the plan once;
 //   - an older event arriving after a newer one does not undo it;
-//   - twenty tool calls at once cannot go past the month's units;
-//   - a cancellation while an import or a report is queued stops the work at
-//     its next check, instead of finishing on a plan the company no longer has.
+//   - twenty tool calls at once cannot go past the month's units.
+// (Step 20 also stopped queued work when a plan ended. This product has no
+// work in the background: a plan that ends counts from the next call.)
 
-import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as billing from "../src/billing";
 import { checkoutLink, offersUpgrades } from "../src/billing-links";
-import { PLAN_NO_LONGER_INCLUDES } from "../src/import-consumer";
 import { nextPlanAfter } from "../src/plan-check";
-import { PLANS, importUnits, isLargeShare, monthOf, reportUnits, resetDayOf } from "../src/plans";
-import * as salesReports from "../src/sales-reports";
-import { PLAN_ENDED_FOR_REPORTS } from "../src/sales-report-workflow";
+import { PLANS, monthOf, resetDayOf } from "../src/plans";
 import { isTestModeKey, verifiedEvent } from "../src/stripe";
 import { tenantObjectName } from "../src/tenant";
 import { type User, memberOf, userWithSampleData } from "./companies";
 import { Browser } from "./connect";
-import { deliver, takeQueued } from "./import-queue";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { withTheRealPlanCheck } from "./plan-check";
 import { asOwnerAlone, sql } from "./sales-db";
@@ -84,21 +79,11 @@ const pathOf = (link: string) => {
 // ---------------------------------------------------------------------------
 
 describe("the plans", () => {
-  it("are Free, Pro and Team, each with its units, and only the paid ones include the background work", () => {
-    expect(PLANS.free).toMatchObject({ unitsAMonth: 300, backgroundWork: false, dollarsAMonth: 0 });
-    expect(PLANS.pro).toMatchObject({ unitsAMonth: 5_000, backgroundWork: true, dollarsAMonth: 29 });
-    expect(PLANS.team).toMatchObject({ unitsAMonth: 25_000, backgroundWork: true, dollarsAMonth: 99 });
+  it("are Free, Pro and Team, each with its units and its price", () => {
+    expect(PLANS.free).toMatchObject({ unitsAMonth: 300, dollarsAMonth: 0 });
+    expect(PLANS.pro).toMatchObject({ unitsAMonth: 5_000, dollarsAMonth: 29 });
+    expect(PLANS.team).toMatchObject({ unitsAMonth: 25_000, dollarsAMonth: 99 });
     expect([nextPlanAfter("free"), nextPlanAfter("pro"), nextPlanAfter("team")]).toEqual(["pro", "team", null]);
-  });
-
-  it("price a report by its months and an import by its rows, and ask first for a large share of the month", () => {
-    expect(reportUnits(12)).toBe(360);
-    expect(reportUnits(1)).toBe(30);
-    expect([importUnits(1), importUnits(10), importUnits(11), importUnits(500)]).toEqual([1, 1, 2, 50]);
-    // A year's report is 7% of Pro's month: asked first. It is under 2% of Team's: not asked.
-    expect(isLargeShare(360, "pro")).toBe(true);
-    expect(isLargeShare(360, "team")).toBe(false);
-    expect(isLargeShare(249, "pro")).toBe(false);
   });
 
   it("are priced the same in npm run stripe:setup, which makes Stripe's prices", () => {
@@ -176,82 +161,7 @@ describe("the plan check on every call", () => {
     for (const reply of refused) expect(textOf(reply)).toContain("units of its Free plan");
     expect(await unitsUsed(admin.orgId)).toBe(300);
   });
-
-  it("refuses bulk imports and sales reports on Free, and says the plan does not include them", async () => {
-    const admin = await userWithSampleData("Plan Free Reports");
-    const client = mcpClient(admin.accessToken);
-    for (const [tool, args] of [
-      ["start_sales_report", { year: 2026 }],
-      ["generate_sales_report", { from_month: "2026-01", to_month: "2026-03" }],
-      ["bulk_import_orders", { csv: "ordered_on,customer,product,quantity\n2026-11-02,Lahore Traders,Cooking Oil 5L,1" }],
-    ] as const) {
-      const reply = await client.callTool(tool, args);
-      expect(reply.result.isError, tool).toBe(true);
-      expect(textOf(reply), tool).toContain("Bulk imports and sales reports are not part of the Free plan, so nothing was done.");
-    }
-    expect(takeQueued()).toEqual([]);
-    expect(await unitsUsed(admin.orgId)).toBe(0);
-  });
-
-  it("asks first about a report that is a large share of the month, says what it costs, and spends it once", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      const admin = await userWithSampleData("Plan Report Cost");
-      await putOn(admin.orgId, "pro");
-      const client = mcpClient(admin.accessToken, { confirm: "ask" });
-      const asked = await client.callTool("start_sales_report", { year: 2026 });
-      expect(asked.result.isError).toBe(true);
-      const question = asked.result.structuredContent as { confirmation_needed?: boolean; confirmation?: string; what_happens?: string };
-      expect(question.confirmation_needed).toBe(true);
-      expect(question.what_happens).toContain("This report covers the 12 months of 2026, and uses 360 of your company's 5,000 units");
-      // Asking spent nothing: the call's own unit came back.
-      expect(await unitsUsed(admin.orgId)).toBe(0);
-
-      const done = await client.callTool("start_sales_report", { year: 2026, confirmation: question.confirmation });
-      expect(done.result.isError, textOf(done)).toBeFalsy();
-      // The call's unit and the report's 360.
-      expect(await unitsUsed(admin.orgId)).toBe(361);
-      const [run] = await reports.get();
-      await run?.waitForStepResult({ name: "save the report" });
-    } finally {
-      await reports.dispose();
-    }
-  });
-
-  it("does not ask on Team, where a year's report is a small share", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      const admin = await userWithSampleData("Plan Report Team");
-      await putOn(admin.orgId, "team");
-      const reply = await mcpClient(admin.accessToken, { confirm: "ask" }).callTool("start_sales_report", { year: 2026 });
-      expect(reply.result.isError, textOf(reply)).toBeFalsy();
-      expect(await unitsUsed(admin.orgId)).toBe(361);
-      const [run] = await reports.get();
-      await run?.waitForStepResult({ name: "save the report" });
-    } finally {
-      await reports.dispose();
-    }
-  });
-
-  it("names an import's cost in its question, and spends it once the import is confirmed", async () => {
-    const admin = await userWithSampleData("Plan Import Cost");
-    await putOn(admin.orgId, "pro");
-    const client = mcpClient(admin.accessToken, { confirm: "ask" });
-    const csv = "ordered_on,customer,product,quantity\n2026-11-02,Lahore Traders,Cooking Oil 5L,1\n2026-11-03,Lahore Traders,Cooking Oil 5L,2";
-    const asked = await client.callTool("bulk_import_orders", { csv });
-    const question = asked.result.structuredContent as { confirmation?: string; what_happens?: string };
-    expect(question.what_happens).toContain("The import uses 1 of your company's 5,000 units");
-    expect(await unitsUsed(admin.orgId)).toBe(0);
-    const done = await client.callTool("bulk_import_orders", { csv, confirmation: question.confirmation });
-    expect(done.result.isError, textOf(done)).toBeFalsy();
-    expect(await unitsUsed(admin.orgId)).toBe(2);
-    takeQueued();
-  });
 });
-
-// ---------------------------------------------------------------------------
-// Stripe's webhook
-// ---------------------------------------------------------------------------
 
 describe("Stripe's webhook", () => {
   let admin: User;
@@ -507,70 +417,13 @@ describe("paying, outside the chat", () => {
 
   it("describes the plans on a page with no checkout on it", async () => {
     const page = await (await new Browser().fetch("/plans")).text();
-    expect(page).toContain("Pro</strong>: $29 a month, 5,000 units a month, with bulk imports and sales reports");
+    expect(page).toContain("Pro</strong>: $29 a month, 5,000 units a month. For one sales team.");
     expect(page).not.toMatch(/checkout|<form|<button/i);
   });
 });
 
 // ---------------------------------------------------------------------------
 // A cancellation stops queued work
-// ---------------------------------------------------------------------------
-
-describe("a cancellation while work is queued", () => {
-  it("stops an import at its next message", async () => {
-    const admin = await userWithSampleData("Cancel Import");
-    const subscription = await putOn(admin.orgId, "pro");
-    const before = await sql("select count(*)::int as n from orders where org_id = $1", [admin.orgId]);
-    const started = await mcpClient(admin.accessToken).callTool("bulk_import_orders", { csv: "ordered_on,customer,product,quantity\n2026-11-02,Lahore Traders,Cooking Oil 5L,1" });
-    expect(started.result.isError, textOf(started)).toBeFalsy();
-    const importId = dataOf<{ import: { import_id: string } }>(started).import.import_id;
-    const messages = takeQueued();
-    expect(messages.length).toBeGreaterThan(0);
-
-    // The subscription ends before the queue delivers the rows.
-    expect((await sendStripeEvent(subscriptionEvent("deleted", subscription, "canceled", env.STRIPE_PRICE_PRO))).status).toBe(200);
-    await deliver(messages);
-
-    expect(await sql("select state, stopped_why from imports where org_id = $1 and import_id = $2::uuid", [admin.orgId, importId])).toEqual([{ state: "refused", stopped_why: PLAN_NO_LONGER_INCLUDES }]);
-    expect(await sql("select count(*)::int as n from orders where org_id = $1", [admin.orgId])).toEqual(before);
-  });
-
-  it("stops a report at its next step", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    const admin = await userWithSampleData("Cancel Report");
-    await putOn(admin.orgId, "team");
-    // The plan ends once the report's first month is read: from then on the database says Free.
-    let ended = false;
-    const realRead = salesReports.readMonth;
-    const reads = vi.spyOn(salesReports, "readMonth").mockImplementation(async (...args) => {
-      const read = await realRead(...args);
-      if (args[1] === admin.orgId) ended = true;
-      return read;
-    });
-    const realPlan = billing.readPlan;
-    const plans = vi.spyOn(billing, "readPlan").mockImplementation(async (orgId) => (ended && orgId === admin.orgId ? { plan: "free", status: "canceled", customer: null } : realPlan(orgId)));
-    try {
-      await reports.modifyAll(async (m) => {
-        await m.disableRetryDelays();
-      });
-      const reply = await mcpClient(admin.accessToken).callTool("start_sales_report", { year: 2026 });
-      expect(reply.result.isError, textOf(reply)).toBeFalsy();
-      const reportId = dataOf<{ report: { report_id: string } }>(reply).report.report_id;
-      const [run] = await reports.get();
-      await run?.waitForStatus("complete");
-      expect(await sql("select stage, stopped_why, months_read from sales_reports where org_id = $1 and report_id = $2::uuid", [admin.orgId, reportId])).toEqual([
-        { stage: "refused", stopped_why: PLAN_ENDED_FOR_REPORTS, months_read: 1 },
-      ]);
-    } finally {
-      reads.mockRestore();
-      plans.mockRestore();
-      await reports.dispose();
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The narrow lookups, as the role check sees them
 // ---------------------------------------------------------------------------
 
 describe("the webhook's narrow lookups", () => {

@@ -12,13 +12,11 @@ import { MyPlanScreen } from "./screens/my-plan";
 import { OrderForm } from "./screens/order-form";
 import { OrdersTable } from "./screens/orders-table";
 import { SalesChart } from "./screens/sales-chart";
-import { TaskStatus } from "./screens/task-status";
 
 const SCREEN = {
   "orders-table": OrdersTable,
   "sales-chart": SalesChart,
   "order-form": OrderForm,
-  "task-status": TaskStatus,
   dashboard: DashboardScreen,
   "my-plan": MyPlanScreen,
 } satisfies Record<ScreenName, () => unknown>;

@@ -5,9 +5,6 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { ServerFault } from "../../src/failures";
 import {
-  type Route,
-  SHARED_DATABASE,
-  envelopeOf,
   resolveTenant,
   tenantEnvelopeSchema,
   tenantFromEnvelope,
@@ -18,43 +15,30 @@ import {
 import { newUser } from "../../test/connect";
 import { tenantFor } from "../../test/sales-db";
 
-const shared: Route = { tier: "shared", database: SHARED_DATABASE };
-const dedicated: Route = { tier: "dedicated", database: "HYPERDRIVE_DEDICATED_1" };
-const always = (route: Route) => async () => route;
-
 const setRole = (userId: string, orgId: string, role: string) =>
   env.DB.prepare("UPDATE member SET role = ? WHERE userId = ? AND organizationId = ?").bind(role, userId, orgId).run();
 const removeFrom = (userId: string, orgId: string) =>
   env.DB.prepare("DELETE FROM member WHERE userId = ? AND organizationId = ?").bind(userId, orgId).run();
 
 describe("the tenant context", () => {
-  it("is built from the token's person and company, the database's role and the router's answer", async () => {
+  it("is built from the token's person and company, and the role the database holds", async () => {
     const user = await newUser("Context Admin");
-    const tenant = await resolveTenant(env.DB, { sub: user.userId, org_id: user.orgId, azp: "the-claude-app" }, always(shared), "request-0001");
+    const tenant = await resolveTenant(env.DB, { sub: user.userId, org_id: user.orgId, azp: "the-claude-app" }, "request-0001");
 
     expect(tenant).toEqual({
       orgId: user.orgId,
       userId: user.userId,
       role: "admin",
-      tier: "shared",
-      database: SHARED_DATABASE,
       app: "the-claude-app",
       requestId: "request-0001",
     });
     expect(tenantSchema.safeParse(tenant).success).toBe(true);
   });
 
-  it("gives an enterprise company its own database, and nothing else about the context changes", async () => {
-    const user = await newUser("Enterprise Admin");
-    const tenant = await resolveTenant(env.DB, { sub: user.userId, org_id: user.orgId, azp: "app" }, always(dedicated));
-
-    expect(tenant).toMatchObject({ orgId: user.orgId, role: "admin", tier: "dedicated", database: "HYPERDRIVE_DEDICATED_1" });
-  });
-
   it("makes a new id for every request", async () => {
     const user = await newUser("Request Admin");
     const claims = { sub: user.userId, org_id: user.orgId, azp: "app" };
-    const [one, two] = await Promise.all([resolveTenant(env.DB, claims, always(shared)), resolveTenant(env.DB, claims, always(shared))]);
+    const [one, two] = await Promise.all([resolveTenant(env.DB, claims), resolveTenant(env.DB, claims)]);
 
     expect(one?.requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(one?.requestId).not.toBe(two?.requestId);
@@ -66,27 +50,20 @@ describe("the tenant context", () => {
     const claims = { sub: user.userId, org_id: user.orgId, azp: "app", role: "admin" };
 
     await setRole(user.userId, user.orgId, "member");
-    expect((await resolveTenant(env.DB, claims, always(shared)))?.role).toBe("member");
+    expect((await resolveTenant(env.DB, claims))?.role).toBe("member");
     await setRole(user.userId, user.orgId, "owner");
-    expect((await resolveTenant(env.DB, claims, always(shared)))?.role).toBe("admin");
+    expect((await resolveTenant(env.DB, claims))?.role).toBe("admin");
   });
 
-  it("is refused for a person who was removed from the company, and the router is not even asked", async () => {
+  it("is refused for a person who was removed from the company", async () => {
     const user = await newUser("Removed Person");
     await removeFrom(user.userId, user.orgId);
-    let asked = false;
-    const tenant = await resolveTenant(env.DB, { sub: user.userId, org_id: user.orgId, azp: "app" }, async () => {
-      asked = true;
-      return shared;
-    });
-
-    expect(tenant).toBeNull();
-    expect(asked).toBe(false);
+    expect(await resolveTenant(env.DB, { sub: user.userId, org_id: user.orgId, azp: "app" })).toBeNull();
   });
 
   it("is refused for a company the person does not belong to", async () => {
     const [mine, theirs] = await Promise.all([newUser("Mine"), newUser("Theirs")]);
-    expect(await resolveTenant(env.DB, { sub: mine.userId, org_id: theirs.orgId, azp: "app" }, always(shared))).toBeNull();
+    expect(await resolveTenant(env.DB, { sub: mine.userId, org_id: theirs.orgId, azp: "app" })).toBeNull();
   });
 
   it("is refused for a token with no company, no person, or ids that Better Auth never makes", async () => {
@@ -100,16 +77,15 @@ describe("the tenant context", () => {
       { sub: `${user.userId}\n`, org_id: user.orgId },
       { sub: user.userId, org_id: "x".repeat(65) },
     ]) {
-      expect(await resolveTenant(env.DB, claims, always(shared)), JSON.stringify(claims)).toBeNull();
+      expect(await resolveTenant(env.DB, claims), JSON.stringify(claims)).toBeNull();
     }
   });
 
-  it("cannot say 'shared' and name another database, or the other way round", () => {
+  it("holds nothing but the person, the company, the role, the app and the request", () => {
     const tenant = tenantFor("some-company");
     expect(tenantSchema.safeParse(tenant).success).toBe(true);
-    expect(tenantSchema.safeParse({ ...tenant, tier: "dedicated" }).success).toBe(false);
-    expect(tenantSchema.safeParse({ ...tenant, database: "HYPERDRIVE_DEDICATED_1" }).success).toBe(false);
-    expect(tenantSchema.safeParse({ ...tenant, database: "SOMEBODY_ELSES_DATABASE" }).success).toBe(false);
+    expect(Object.keys(tenant).sort()).toEqual(["app", "orgId", "requestId", "role", "userId"]);
+    expect(tenantSchema.safeParse({ ...tenant, role: "owner" }).success).toBe(false);
   });
 });
 
@@ -156,17 +132,12 @@ describe("tenantObjectName: one name for a person in a company", () => {
   });
 });
 
-describe("the tenant envelope, for work that runs later", () => {
-  it("carries the company, the person and the request, and nothing else", () => {
-    const tenant = tenantFor("acme-7", { userId: "u_42", role: "admin", requestId: "request-0042" });
-    expect(envelopeOf(tenant)).toEqual({ orgId: "acme-7", userId: "u_42", requestId: "request-0042" });
-  });
-
+describe("the tenant envelope, for work outside an MCP call", () => {
   it("refuses an envelope with anything added to it, such as a role", () => {
     const envelope = { orgId: "acme-7", userId: "u_42", requestId: "request-0042" };
     expect(tenantEnvelopeSchema.safeParse(envelope).success).toBe(true);
     expect(tenantEnvelopeSchema.safeParse({ ...envelope, role: "admin" }).success).toBe(false);
-    expect(tenantEnvelopeSchema.safeParse({ ...envelope, tier: "dedicated" }).success).toBe(false);
+    expect(tenantEnvelopeSchema.safeParse({ ...envelope, orgId2: "acme-8" }).success).toBe(false);
     expect(tenantEnvelopeSchema.safeParse({ orgId: "acme-7", userId: "u_42" }).success).toBe(false);
   });
 
@@ -174,21 +145,21 @@ describe("the tenant envelope, for work that runs later", () => {
     const user = await newUser("Later Admin");
     const envelope = { orgId: user.orgId, userId: user.userId, requestId: "request-0043" };
 
-    expect(await tenantFromEnvelope(env.DB, envelope, always(shared))).toMatchObject({ role: "admin", requestId: "request-0043", app: "background-work" });
+    expect(await tenantFromEnvelope(env.DB, envelope)).toMatchObject({ role: "admin", requestId: "request-0043", app: "background-work" });
 
     // Demoted while the work was waiting: the work sees a member.
     await setRole(user.userId, user.orgId, "member");
-    expect((await tenantFromEnvelope(env.DB, envelope, always(shared)))?.role).toBe("member");
+    expect((await tenantFromEnvelope(env.DB, envelope))?.role).toBe("member");
 
     // Removed while the work was waiting: there is no context, so the work must stop.
     await removeFrom(user.userId, user.orgId);
-    expect(await tenantFromEnvelope(env.DB, envelope, always(shared))).toBeNull();
+    expect(await tenantFromEnvelope(env.DB, envelope)).toBeNull();
   });
 
   it("is refused when it is not an envelope", async () => {
     const user = await newUser("Envelope Admin");
     for (const envelope of [null, "org:x", {}, { orgId: user.orgId, userId: user.userId, requestId: "request-0044", role: "admin" }]) {
-      expect(await tenantFromEnvelope(env.DB, envelope, always(shared)), JSON.stringify(envelope)).toBeNull();
+      expect(await tenantFromEnvelope(env.DB, envelope), JSON.stringify(envelope)).toBeNull();
     }
   });
 });

@@ -12,14 +12,13 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { OrderFormData, OrdersPage, RecordedOrder, ReportFigures, ReportScreenData, SalesSummary } from "../src/widget-contract";
+import type { OrderFormData, OrdersPage, RecordedOrder, SalesSummary } from "../src/widget-contract";
 import type { Arrived } from "./answers";
 import type { Looked } from "./draft";
 import type { Host } from "./host";
 import { Form, Receipt, Unsure } from "./screens/order-form";
 import { Table } from "./screens/orders-table";
 import { Chart } from "./screens/sales-chart";
-import { ReportView } from "./screens/task-status";
 import { Shell } from "./ui";
 
 const EVERYTHING = { callTools: true, tellModel: true, sendMessage: true, openLinks: true };
@@ -362,68 +361,5 @@ describe("the recorded order", () => {
     expect(html).toContain("This is a large sale for your company: it is over Rs 20,000.");
     // No threshold set: nothing is said.
     expect(draw(<Receipt order={{ ...recorded, largeSale: null, salesThreshold: null }} onAnother={() => {}} />)).not.toContain("large sale");
-  });
-});
-
-describe("the task status screen", () => {
-  const figures: ReportFigures = {
-    totals: { orders: 5, units: 50, revenue: 5000, averageOrderValue: 1000 },
-    months: [
-      { month: "2026-01", orders: 2, units: 20, revenue: 2000 },
-      { month: "2026-02", orders: 3, units: 30, revenue: 4000 },
-    ],
-    topProducts: [{ product: "Sugar 5kg", revenue: 3000 }],
-    otherProducts: { groups: 0, revenue: 0 },
-    topCustomers: [{ customer: "Lahore Traders", revenue: 5000 }],
-    otherCustomers: { groups: 0, revenue: 0 },
-  };
-  const year = { from: "2026-01", to: "2026-12", months: 12 };
-  const view = (data: ReportScreenData, can = EVERYTHING) => draw(<ReportView first={data} host={host<ReportScreenData>({ kind: "data", data }, can)} />);
-
-  it("shows how far a report being made has got, as a bar that a screen reader can read", () => {
-    const html = view({ report: { report_id: "r1", period: year, stage: "reading", months_read: 3 } });
-    expect(html).toContain("<h1>Sales report of 2026</h1>");
-    expect(html).toContain("Reading the orders: 3 of 12 months.");
-    expect(html).toContain('role="progressbar" aria-valuemin="0" aria-valuemax="12" aria-valuenow="3" aria-label="3 of 12 months read"');
-    expect(html).toContain('style="width:25%"');
-    expect(html).toContain("This screen shows the report as soon as it is made.");
-  });
-
-  it("sends the person to the chat where the chat app lets a screen call no tools", () => {
-    const html = view({ report: { report_id: "r1", period: year, stage: "starting", months_read: 0 } }, NOTHING);
-    expect(html).toContain("Ask in the chat how the report is doing.");
-    expect(html).not.toContain("as soon as it is made");
-  });
-
-  it("shows a made report: its totals, a bar for each month with its amount in words, and the best products and customers", () => {
-    // A task's result: the made report, with no stage.
-    const html = view({ report: { report_id: "r1", period: { from: "2025-07", to: "2026-02", months: 8 }, report: figures } });
-    expect(html).toContain("<h1>Sales report of Jul 2025 to Feb 2026</h1>");
-    expect(html).toContain("Made. An admin publishes it.");
-    expect(html).toContain("<dt>Revenue</dt><dd>Rs 5,000</dd>");
-    expect(times(html, '<span class="amount">Rs ')).toBe(4);
-    expect(html).toContain('<ol class="bars" aria-label="Revenue by month">');
-    expect(html).toContain("Feb 2026<small>3 orders</small>");
-    expect(html).toContain("<h2>Best products</h2>");
-    expect(html).toContain("Sugar 5kg <span class=\"amount\">Rs 3,000</span>");
-    expect(html).not.toContain('role="progressbar"');
-  });
-
-  it("shows why a report stopped, as an alert", () => {
-    const html = view({ report: { report_id: "r1", period: year, stage: "cancelled", stopped_why: "The person who asked for this report chose not to make it." } });
-    expect(html).toContain('<p class="notice problem" role="alert">The person who asked for this report chose not to make it.</p>');
-  });
-
-  it("says so when the company has no reports, and which of a list it shows", () => {
-    expect(view({ reports: [] })).toContain("Your company has no sales reports yet.");
-    const listed = view({ reports: [{ report_id: "r1", period: year, stage: "published", report: null }, { report_id: "r2", period: year, stage: "failed", stopped_why: "x" }] });
-    expect(listed).toContain("Approved and published.");
-    expect(listed).toContain("The newest of 2 reports.");
-  });
-
-  it("writes a product's name as text, whatever it holds", () => {
-    const html = view({ report: { report_id: "r1", period: year, report: { ...figures, topProducts: [{ product: "<img src=x onerror=alert(1)>", revenue: 1 }] } } });
-    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
-    expect(html).not.toContain("<img");
   });
 });

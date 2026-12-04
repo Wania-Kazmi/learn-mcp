@@ -14,7 +14,7 @@ describe("the cross-client test plan", () => {
     expect(tools.length).toBeGreaterThan(0);
     for (const tool of tools) expect(plan, tool.name).toContain(`\`${tool.name}\``);
     const screens = new Set(tools.map((tool) => screenOf(tool._meta?.ui?.resourceUri)).filter((screen) => screen !== null));
-    expect(screens.size).toBe(6);
+    expect(screens.size).toBe(5);
     for (const screen of screens) expect(plan, String(screen)).toContain(`**${screen}**`);
     expect(plan).toMatch(/\| # \| Do \| Expected \| claude\.ai \| Desktop \| ChatGPT \|/);
   });

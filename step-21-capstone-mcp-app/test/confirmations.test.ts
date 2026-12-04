@@ -3,7 +3,6 @@
 // chat app that can show one (MCP elicitation, multi round-trip), or else in
 // two calls. Each test checks what is refused, and that nothing was done.
 
-import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { type User, memberOf, userWithSampleData } from "./companies";
@@ -256,18 +255,6 @@ describe("a confirmation holds to what the person was asked about", () => {
     expect(await isMember(admin.orgId, member)).toBe(true);
   });
 
-  it("does not replace a policy document that was replaced again after the question", async () => {
-    const admin = await userWithSampleData("Confirm Document Changed");
-    expect((await mcpClient(admin.accessToken).callTool("add_policy_document", { document_id: "returns", title: "Returns", text: "1. Returns within a week." })).result.isError).toBeFalsy();
-    const mine = { document_id: "returns", title: "Returns", text: "1. No returns at all." };
-    const { confirmation } = dataOf<Asked>(await plainApp(admin).callTool("add_policy_document", mine));
-    // Somebody replaces it meanwhile, with their own yes.
-    expect((await mcpClient(admin.accessToken).callTool("add_policy_document", { document_id: "returns", title: "Returns", text: "1. Returns within a month." })).result.isError).toBeFalsy();
-    const reply = await plainApp(admin).callTool("add_policy_document", { ...mine, confirmation });
-    expect(textOf(reply)).toContain(SAME_CALL);
-    expect(await sql("select content from policy_passages where org_id = $1 and document_id = 'returns'", [admin.orgId])).toEqual([{ content: "Returns within a month." }]);
-  });
-
   it("writes settings only while they are as they were read: a change that lands in between is kept, and the caller is told", async () => {
     const admin = await userWithSampleData("Confirm Settings Meanwhile");
     const settings = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
@@ -282,23 +269,18 @@ describe("a confirmation holds to what the person was asked about", () => {
 });
 
 describe("every tool that removes, replaces or publishes asks first", () => {
-  it("asks before it changes settings, replaces the playbook or a policy document, clears a draft or imports, and does none of it meanwhile", async () => {
+  it("asks before it changes settings, replaces the playbook or clears a draft, and does none of it meanwhile", async () => {
     const admin = await userWithSampleData("Confirm Every Tool");
     const client = mcpClient(admin.accessToken);
-    // What is there to replace: settings, a playbook, a policy document and a draft. A first one of each replaces
+    // What is there to replace: settings, a playbook and a draft. A first one of each replaces
     // nothing, and asks nothing.
     expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 })).result.isError).toBeFalsy();
     expect((await plainApp(admin).callTool("update_company_playbook", { sales_targets: ["The first target"], product_terms: [], sign_off_steps: [], expected_version: 0 })).result.isError).toBeFalsy();
-    expect((await client.callTool("add_policy_document", { document_id: "returns", title: "Returns", text: "1. Returns within a week." })).result.isError).toBeFalsy();
     expect((await client.callTool("add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] })).result.isError).toBeFalsy();
-    const today = new Date().toISOString().slice(0, 10);
-
     const asks: [string, Record<string, unknown>, string][] = [
       ["update_company_settings", { currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50_000 }, "the currency from PKR to USD"],
       ["update_company_playbook", { sales_targets: ["A new target"], product_terms: [], sign_off_steps: [], expected_version: 1 }, "This replaces your company's playbook (version 1)"],
-      ["add_policy_document", { document_id: "returns", title: "Returns", text: "1. No returns." }, 'This replaces the policy document "Returns" (returns) and its 1 rule'],
       ["clear_draft", {}, "This deletes your draft order for Lahore Traders"],
-      ["bulk_import_orders", { csv: `ordered_on,customer,product,quantity\n${today},Lahore Traders,Cooking Oil 5L,1` }, "This imports the 1 row of the file as new orders"],
       ["invite_member", { email: "newcomer@example.com", role: "admin" }, "This invites newcomer@example.com to"],
     ];
     for (const [tool, args, what] of asks) {
@@ -309,43 +291,20 @@ describe("every tool that removes, replaces or publishes asks first", () => {
     // None of it happened.
     expect(dataOf<{ settings: { currency: string } }>(await client.callTool("get_company_settings")).settings.currency).toBe("PKR");
     expect(dataOf<{ playbook: { salesTargets: string[] } }>(await client.callTool("get_company_playbook")).playbook.salesTargets).toEqual(["The first target"]);
-    expect(await sql("select count(*)::int as n from policy_passages where org_id = $1 and document_id = 'returns'", [admin.orgId])).toEqual([{ n: 1 }]);
     expect(dataOf<{ draft: unknown }>(await client.callTool("view_draft")).draft).not.toBeNull();
-    expect(await sql("select count(*)::int as n from imports where org_id = $1", [admin.orgId])).toEqual([{ n: 0 }]);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?").bind(admin.orgId).first<{ n: number }>()).toEqual({ n: 0 });
   });
 
-  it("asks nothing when nothing would change, and nothing for a new policy document or for taking one product off a draft", async () => {
+  it("asks nothing when nothing would change, and nothing for taking one product off a draft", async () => {
     const admin = await userWithSampleData("Confirm Nothing To Ask");
     const client = plainApp(admin);
     for (const [tool, args] of [
       ["update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 }],
-      ["add_policy_document", { document_id: "fresh", title: "Fresh", text: "1. A new rule." }],
       ["add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }],
       ["clear_draft", { product: "Cooking Oil 5L" }],
     ] as const) {
       const reply = await client.callTool(tool, args);
       expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();
-    }
-  });
-
-  it("asks before it publishes a report, and the report waits for approval meanwhile", async () => {
-    const reports = await introspectWorkflow(env.SALES_REPORTS);
-    try {
-      const admin = await userWithSampleData("Confirm Publish");
-      const started = await mcpClient(admin.accessToken).callTool("start_sales_report", { year: 2026 });
-      const reportId = dataOf<{ report: { report_id: string } }>(started).report.report_id;
-      const [run] = await reports.get();
-      await run?.waitForStepResult({ name: "save the report" });
-
-      const first = await plainApp(admin).callTool("approve_report", { report_id: reportId });
-      expect(dataOf<Asked>(first).what_happens).toContain("This publishes the sales report of 2026");
-      expect(await sql("select stage from sales_reports where org_id = $1 and report_id = $2::uuid", [admin.orgId, reportId])).toEqual([{ stage: "waiting-approval" }]);
-      // With the person's yes, it is published, and the run ends.
-      expect((await mcpClient(admin.accessToken).callTool("approve_report", { report_id: reportId })).result.isError).toBeFalsy();
-      await run?.waitForStatus("complete");
-    } finally {
-      await reports.dispose();
     }
   });
 });

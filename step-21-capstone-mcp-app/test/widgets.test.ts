@@ -54,9 +54,6 @@ const SCREEN_OF = {
   list_orders: "orders-table",
   get_sales_summary: "sales-chart",
   open_order_form: "order-form",
-  generate_sales_report: "task-status",
-  start_sales_report: "task-status",
-  get_report_status: "task-status",
 } as const;
 
 let admin: User;
@@ -106,12 +103,12 @@ describe("what the server tells a chat app about its screens", () => {
     expect(resources.map((resource) => resource.uri)).toEqual(SCREENS.map(screenUri));
     for (const resource of resources) {
       expect(resource.mimeType, resource.uri).toBe(APP_PAGE);
-      expect(resource.uri, resource.uri).toMatch(/^ui:\/\/stockroom\/[0-9a-f]{10}\/(orders-table|sales-chart|order-form|task-status|dashboard|my-plan)\.html$/);
-      expect(resource.description, resource.uri).toMatch(/It is the screen of (list_orders|get_sales_summary|open_order_form|generate_sales_report, start_sales_report and get_report_status|show_dashboard|get_my_plan)\./);
+      expect(resource.uri, resource.uri).toMatch(/^ui:\/\/stockroom\/[0-9a-f]{10}\/(orders-table|sales-chart|order-form|dashboard|my-plan)\.html$/);
+      expect(resource.description, resource.uri).toMatch(/It is the screen of (list_orders|get_sales_summary|open_order_form|show_dashboard|get_my_plan)\./);
     }
   });
 
-  it("points eight tools at their screens, in the standard place and in the older one", async () => {
+  it("points five tools at their screens, in the standard place and in the older one", async () => {
     const tools = await client().ask<{ tools: Tool[] }>("tools/list");
     const withAScreen = tools.tools.filter((tool) => tool._meta?.ui?.resourceUri !== undefined || tool._meta?.["ui/resourceUri"] !== undefined);
 
@@ -119,9 +116,6 @@ describe("what the server tells a chat app about its screens", () => {
       list_orders: screenUri("orders-table"),
       get_sales_summary: screenUri("sales-chart"),
       open_order_form: screenUri("order-form"),
-      generate_sales_report: screenUri("task-status"),
-      start_sales_report: screenUri("task-status"),
-      get_report_status: screenUri("task-status"),
       show_dashboard: screenUri("dashboard"),
       // The plan screen (step 20).
       get_my_plan: screenUri("my-plan"),
@@ -197,9 +191,9 @@ describe("the page of a screen", () => {
     }
   });
 
-  it("is small enough to hand out, and the four differ only in the screen's name", async () => {
-    const [table, chart, form, status] = await pages();
-    for (const { uri, page } of [table, chart, form, status]) {
+  it("is small enough to hand out, and the first three differ only in the screen's name", async () => {
+    const [table, chart, form] = await pages();
+    for (const { uri, page } of [table, chart, form]) {
       expect(page.length, uri).toBeGreaterThan(300_000);
       // React and the MCP Apps library make up nearly all of it. A page much
       // larger than this means something heavy was added by mistake.
@@ -207,7 +201,6 @@ describe("the page of a screen", () => {
     }
     expect(table?.page.replace('data-screen="orders-table"', 'data-screen="X"')).toBe(chart?.page.replace('data-screen="sales-chart"', 'data-screen="X"'));
     expect(table?.page.replace('data-screen="orders-table"', 'data-screen="X"')).toBe(form?.page.replace('data-screen="order-form"', 'data-screen="X"'));
-    expect(table?.page.replace('data-screen="orders-table"', 'data-screen="X"')).toBe(status?.page.replace('data-screen="task-status"', 'data-screen="X"'));
   });
 
   it("carries the name of its own build in its address, so a changed page gets a new address", async () => {
@@ -709,7 +702,7 @@ describe("opening the order form", () => {
     expect(dataOf<OrderFormData>(reply).customers).toHaveLength(MOST_CHOICES);
     expect(MOST_IN_WORDS).toBe(25);
     expect(words).toContain("Customers to choose from (the first 25 by name of more than 200. Call open_order_form with a part of a customer's name to find one.):");
-    expect(words).toContain("Products to choose from, with today's list price in rupees (the first 25 by name of 200. find_products finds one by name.):");
+    expect(words).toContain("Products to choose from, with today's list price in rupees (the first 25 by name of 200. The form finds one by name.):");
     expect(words).toContain("Customer 0025");
     expect(words).not.toContain("Customer 0026");
     expect(words).toContain("Product 0025");
@@ -758,7 +751,7 @@ describe("opening the order form", () => {
 // ---------------------------------------------------------------------------
 
 describe("what the model is told, to choose the right screen", () => {
-  it("says, for each of the six tools, what appears on screen and when to use it", async () => {
+  it("says, for each tool with a screen, what appears on screen and when to use it", async () => {
     const tools = (await client().ask<{ tools: Tool[] }>("tools/list")).tools;
     const about = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
 
@@ -770,9 +763,5 @@ describe("what the model is told, to choose the right screen", () => {
     expect(about("get_sales_summary")).toContain("For the orders themselves use list_orders");
     expect(about("open_order_form")).toContain("use create_order instead");
     expect(about("create_order")).toContain("use open_order_form");
-    // The three tools of a sales report share the task status screen.
-    for (const name of ["generate_sales_report", "start_sales_report", "get_report_status"]) {
-      expect(about(name), name).toContain("In an app that shows screens, the report appears on screen: how far it has got while it is made, then its figures.");
-    }
   });
 });

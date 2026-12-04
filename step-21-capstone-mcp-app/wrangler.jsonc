@@ -58,9 +58,9 @@
   // are simply not kept.
   //
   // Traces (step 17): every request as a trace, with Cloudflare's own spans
-  // (fetch, D1, KV, the Durable Object, queue sends, the rate limiter) and
+  // (fetch, D1, the Durable Object, the rate limiter) and
   // the server's custom spans (src/spans.ts: each tool call, each Postgres
-  // connection and transaction, the Workflow, Workers AI). Since 1 December
+  // connection and transaction). Since 1 December
   // 2026 logs and traces share one allowance: on the Free plan 0.5 GB a day,
   // kept seven days. Past it, Cloudflare stops taking more until 00:00 UTC,
   // and charges nothing. Every request is traced (a rate of 1): a busier
@@ -109,27 +109,6 @@
     {
       "binding": "HYPERDRIVE",
       "id": "made-by-db-server-access"
-    },
-    // The database of one enterprise company, which has asked for a database
-    // of its own (see TENANCY.md). It is a second Hyperdrive configuration,
-    // made by the same script, for the same limited user, with its cache off
-    // as well. Which company uses it is written in the "tenants" table, not here.
-    {
-      "binding": "HYPERDRIVE_DEDICATED_1",
-      "id": "made-by-db-server-access-dedicated-1"
-    }
-  ],
-
-  // Workers KV: a small, fast store for things that are read often and
-  // change rarely. Here it remembers, for each company, which database its
-  // data lives in and what its settings are, so that those are not read from
-  // the database on every request. Every key starts with the company
-  // ("org:<orgId>:...") and is built by one helper (see src/tenant.ts).
-  // The database stays the source of truth: KV only holds a copy.
-  "kv_namespaces": [
-    {
-      "binding": "TENANT_KV",
-      "id": "made-by-wrangler-kv-namespace-create"
     }
   ],
 
@@ -187,98 +166,6 @@
     }
   ],
 
-  // The year-end sales report (step 13): one run of this Workflow for each
-  // report (see src/sales-report-workflow.ts). The bootcamp calls it
-  // generate_sales_report. A Workflow's name is unique in the Cloudflare
-  // account, like a queue's, so it starts with the Worker's name.
-  "workflows": [
-    {
-      "name": "learn-mcp-step-21-generate-sales-report",
-      "binding": "SALES_REPORTS",
-      "class_name": "GenerateSalesReport"
-    }
-  ],
-
-  // Queues (step 12): background work for bulk imports of orders.
-  //
-  // bulk_import_orders puts the rows of a file on the first queue, 10 rows to
-  // a message, and answers at once. Cloudflare then hands the messages back
-  // to this same Worker's queue() handler, a few at a time, and the rows are
-  // imported in the background (see src/import-consumer.ts).
-  //
-  // The names carry the Worker's name, because a queue has one consumer and
-  // every step is its own Worker. They must be the names in
-  // src/import-queue.ts and src/event-queue.ts: a test checks that.
-  //
-  // Step 15 adds a second pair: the deliveries of the company's events to
-  // webhook subscriptions (see src/event-queue.ts).
-  "queues": {
-    "producers": [
-      {
-        "queue": "learn-mcp-step-21-order-imports",
-        "binding": "ORDER_IMPORTS"
-      },
-      {
-        "queue": "learn-mcp-step-21-events",
-        "binding": "EVENT_DELIVERIES"
-      }
-    ],
-    "consumers": [
-      {
-        "queue": "learn-mcp-step-21-order-imports",
-        // One message (10 rows) for each invocation. On the Free plan one
-        // invocation has 10 ms of CPU time, 50 subrequests and 50 D1 queries,
-        // and every row costs a D1 query and a transaction (see src/csv.ts).
-        "max_batch_size": 1,
-        "max_batch_timeout": 1,
-        // At most two invocations at once. Rows of one company take turns at
-        // its order numbers, and a free Neon database is small: two at a
-        // time keep an import of 500 rows from crowding everything else out.
-        "max_concurrency": 2,
-        // A message that fails is tried again three times, waiting a little
-        // longer each time (see retryDelay in src/import-consumer.ts). Then it
-        // goes to the dead-letter queue.
-        "max_retries": 3,
-        "dead_letter_queue": "learn-mcp-step-21-order-imports-dlq"
-      },
-      {
-        // The dead-letter queue. Its consumer marks the import of each message
-        // as stalled, so that the import's status says what happened (see
-        // consumeDeadImports in src/import-consumer.ts).
-        "queue": "learn-mcp-step-21-order-imports-dlq",
-        "max_batch_size": 5,
-        "max_batch_timeout": 5,
-        "max_retries": 3
-      },
-      {
-        // Event deliveries. One message for each invocation: the Free plan
-        // allows 50 calls out of one invocation, and a hand-out takes about 20
-        // (three for each of its 5 people, the company's object, the database
-        // and the queue), a POST about 6 (the person's object twice, the
-        // sign-in database, two DNS lookups and the POST). A message waits at
-        // most a second, so an event goes out within seconds.
-        "queue": "learn-mcp-step-21-events",
-        "max_batch_size": 1,
-        "max_batch_timeout": 1,
-        "max_concurrency": 2,
-        // The consumer tries a failed POST again by itself, 5 times in all
-        // (DELIVERY_TRIES in src/event-queue.ts). These retries are for a
-        // message whose handling itself failed: then the dead-letter queue.
-        "max_retries": 5,
-        "dead_letter_queue": "learn-mcp-step-21-events-dlq"
-      },
-      {
-        // Its dead-letter queue: a delivery that kept failing is given up, so
-        // that it no longer holds back the subscription's cursor (see
-        // consumeDeadEvents in src/event-queue.ts).
-        "queue": "learn-mcp-step-21-events-dlq",
-        "max_batch_size": 5,
-        "max_batch_timeout": 5,
-        "max_retries": 3
-      }
-    ]
-  },
-
   // Where the Worker runs: next to the sales database, which is in Neon's
   // Singapore region on AWS. One tool call makes several trips to the
   // database (begin, set the company, the queries, commit). From a Cloudflare
@@ -287,21 +174,6 @@
   // Hyperdrive shortens opening a connection. This shortens every query.
   "placement": {
     "region": "aws:ap-southeast-1"
-  },
-
-  // Workers AI: Cloudflare runs the model that turns a text into an
-  // embedding, the 1,024 numbers that search by meaning compares (see
-  // src/embed.ts). The model is bge-m3. The Worker reaches it through this
-  // binding, as env.AI, so it holds no API key for it.
-  // It is never used in the tests: they use a stand-in that needs no
-  // network (see src/test-embedder.ts).
-  // On the Free plan the model has a daily allowance. Past it, a call fails
-  // with an error. It does not turn into a bill.
-  // "remote" says so openly: the model always runs on Cloudflare, also when
-  // the Worker itself runs on your own computer (npm run dev).
-  "ai": {
-    "binding": "AI",
-    "remote": true
   },
 
   // The public address of this Worker. Every token is made for this exact

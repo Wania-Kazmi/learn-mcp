@@ -2,9 +2,7 @@
 // may be set. That one company can never read or change another's settings
 // is proved in tests/tenancy/cross-tenant.test.ts.
 
-import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { tenantKey } from "../src/tenant";
 import { type User, memberOf, userWithSampleData } from "./companies";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { sql, sqlAsServer } from "./sales-db";
@@ -135,18 +133,17 @@ describe("a company's settings", () => {
     }
   });
 
-  it("decides a large sale on the database's row, not on the remembered copy", async () => {
+  it("decides a large sale on the settings as they are now: a change counts from the very next order", async () => {
+    const order = async () =>
+      dataOf<{ order: { total: number; largeSale: boolean; salesThreshold: number } }>(
+        await mcpClient(admin.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }),
+      ).order;
+
     await set(admin, { ...GOOD, sales_threshold: 1_000_000 });
-    await get(admin); // leaves a copy in KV
-    // The copy is made to lie: it says every order is a large sale.
-    await env.TENANT_KV.put(tenantKey(admin, "settings"), JSON.stringify({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 0, updatedAt: "2026-01-01T00:00:00Z" }));
-
-    const order = dataOf<{ order: { total: number; largeSale: boolean; salesThreshold: number } }>(
-      await mcpClient(admin.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }),
-    ).order;
-
-    expect(order).toMatchObject({ total: 3150, largeSale: false, salesThreshold: 1_000_000 });
-    await env.TENANT_KV.delete(tenantKey(admin, "settings"));
+    expect(await order()).toMatchObject({ total: 3150, largeSale: false, salesThreshold: 1_000_000 });
+    // Nothing is remembered between two calls: the threshold is read in the order's own transaction.
+    await set(admin, { ...GOOD, sales_threshold: 0 });
+    expect(await order()).toMatchObject({ total: 3150, largeSale: true, salesThreshold: 0 });
   });
 
   it("says when an order is a large sale, and only then", async () => {

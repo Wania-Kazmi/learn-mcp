@@ -337,9 +337,9 @@ describe("the consent page", () => {
     expect(webHtml).toContain("You will go back to: <strong>client.example</strong>");
     // The page says what the app gets. This app named no scope, so it gets all this server allows, and the page says all of it.
     expect(webHtml).toContain("to use your company's sales data?");
-    expect(webHtml).toContain("<li>read your company's sales data and search its policies and its products, and, if you are its admin, see who belongs to it</li>");
-    expect(webHtml).toContain("change its settings, playbook and policy documents, publish its reports and read its audit log, if you are its admin");
-    expect(webHtml).toContain("record new orders, drafts and imports in your name, start sales reports, and send news of new orders to an address it chooses. It can <strong>not</strong> change or delete an order");
+    expect(webHtml).toContain("<li>read your company's sales data, and, if you are its admin, see who belongs to it</li>");
+    expect(webHtml).toContain("change its settings and playbook and read its audit log, if you are its admin");
+    expect(webHtml).toContain("record new orders and drafts in your name. It can <strong>not</strong> change or delete an order");
     expect(webHtml).toContain("keep this access after you close this page");
 
     // An app on the person's own computer: there is no site name, so the page shows the address.
@@ -379,7 +379,7 @@ describe("the consent page", () => {
     };
 
     const reader = await pageFor("openid stockroom:read");
-    expect(reader).toContain("<li>read your company's sales data and search its policies and its products, and, if you are its admin, see who belongs to it</li>");
+    expect(reader).toContain("<li>read your company's sales data, and, if you are its admin, see who belongs to it</li>");
     for (const more of ["record new orders", "invite and remove the people", "see your name", "keep this access"]) expect(reader, more).not.toContain(more);
 
     const writer = await pageFor("openid profile stockroom:write offline_access");

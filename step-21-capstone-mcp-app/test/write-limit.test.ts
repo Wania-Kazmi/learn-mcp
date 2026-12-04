@@ -163,19 +163,14 @@ describe("which tools are limited", () => {
         expect(textOf(reply), tool.name).not.toContain("Too many changes");
       }
     }
-    // The fourteen tools that change something, or start something outside (upgrade_plan, step 20). A new one must be
+    // The tools that change something, or start something outside (upgrade_plan, step 20). A new one must be
     // on this list, or the test above fails for it.
     expect(writes.sort()).toEqual([
-      "add_policy_document",
       "add_to_draft",
-      "approve_report",
-      "bulk_import_orders",
       "clear_draft",
       "create_order",
-      "generate_sales_report",
       "invite_member",
       "remove_member",
-      "start_sales_report",
       "submit_draft",
       "update_company_playbook",
       "update_company_settings",

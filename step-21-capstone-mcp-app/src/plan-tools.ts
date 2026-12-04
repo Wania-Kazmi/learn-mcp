@@ -54,7 +54,7 @@ export function registerPlanTools(server: McpServer, tenant: TenantContext): voi
     {
       title: "Show my company's plan",
       description:
-        "Show the signed-in user's company plan (Free, Pro or Team) on a small screen: how many of this month's units it has used and how many are left, when they start again, and what the plan includes. Every call to this server uses units of the company's month. Use it when the user asks about their plan, their usage or their limits, or after a tool answers that the plan's units are used up or that the plan does not include something. It never changes the plan and costs no units. It takes no input.",
+        "Show the signed-in user's company plan (Free, Pro or Team) on a small screen: how many of this month's units it has used and how many are left, when they start again, and what the plan includes. Every call to this server uses units of the company's month. Use it when the user asks about their plan, their usage or their limits, or after a tool answers that the plan's units are used up. It never changes the plan and costs no units. It takes no input.",
       inputSchema: z.strictObject({}, { error: onlyTakes("get_my_plan", [], "The company always comes from the signed-in user.") }),
       outputSchema: myPlanSchema,
       annotations: READS_ONLY,
@@ -70,7 +70,7 @@ export function registerPlanTools(server: McpServer, tenant: TenantContext): voi
     "upgrade_plan",
     {
       title: "Upgrade my company's plan",
-      description: `Start upgrading the signed-in user's company to a bigger plan, for an admin only: "pro" (Pro, $${PLANS.pro.dollarsAMonth} a month, ${PLANS.pro.unitsAMonth.toLocaleString("en-US")} units a month, with bulk imports and sales reports) or "team" (Team, $${PLANS.team.dollarsAMonth} a month, ${PLANS.team.unitsAMonth.toLocaleString("en-US")} units a month). Use it only when the user asks to upgrade or to pay for a plan. Payment happens on Stripe's own page, outside the chat: this tool opens that page for the user (in an app that can) or answers with its link. The plan changes only when Stripe confirms the payment, never because of anything said in the chat. Never ask the user for card details. It costs no units.`,
+      description: `Start upgrading the signed-in user's company to a bigger plan, for an admin only: "pro" (Pro, $${PLANS.pro.dollarsAMonth} a month, ${PLANS.pro.unitsAMonth.toLocaleString("en-US")} units a month) or "team" (Team, $${PLANS.team.dollarsAMonth} a month, ${PLANS.team.unitsAMonth.toLocaleString("en-US")} units a month). Use it only when the user asks to upgrade or to pay for a plan. Payment happens on Stripe's own page, outside the chat: this tool opens that page for the user (in an app that can) or answers with its link. The plan changes only when Stripe confirms the payment, never because of anything said in the chat. Never ask the user for card details. It costs no units.`,
       inputSchema: z.strictObject(
         { plan: z.enum(PAID_PLANS).describe('The plan to upgrade to: "pro" or "team".') },
         { error: onlyTakes("upgrade_plan", ["plan"], "The company and the person always come from the signed-in user.") },
@@ -119,15 +119,13 @@ async function myPlan(tenant: TenantContext): Promise<ToolResult> {
     units: { used, allowance: plan.unitsAMonth, left, percent },
     includes: [
       { label: `${plan.unitsAMonth.toLocaleString("en-US")} units a month`, included: true },
-      { label: "Bulk imports of orders", included: plan.backgroundWork },
-      { label: "Sales reports", included: plan.backgroundWork },
+      { label: "Every tool and screen", included: true },
     ],
     upgrade,
     note,
   };
   const words = [
     `Your company is on the ${plan.title} plan: ${used.toLocaleString("en-US")} of its ${plan.unitsAMonth.toLocaleString("en-US")} units used in ${monthWords(month)} (${percent}%), ${left.toLocaleString("en-US")} left. They start again on ${dayWords(resetsOn)}.`,
-    plan.backgroundWork ? "" : ` ${plan.title} does not include bulk imports or sales reports.`,
     note ? ` ${note}` : "",
     upgrade
       ? ` An admin can upgrade to ${upgrade.plan_title} ($${upgrade.dollars_a_month} a month, ${upgrade.units_a_month.toLocaleString("en-US")} units a month) on Stripe's page, outside the chat: ${upgrade.url} (it works for ${LINK_MINUTES} minutes, for the user only).`

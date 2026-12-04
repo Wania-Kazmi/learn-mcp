@@ -11,7 +11,7 @@
 // as quoted lines: in the answers of the two playbook tools, and in the
 // company's own skill (see playbook-skill.ts).
 //
-// THERE IS NO COPY IN WORKERS KV. A skill's page and the digest published
+// NO COPY IS KEPT ANYWHERE ELSE. A skill's page and the digest published
 // for it must be made from the same lines, or a chat app would refuse the
 // page as "not what was announced". Reading the one row from the database
 // each time keeps the two in step, and it is one small query.

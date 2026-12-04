@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { TenantContext } from "../src/tenant";
 import { ServerFault, didNotAnswer } from "../src/failures";
-import { NothingSaved, QueryRefused, SaveNotConfirmed, forTenant, forTenantOneByOne } from "../src/for-tenant";
+import { NothingSaved, QueryRefused, SaveNotConfirmed, forTenant } from "../src/for-tenant";
 import { asServer, breakNextStatement, opened, seedCompany, sent, sql, tenantFor } from "./sales-db";
 
 const alpha: TenantContext = tenantFor("for-tenant-alpha");
@@ -26,49 +26,6 @@ beforeAll(async () => {
   await seedCompany(beta.orgId);
   // Beta gets one more customer, so the two companies can be told apart by a count.
   await sql("insert into customers (org_id, name, email, city) values ($1, 'Beta Only', 'only@beta.example', 'Quetta')", [beta.orgId]);
-});
-
-describe("background work, one piece at a time on one connection", () => {
-  it("opens one connection, and runs each piece in a transaction of its own with the company set", async () => {
-    const openedBefore = opened.length;
-    const start = sent.length;
-    const counts = await forTenantOneByOne(alpha, async (inTurn) => [await inTurn((db) => db(COUNT_CUSTOMERS)), await inTurn((db) => db(COUNT_CUSTOMERS))]);
-
-    expect(counts.map((count) => count.rows)).toEqual([[{ n: 12 }], [{ n: 12 }]]);
-    expect(opened.length - openedBefore).toBe(1);
-    const setCompany = { sql: "select set_config('app.tenant_id', $1, true), set_config('statement_timeout', $2, true)", params: [alpha.orgId, "5000"] };
-    expect(sent.slice(start)).toEqual([
-      { sql: "begin read only", params: [] },
-      setCompany,
-      { sql: COUNT_CUSTOMERS, params: [] },
-      { sql: "commit", params: [] },
-      { sql: "begin read only", params: [] },
-      setCompany,
-      { sql: COUNT_CUSTOMERS, params: [] },
-      { sql: "commit", params: [] },
-    ]);
-  });
-
-  it("undoes a piece that fails, and only that piece, and the next piece still runs", async () => {
-    const orderNo = `SO-${Math.floor(Math.random() * 900_000) + 100_000}`;
-    const after = await forTenantOneByOne(alpha, async (inTurn) => {
-      await inTurn((db) => db(ADD_ORDER, [alpha.orgId, orderNo]), "write");
-      await expect(
-        inTurn(async (db) => {
-          await db(ADD_ORDER, [alpha.orgId, `${orderNo}-2`]);
-          throw new Error("this piece fails");
-        }, "write"),
-      ).rejects.toThrow("this piece fails");
-      return inTurn((db) => db("select count(*)::int as n from orders where org_id = $1 and order_no like $2", [alpha.orgId, `${orderNo}%`]));
-    });
-    expect(after.rows).toEqual([{ n: 1 }]);
-    expect(await ordersNumbered(alpha.orgId, orderNo)).toBe(1);
-    expect(await ordersNumbered(alpha.orgId, `${orderNo}-2`)).toBe(0);
-  });
-
-  it("refuses a query of a piece whose first value is another company", async () => {
-    await expect(forTenantOneByOne(alpha, (inTurn) => inTurn((db) => db("select count(*) from orders where org_id = $1", [beta.orgId])))).rejects.toBeInstanceOf(QueryRefused);
-  });
 });
 
 describe("the company is set for one transaction", () => {

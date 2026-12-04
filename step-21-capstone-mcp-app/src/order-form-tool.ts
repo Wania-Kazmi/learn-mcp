@@ -72,7 +72,7 @@ export function registerOpenOrderForm(server: McpServer, tenant: TenantContext):
                   named ? `The form starts with the customer ${named.name} (${named.city}).` : "",
                   `Customers to choose from${listed(choices.customers.length, someCustomers.length, choices.moreCustomers, "Call open_order_form with a part of a customer's name to find one.")}:`,
                   ...tableAsText({ columns: ["name", "city"], rows: someCustomers }),
-                  `Products to choose from, with today's list price in rupees${listed(choices.products.length, someProducts.length, choices.moreProducts, "find_products finds one by name.")}:`,
+                  `Products to choose from, with today's list price in rupees${listed(choices.products.length, someProducts.length, choices.moreProducts, "The form finds one by name.")}:`,
                   ...tableAsText({ columns: ["name", "category", "list_price"], rows: someProducts }),
                 ].filter((line) => line !== "");
 

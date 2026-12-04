@@ -36,12 +36,10 @@ import type { Database } from "./db";
 import { COULD_NOT_ANSWER, DID_NOT_ANSWER, didNotAnswer } from "./failures";
 import { SaveNotConfirmed, forTenant } from "./for-tenant";
 import { StateUnavailable, withMyState } from "./my-state";
-import { handOut } from "./event-queue";
-import { type LoggedEvent, recordOrderWithEvents } from "./events";
-import { type RecordOutcome, allowedOrderDays, findCustomer, findProducts, orderNumberOfSubmission } from "./orders";
+import { type RecordOutcome, allowedOrderDays, findCustomer, findProducts, orderNumberOfSubmission, recordOrder } from "./orders";
 import { asDay } from "./periods";
 import { ADDS_ONCE, CHANGES_WHAT_WAS_THERE, READS_ONLY, SETS_ON_A_DRAFT, errorResult, result, rupees, tableAsText } from "./results";
-import { type TenantContext, envelopeOf } from "./tenant";
+import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { NO_CONTROL_CHARACTERS, dayInput, noControlCharacters, noteInput, noteLine, onlyTakes } from "./tool-inputs";
 import { type ConfirmedWith, withAudit } from "./audit";
@@ -474,15 +472,13 @@ export function registerDraftTools(server: McpServer, tenant: TenantContext): vo
             withMyState(tenant, (state, caller) => state.endSubmit(caller, draft.key, attempt, how)).catch(() => undefined);
 
           let outcome: RecordOutcome;
-          let events: LoggedEvent[];
           try {
-            ({ outcome, events } = await forTenant(
+            outcome = await forTenant(
               tenant,
-              // The customer is named by their email, which cannot mean anybody else. The order's events (step 15) are
-              // recorded in the same transaction.
-              (db) => recordOrderWithEvents(db, tenant.orgId, tenant.userId, { customer: draft.customer.email, items: draft.lines, orderedOn: draft.orderedOn, ...(draft.note ? { note: draft.note } : {}) }, draft.key),
+              // The customer is named by their email, which cannot mean anybody else.
+              (db) => recordOrder(db, tenant.orgId, tenant.userId, { customer: draft.customer.email, items: draft.lines, orderedOn: draft.orderedOn, ...(draft.note ? { note: draft.note } : {}) }, draft.key),
               "write",
-            ));
+            );
           } catch (error) {
             // A save that may have happened leaves the draft waiting, as it was sent. Any other failure saved nothing.
             await end(error instanceof SaveNotConfirmed ? { notKnown: true } : { nothingSaved: true });
@@ -496,8 +492,6 @@ export function registerDraftTools(server: McpServer, tenant: TenantContext): vo
           const { order } = outcome;
           recordedAs = order.order_no;
           await withMyState(tenant, (state, caller) => state.endSubmit(caller, draft.key, attempt, { recordedAs: order.order_no }));
-          // Webhook subscribers hear of the new order in the background (event-queue.ts).
-          if (events.length > 0) await handOut(envelopeOf(tenant));
 
           const recordedBefore = outcome.recordedBefore === true;
           const answer = result(

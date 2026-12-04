@@ -86,7 +86,6 @@ if (ours.orgId === rival.orgId) process.exit(1);
 // 1. What each company sees before the first company writes. Each must answer: an error would hide a leak.
 const views: [string, Record<string, unknown>][] = [
   ["list_orders", { limit: 50 }],
-  ["list_recent_events", { limit: 50 }],
   // All time: an order made just before midnight on a month's last day still counts.
   ["get_sales_summary", { group_by: "customer", period: "all_time" }],
   ["view_draft", {}],
@@ -97,7 +96,6 @@ const views: [string, Record<string, unknown>][] = [
 function snapshotOf(tool: string, answer: Answer): string {
   const data = answer.data ?? {};
   if (tool === "list_orders") return JSON.stringify({ matching: data.matching, newest: (data.orders as { order_no?: string }[] | undefined)?.map((order) => order.order_no) });
-  if (tool === "list_recent_events") return JSON.stringify(((data.events as { event_id?: string }[] | undefined) ?? []).map((event) => event.event_id));
   if (tool === "get_sales_summary") return JSON.stringify(data.totals ?? null);
   if (tool === "show_dashboard") {
     const panels = (data.panels as { view?: string; figures?: { value?: number }[]; rows?: unknown[] }[] | undefined) ?? [];
@@ -168,7 +166,6 @@ for (const [tool, args] of [
   ["get_order", { order_no: orderNo ?? "SO-1001" }],
   ["view_draft", {}],
   ["get_sales_summary", { group_by: "month" }],
-  ["list_recent_events", {}],
   ["show_dashboard", { panels: [{ show: "totals" }] }],
   ["get_my_plan", {}],
 ] as [string, Record<string, unknown>][]) {

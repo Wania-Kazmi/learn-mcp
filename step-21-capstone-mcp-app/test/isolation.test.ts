@@ -182,10 +182,6 @@ describe("what a tool can be given", () => {
     // A note on an order (step 16), written by a person and shown as data.
     expect(inputsOf("create_order")).toEqual(["customer", "items", "note", "ordered_on"]);
     expect(inputsOf("list_company_members")).toEqual(["cursor", "limit"]);
-    expect(inputsOf("search_sales_policy")).toEqual(["question"]);
-    expect(inputsOf("find_products")).toEqual(["looking_for"]);
-    // The confirmation of a replacement (step 16), sent back only by a chat app that cannot show a form.
-    expect(inputsOf("add_policy_document")).toEqual(["confirmation", "document_id", "text", "title"]);
     expect(inputsOf("open_order_form")).toEqual(["customer"]);
   });
 
