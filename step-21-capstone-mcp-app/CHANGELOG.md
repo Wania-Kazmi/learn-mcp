@@ -2,6 +2,14 @@
 
 What changed in each release of Stockroom Inventory, newest first. The number is the one the server tells chat apps when they connect (`src/release.ts`). How a release goes out is in [RELEASES.md](RELEASES.md).
 
+## 1.1.1
+
+A fix to what the server says about low-stock emails while it has no sender address. It was found on staging right after 1.1.0 went out: with a company's emails turned on, the answer to a stock change said "The company's managers are being emailed", though the server could send none. The alert in `list_stock_alerts` already said so; the answer before it did not.
+
+- **The answer to a stock change that records an alert** now says that no email was sent, and why: the server has no sender address yet.
+- **The question before a manager turns the emails on** says the same, and so do `get_company_settings`, `update_company_settings` and the last line of `list_stock_alerts`.
+- Nothing else changed: no tool, input, table or setting. With a sender address set, every answer reads as it did in 1.1.0.
+
 ## 1.1.0
 
 Low-stock alerts. In the interview the client asked to be messaged when stock runs low (`CLIENT.md`, question 21, and acceptance test 4). Nothing in it makes a chat app adapt: one new tool, one new setting that is off until a manager turns it on, and one more extension.
@@ -23,7 +31,11 @@ Low-stock alerts. In the interview the client asked to be messaged when stock ru
 - `ARCHITECTURE.md` has a sixth rule, that email leaves through one door, and rule 5 covers an event's arguments again.
 - The eval set has 27 cases, and a release needs 25 of them.
 
-**Not deployed yet (2026-12-05).** Staging and production still answer as 1.0.0.
+**Staging, 2026-12-05:** the migration applied to `step-21-staging`, then deployed from commit `f744d3c` as version `1c4c44dd-9984-4213-85e6-82d47b881b41` (before it: `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`), and checked there: the smoke check, the cross-company check (74 of 74, with its new checks of the alerts and the event), the burst check and the eval (27 of 27).
+
+**Production, 2026-12-05:** the migration applied to `step-21`, then deployed from the same commit as version `96447ad0-bbdc-4606-b569-baa3da5bea85` (before it: `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). The smoke check passed there, signed in as production's test person, and the server says release 1.1.0, with 32 tools and the Events extension.
+
+**No email is sent yet, on either server:** the sender address (`ALERT_EMAIL_FROM`) is still empty, because the Cloudflare account has no sending domain onboarded. Alerts are recorded, listed and delivered as the event; each alert whose email was due says that email is not set up on the server.
 
 ## 1.0.0
 

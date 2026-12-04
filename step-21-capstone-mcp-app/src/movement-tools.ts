@@ -28,6 +28,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 import { mailAlerts } from "./alert-email";
+import { NO_SENDER_YET, senderAddress } from "./alert-sender";
 import type { RecordedAlerts } from "./alerts";
 import { type ConfirmedWith, withAudit } from "./audit";
 import { confirmFirst, confirmationInput } from "./confirmations";
@@ -88,7 +89,9 @@ function alertWords(alerts: RecordedAlerts | null): string[] {
   const one = alerts.products.length === 1;
   const email =
     alerts.email === "due"
-      ? "The company's managers are being emailed."
+      ? senderAddress() === null
+        ? `No email was sent: the company's low-stock emails are on, but ${NO_SENDER_YET}.`
+        : "The company's managers are being emailed."
       : alerts.email === "limit"
         ? "No email was sent: the company has had its low-stock emails for one day."
         : "No email was sent: the company's low-stock emails are off, and a manager can turn them on with update_company_settings.";

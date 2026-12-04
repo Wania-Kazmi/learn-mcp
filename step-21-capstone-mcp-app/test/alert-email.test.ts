@@ -12,7 +12,8 @@
 
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADDRESSES_NOT_VERIFIED, EMAIL_NOT_SET_UP, NOT_SENT, NO_ADDRESS_TO_MAIL, SENDER_NOT_READY, SERVICE_LIMIT_REACHED, alertEmail, canBeMailed, escapeHtml, senderOf, wordsFor } from "../src/alert-email";
+import { ADDRESSES_NOT_VERIFIED, EMAIL_NOT_SET_UP, NOT_SENT, NO_ADDRESS_TO_MAIL, SENDER_NOT_READY, SERVICE_LIMIT_REACHED, alertEmail, canBeMailed, escapeHtml, wordsFor } from "../src/alert-email";
+import { senderOf } from "../src/alert-sender";
 import { MOST_MAILED_CHANGES_A_DAY } from "../src/alerts";
 import { recordedMovementSchema } from "../src/widget-contract";
 import { type User, memberOf } from "./companies";

@@ -145,6 +145,8 @@ One tool, `list_stock_alerts`, one setting, and one email. An alert is recorded 
 
 Two things must be true of the server before 13.5 and 13.6 can pass, and neither is done in a chat app: its sender address is set (`ALERT_EMAIL_FROM`, on a domain onboarded under Email Service in the Cloudflare dashboard), and, on Cloudflare's Free plan, each manager's address is verified there under **Destination addresses**. Without them the stock change is still recorded, and 13.6 says why no email went.
 
+A company that was given its sample **before** release 1.1.0 has no alerts from the sample's history: the server records alerts from that release on. For such a company, 13.1 answers that nothing ran low, and the list starts with the alert of 13.2. To see the history's alerts too, put the sample back first (`--reset`, in "Before you start"), for a test company only.
+
 None of the three apps asks for the event `stock.low` by itself today: in the extensions' client matrix of 2026-12-04, Claude does not support Events, and ChatGPT only by webhook, which this server does not offer. `list_stock_alerts` shows the same alerts in all of them, and `npm run check:isolation` polls the event on a deployed server.
 
 | # | Do | Expected | claude.ai | Desktop | ChatGPT |

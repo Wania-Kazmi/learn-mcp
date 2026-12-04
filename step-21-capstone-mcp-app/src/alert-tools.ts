@@ -13,6 +13,7 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { NO_SENDER_YET, senderAddress } from "./alert-sender";
 import { type AlertNow, EMAIL_STATES, recentAlerts } from "./alerts";
 import { forTenant } from "./for-tenant";
 import { MOVEMENT_KINDS, type MovementKind } from "./movements";
@@ -105,7 +106,9 @@ export function registerAlertTools(server: McpServer, tenant: TenantContext): vo
           emailOn: (await settingsFromDatabase(db, tenant.orgId))?.lowStockEmail === true,
         }));
         const emails = emailOn
-          ? "Low-stock emails to your company's managers are on."
+          ? senderAddress() === null
+            ? `Low-stock emails to your company's managers are on, but ${NO_SENDER_YET}.`
+            : "Low-stock emails to your company's managers are on."
           : "Low-stock emails to your company's managers are off: a manager can turn them on with update_company_settings.";
         const text =
           alerts.length === 0

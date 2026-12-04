@@ -24,7 +24,7 @@
 // recorded the change, each as plain text. In the HTML part every one of them
 // is escaped.
 
-import { env } from "cloudflare:workers";
+import { senderAddress } from "./alert-sender";
 import { type Email, sendEmail } from "./alert-sending";
 import { type EmailOutcome, type RecordedAlerts, noteEmail } from "./alerts";
 import { safeToLog } from "./failures";
@@ -72,11 +72,6 @@ const codeOf = (error: unknown): string | undefined => {
   const code = error instanceof Error && "code" in error ? error.code : undefined;
   return typeof code === "string" && /^E_[A-Z_]{1,60}$/.test(code) ? code : undefined;
 };
-
-/** The address the emails come from, or null when the server has none (ALERT_EMAIL_FROM in wrangler.jsonc). */
-export function senderOf(configured: unknown): string | null {
-  return typeof configured === "string" && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(configured) && configured.length <= 254 ? configured : null;
-}
 
 /**
  * Whether an address can ever get mail. The names kept for tests and
@@ -133,7 +128,8 @@ export function alertEmail(about: { company: string; recordedBy: string; movemen
 
 /** Sends the email of a movement's alerts to each manager, and says how it went. */
 async function send(tenant: TenantContext, movement: RecordedMovement, alerts: RecordedAlerts): Promise<{ outcome: EmailOutcome; refused: number }> {
-  const from = senderOf(env.ALERT_EMAIL_FROM);
+  // No sender address (ALERT_EMAIL_FROM in wrangler.jsonc): the server can send nothing, and the alert says so.
+  const from = senderAddress();
   if (from === null) return { outcome: { state: "failed", note: EMAIL_NOT_SET_UP }, refused: 0 };
 
   // The managers right now, not when the stock change began.

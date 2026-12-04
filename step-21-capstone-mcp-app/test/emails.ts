@@ -20,7 +20,12 @@ export const emails: {
   refuseWith: string | null;
   /** When set, the service refuses a message to one of these addresses, and takes the others. */
   refuseTo: string[];
-} = { sent: [], refuseWith: null, refuseTo: [] };
+  /**
+   * When set, the server has no sender address, as a server has until a sending domain is onboarded
+   * (ALERT_EMAIL_FROM is empty). test/setup.ts makes src/alert-sender.ts answer by this.
+   */
+  noSender: boolean;
+} = { sent: [], refuseWith: null, refuseTo: [], noSender: false };
 
 /** What stands in for sendEmail. */
 export async function keepEmail(message: Email): Promise<void> {
@@ -35,6 +40,7 @@ export function resetEmails(): void {
   emails.sent.length = 0;
   emails.refuseWith = null;
   emails.refuseTo = [];
+  emails.noSender = false;
 }
 
 /** Waits until no alert of the company is still waiting for its email, or fails after three seconds. */

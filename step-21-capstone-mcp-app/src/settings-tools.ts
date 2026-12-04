@@ -7,6 +7,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { refusalUnlessManager } from "./admin-only";
+import { NO_SENDER_YET, senderAddress } from "./alert-sender";
 import { type ConfirmedWith, withAudit } from "./audit";
 import { confirmFirst, confirmationInput } from "./confirmations";
 import { forTenant } from "./for-tenant";
@@ -26,7 +27,12 @@ const limitLine = (limit: number | null): string =>
   limit === null ? "every purchase order waits for a manager's approval (no limit is set)" : `a purchase order worth ${amount(limit)} or more waits for a manager's approval; one worth less is approved at once`;
 
 /** What the low-stock email switch means, in a line a person can read. */
-const emailLine = (on: boolean): string => (on ? "on (when a product falls to its reorder level, the company's managers are emailed)" : "off (nobody is emailed when a product falls to its reorder level)");
+const emailLine = (on: boolean): string =>
+  !on
+    ? "off (nobody is emailed when a product falls to its reorder level)"
+    : senderAddress() === null
+      ? `on, but ${NO_SENDER_YET}`
+      : "on (when a product falls to its reorder level, the company's managers are emailed)";
 
 /** The settings as a few lines a person can read. */
 function describeSettings(settings: Settings): string[] {
@@ -136,7 +142,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
                 wanted.approvalThreshold === null ? "" : ` From then on, ${limitLine(wanted.approvalThreshold)}, without anybody being asked.`
               }${
                 turnsEmailsOn
-                  ? ` With low-stock emails on, the server emails the company's managers each time a stock change takes a product to its reorder level or below: ${mailed.length === 0 ? "nobody yet" : mailed.join(", ")}, and whoever is a manager when it happens.`
+                  ? ` With low-stock emails on, the server emails the company's managers each time a stock change takes a product to its reorder level or below: ${mailed.length === 0 ? "nobody yet" : mailed.join(", ")}, and whoever is a manager when it happens.${senderAddress() === null ? ` Not yet, though: ${NO_SENDER_YET}.` : ""}`
                   : ""
               }`,
               word: "change",

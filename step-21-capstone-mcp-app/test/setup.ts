@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import type { Email } from "../src/alert-sending";
 import type { TenantContext } from "../src/tenant";
-import { keepEmail } from "./emails";
+import { emails, keepEmail } from "./emails";
 import { openTestConnection } from "./sales-db";
 import { callLimit } from "./call-limit";
 import { writeLimit } from "./write-limit";
@@ -28,6 +28,14 @@ vi.mock("../src/connection", () => ({
 // a test reads what would have gone out (see test/emails.ts). Only the
 // sending is swapped. What an email says and who gets it is the real code.
 vi.mock("../src/alert-sending", () => ({ sendEmail: (message: Email) => keepEmail(message) }));
+
+// The server's sender address. It is the real code, reading the address the tests' server is given (see
+// vitest.config.ts), except in a test that says the server has none (emails.noSender), as a server has until a
+// sending domain is onboarded.
+vi.mock("../src/alert-sender", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/alert-sender")>();
+  return { ...real, senderAddress: () => (emails.noSender ? null : real.senderAddress()) };
+});
 
 // The limit on calls that write. It is the real code for the test
 // files that turn it on, and out of the way for all the others (see
