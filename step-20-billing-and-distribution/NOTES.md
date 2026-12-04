@@ -42,6 +42,18 @@ On 5 December 2026, on the live server. Two accounts, two companies: one in Clau
 
 The plan changed to Pro only after Stripe's signed event reached the webhook, not because the chat said so.
 
+**ChatGPT, as the rival test person: the month's units are used up** (`chatgpt-4.png`)
+
+![ChatGPT, connected as the rival test person, asked to put this quarter on one screen. It opens the company's plan: Free plan, 300 of 300 units used, 0 left, 100% used, and where the plans are described. Below it, a sales summary of October to December](chatgpt-4.png)
+
+The company's audit log shows what happened: `show_dashboard`, which costs 8 units, was refused by the plan twice, with 298 of the 300 units used. ChatGPT then read the plan and made a sales summary, which costs 2 units and took the last two.
+
+**ChatGPT, as the rival test person: the refusal, in words** (`chatgpt-5.png`)
+
+![ChatGPT asked for the ten latest orders. It answers that Stockroom could not show them: the lookup costs 1 unit, the Free plan has used all 300 December units, and the allowance resets on January 1, 2027](chatgpt-5.png)
+
+The refusal says what ran out and when it starts again, and shows no upgrade link and no checkout: in ChatGPT the plan screen links only to the page that describes the plans.
+
 ## Set up from step 19 (instruction 1)
 
 - Copied step 19 (281 files) into this folder and renamed what deploys: the Worker `learn-mcp-step-20`, its queues and Workflow, the rate-limit namespace `2001`, release `20.0.0`. Comments that say "(step 19)" stay: they record when something came.
@@ -146,7 +158,7 @@ Tests: `tests/tenancy/billing.test.ts`, and `test/data-matrix.test.ts`, which ch
 2. ~~**Deploy**, with my one command.~~ Done (see "Live").
 3. ~~**In Stripe's dashboard**~~ Done (test mode, Developers, Webhooks): the endpoint `https://learn-mcp-step-20.translator4.workers.dev/stripe/webhook` with its five events (`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`); then I put its signing secret with `wrangler secret put STRIPE_WEBHOOK_SECRET`.
 4. ~~**The live checks of RELEASES.md.**~~ Done (see "Live").
-5. **The rest of the test plan** (`CLIENT-TEST-PLAN.md`, section 11). Done: the upgrade with Stripe's test card in Claude, and `get_my_plan` after it (11.4, 11.5). Still to do: a usage limit reached (11.3, then 11.7 in ChatGPT), and Pro to Team in the customer portal (11.8).
+5. **The rest of the test plan** (`CLIENT-TEST-PLAN.md`, section 11). Done: the upgrade with Stripe's test card in Claude, and `get_my_plan` after it (11.4, 11.5). Done on 5 December 2026: a usage limit reached, in ChatGPT as the rival test person (11.3 and 11.7, see `chatgpt-4.png` and `chatgpt-5.png`). Still to do: Pro to Team in the customer portal (11.8).
 6. The commits (the rules first, then the code), the tag `step-20-done` and the form.
 
 ## Reflection
