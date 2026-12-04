@@ -79,12 +79,23 @@ On 2026-12-03 (03:47 PKT), version `ca7e7c4a`, with the message "18.0.0: first p
 - **The environments do not trust each other:** a token signed by staging works on staging (200) and is refused by production (401), on three calls.
 - **Its database:** production's Hyperdrive was given `step-18`'s server password by the same run that made it, and nothing has changed that password since. The first signed-in call on production comes with the client tests.
 
+## The first release through CI/CD
+
+On 2026-12-04, from commit `d253c70`, which adds `.github/workflows/step-18-ci.yml`. The GitHub environments `staging` and `production` were made before that push: both deploy from `main` only, production has me as its required reviewer, and each holds its own secrets (none is a repository secret).
+
+- **Tests:** passed.
+- **Staging:** migrated and deployed as version `921d32c8`. The smoke check and the live cross-company check passed.
+- **The eval, against staging:** 29 of 30, which is the floor. The one miss: for "add a sales target" the model read the playbook (`get_company_playbook`) instead of changing it (`update_company_playbook`). No case confirmed by itself.
+- **Approval:** the run waited, and I approved production in GitHub.
+- **Production:** migrated and deployed as version `999737ca`. The smoke check passed.
+- **Two failed attempts first, both my secret and not the server:** the Claude token was stored cut short, then as the wrong text, so the eval got `401` on all 30 cases and the release stopped before production, as it should. The third attempt, with the whole token, is the one above.
+
+Run: https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47351642531
+
 ## Still to do
 
-- **CI's first run.** Before I push the workflow, I make the GitHub environments `staging` and `production` (deployment from `main` only, required reviewers on production) and their secrets, as RELEASES.md lists them. Then a push to `main` runs the tests, deploys staging, checks it, and waits for my approval.
 - **The client test plan** ([CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md)) in claude.ai, Claude Desktop and ChatGPT, with `claude.png` and `chatgpt.png`.
 - **The defence video** for this milestone (SUBMITTING.md section 10).
-- **The three reflection lines** at the very end of these notes, in my own words: what I learned, what was hard and how I got past it, and what I will learn next on my own (added to every step by the bootcamp's update of 2026-12-03).
 - The commit and the `step-18-done` tag, then the submission form.
 
 ## The second model's review
@@ -106,3 +117,13 @@ Before the first deploy, I asked for a second review at max effort: another Clau
 16. **Two comments were out of date.** Corrected.
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** We have 3 environments (dev, staging and production) completely separate from each other, every environment has its own Worker, database, data, KV, queues, workflows and so on. Every script names its environment such as --env=staging. Staging is never reset from production. The path to customers is: tests -> staging checks -> a person approves -> production. Rollback puts back the code not the database, so migrations may only add. The snapshot check needs a control, because a broken snapshot would always match, hiding a leak.
+
+**Hard:** At first I didn't understand why the control matters. The camera example helped me to understand it.
+
+**Next on my own:** how gradual releases behave when two versions share Durable Objects and queues.
+
+The full version, and every lesson I studied for this step: [study-notes/step-18-deploy-and-test.md](../study-notes/step-18-deploy-and-test.md)

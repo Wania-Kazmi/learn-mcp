@@ -30,6 +30,7 @@ Each step's notes have the same parts:
 | 15 | [Events](step-15-events.md) | Explain events vs tools, the per-company event log, polling with a sealed cursor, webhooks with a challenge and signature, who may subscribe, and why an event is no permission to act |
 | 16 | [Security Hardening](step-16-security-hardening.md) | Explain a threat model (what's protected, who attacks, the ways in, ranked risks, each with a fix and a test), scopes vs roles, confirmations by a typed word with a sealed, once-only state, prompt injection through data and keeping a note inside its quotes, an add-only audit log, a weighted call limit, closed doors for batches and huge bodies, and why tests must state their own numbers |
 | 17 | [Testing, Evals and Observability](step-17-testing-and-observability.md) | Explain the five kinds of test and what each catches, one log line per tool call with ids only, the log line vs the audit log, traces and my own spans, the 30-case eval and its four checks, the architecture rules and their check, and the order of CI |
+| 18 | [Deploying and Testing Across Clients](step-18-deploy-and-test.md) | Explain three environments that share nothing, why every script names its environment, the path from a push to production with a person's approval, release numbers, gradual releases and rollbacks, the live cross-company check with its control, and the cross-client test plan |
 
 ## Study log
 
@@ -52,6 +53,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 15 | 5 lessons, decision cards 50–53, my reflection | Compared a tool with an event; explained per-company line numbers; explained the webhook challenge; traced a member of another company trying to subscribe |
 | 4 Dec 2026 | 16 | 6 lessons, decision cards 54–58, my reflection | Explained why each risk needs a test, not only a fix; traced a member's app with admin scope being refused by the role; explained why the two-call yes is weaker than a form; traced a confirmation moved to another email; showed how a note breaks out of plain quotes; explained why the audit log is add-only; traced a batch sneaking a second call past the door; explained why a planted limit of 1,200 passed a test that read the code |
 | 4 Dec 2026 | 17 | 6 lessons, decision cards 59–63, my reflection | Chose the eval for a description gone wrong; told the log line's reader from the audit log's; explained why KV needs no span of its own; failed an eval case where the model says yes itself; explained why a rule and its code are committed apart; explained why the architecture check runs first |
+| 4 Dec 2026 | 18 | 6 lessons, decision cards 64–68, my reflection | Explained why staging is never reset from production; traced a misread `--env` to production; explained why GitHub's protections come before the workflow; explained why a migration must only add; explained why the snapshot check needs a control; explained why one owner password for every branch is dangerous |
 
 ## Decision cards so far
 
@@ -120,3 +122,8 @@ Each step's notes have the same parts:
 | 61 | Traces on for every request, own spans for Postgres, Workflow, Workers AI; no `recordException` | 17 |
 | 62 | 30 eval cases with an asks-first check, run through Claude Code; a CI check of the set | 17 |
 | 63 | Five architecture rules I decided, checked first in CI; a rule and its code never in one commit | 17 |
+| 64 | Staging and production as two Workers that share nothing; staging never reset from parent | 18 |
+| 65 | Every deploy and data script names its environment; queues routed by the end of their name | 18 |
+| 66 | Tests, staging with its checks, a person's approval, then production; Neon migrations by hand | 18 |
+| 67 | One release number, gradual releases, rollback in one command, migrations that only add | 18 |
+| 68 | The live cross-company check by snapshot, with a control | 18 |
