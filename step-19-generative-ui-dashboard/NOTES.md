@@ -165,8 +165,8 @@ From the eval runs (two live runs of the dashboard set, one local), the browser 
 
 ## Still to do
 
-- **The manual pass** in claude.ai, Claude Desktop and ChatGPT (`evals/dashboard-manual.md`), and the screenshots `claude.png` and `chatgpt.png`, showing two intents giving two different dashboards in each app.
-- The commit, the `step-19-done` tag and the submission form.
+- **The manual pass** in claude.ai, Claude Desktop and ChatGPT (`evals/dashboard-manual.md`). The screenshots are done (see "Screenshots" above).
+- The `step-19-done` tag and the submission form.
 
 END_OF_STEP_HERE
 
