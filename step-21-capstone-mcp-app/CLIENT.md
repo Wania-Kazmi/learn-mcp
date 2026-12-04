@@ -1,11 +1,11 @@
 # CLIENT.md: Stockroom Inventory, checked with a client
 
-**Not filled in yet.** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 hold a draft from the brief, to be corrected from what the interview finds.
+**The interview is done (section 1); the demo and the client's own try are still to come (sections 4 and 5).** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 hold a draft from the brief, to be corrected from what the interview finds.
 
 | | |
 |---|---|
-| **The client** | (name, and the business they play: what it sells, how many people) |
-| **Interview** | (day, how long, in person or on a call) |
+| **The client** | Zohan, a classmate, playing the owner of a small grocery shop |
+| **Interview** | 2026-12-04, in person, about an hour |
 | **Demo and their own try of the app** | (day, which chat app) |
 
 ## 1. Discovery interview (30 minutes)
@@ -18,7 +18,11 @@
 2. About how many different products do you keep? How many suppliers?
 3. Who touches the stock in a normal week, and who decides what to buy?
 
-> Notes:
+> Notes (Zohan's answers, as said on 2026-12-04):
+>
+> 1. "Household item, kitchen items, everything in mart you can count, also food item. And buyers are individuals and families mostly."
+> 2. "Number of products can't name it exactly, maybe 300 to 500. Suppliers are around 8 to 10."
+> 3. "Few boys help with me, 3 to 4." Zohan decides what to buy.
 
 ### How they track stock today (5 minutes)
 
@@ -27,6 +31,10 @@
 6. How do you find out how many of something you have right now?
 
 > Notes:
+>
+> 4. "Notebook and Excel sheet."
+> 5. "Another specific boy update it on daily basis and it remain up to date by the end of the day."
+> 6. "Check in storage room manually."
 
 ### Running out and ordering (7 minutes)
 
@@ -38,6 +46,13 @@
 12. How do you send the order to the supplier, and how long do they take?
 
 > Notes:
+>
+> 7. "It was pharmacy medicine named Epival." What it cost: "So many customer came for it but I didn't have it, so obviously I lost those customer." Why it ran out: "It was supply issue of that medicine, low supply."
+> 8. "It check on Excel sheet."
+> 9. "When 25% stock left we reorder it." Is the rule written down? "Not written anywhere but everyone knows this." (How much they reorder was not said.)
+> 10. "Bit by bit I wrote it in book and then tell it after 2 or 3 days to supplier."
+> 11. "Yes, below 1 lac nobody ask." At 1 lac or more: "Yes, Zohan says yes." Asked about one of the boys making three small orders to the same supplier on the same day, each under 1 lac but together more: "No, collective order below 1 lac." Asked again, to be sure: "Yes, 3 order together below 1 lac." So together they must stay below 1 lac, and above it they need Zohan's yes.
+> 12. "WhatsApp." The goods arrive "5 to 10 days" after.
 
 ### Deliveries and counting (5 minutes)
 
@@ -47,6 +62,11 @@
 16. When the count and the record disagree, what happens?
 
 > Notes:
+>
+> 13. "Boys."
+> 14. "He asked me before sending less quantity and I approved it, then he send."
+> 15. "Stock count on daily basis by boys and one update in Excel sheet." Every product, or only some? "They only check which are indicated as low in stock."
+> 16. "Sort out the problem."
 
 ### People and trust (3 minutes)
 
@@ -54,6 +74,9 @@
 18. Has stock ever gone missing? How did you find out?
 
 > Notes:
+>
+> 17. Zohan first asked "You mean profit?", and was told it meant the buying price, what he pays the supplier. "Yes, boys can see the buying prices." Who may change a quantity: "The boy who see the notebook and Excel sheet." Who may change a buying price: "Only I can change the buying price."
+> 18. "Never happened because we put label on stock."
 
 ### Checking the design (5 minutes)
 
@@ -67,16 +90,31 @@ These check what the first version keeps and what it leaves out.
 24. What would it be worth to you each month never to run out of your ten best sellers?
 
 > Notes:
+>
+> 19. "Yes, with every order there is proper receipt and pay order." Does he go back to them later? "Yes, when product arrive we first check that everything is ok and according to receipt. Once everything is ok then we keep it into our storage and stock."
+> 20. "WhatsApp, and my boys or I gave the reminder, anyone of us."
+> 21. "It would be great if it send me message." Where? "WhatsApp."
+> 22. First: "Excel sheet." Asked again, whether each boy has his own email and could sign in with it: "Each one has own email and it is Google Drive Excel sheet, so I add them in that."
+> 23. "Card work best."
+> 24. "It would save us a lot of customer." Asked for a number: "Not using any app, but $100 would be fine."
 
 ### Their words for success (2 minutes)
 
 25. If this worked, what five things would you want to do with it in the first week? Say each one as "I can ...".
 
-> Notes (these become the acceptance tests in section 5):
+> Notes (these become the acceptance tests in section 5). Zohan's five, as said:
+>
+> 1. "Integrate the app in shop."
+> 2. "I would add all my stock and inventory in it and my boys can logged into it."
+> 3. "This app would manage my stocks on daily basis."
+> 4. "This app send me message if inventory is low."
+> 5. "It would manage my supplier send quantity as well."
 
 ## 2. Proposal (one page)
 
 > **A draft, written before the interview, from the bootcamp's brief for Stockroom Inventory.** After the interview: correct every line the client's answers change, say in `NOTES.md` what changed, and remove this note.
+>
+> **Corrected so far (2026-12-05), from questions 20 and 21:** the lines about low-stock alerts, in the scope, in what it does not do, and in what the client must do. The rest is still the draft.
 
 - **The problem, in the client's words:** *(from the interview: questions 4 to 12)*
 - **What the first version does (scope):**
@@ -86,10 +124,12 @@ These check what the first version keeps and what it leaves out.
   - **Purchase orders:** made in one go, from a form, or built bit by bit as a draft. An order worth your limit or more waits for a manager; a smaller one goes through at once.
   - **Your own rules:** your reorder rules, your words for stock and your sign-off steps, which the assistant follows in the weekly reorder review.
   - **People:** staff and managers. Staff record and ask; managers approve, keep the products and suppliers, and see who did what.
+  - **Low-stock alerts:** when goods going out, a correction or a count takes a product down to its reorder level or below, the app records it, and emails every manager, once a manager has turned the emails on. In the chat, anybody can ask what ran low lately. *(You asked to be sent a message: question 21, and your acceptance test 4.)*
 - **What it does not do (out of scope), and why:**
   - It does not send the order to the supplier: you send it as you do today. *(Question 12 checks this.)*
   - It does not read supplier price lists or contracts: a supplier's terms are a few fields you type once. *(Question 19.)*
-  - It does not remind or chase: you see what is low and what is late when you ask. *(Questions 20 and 21.)*
+  - It does not send WhatsApp messages. You asked for WhatsApp, and the alert comes by email instead: a WhatsApp message that an app starts needs a business account with Meta, an approved message template and a fee for each message. That can come later, if email is not enough. *(Question 21.)*
+  - It does not tell you when an order is late, and it does not remind a supplier: you see what is still to come when you ask, and you remind the supplier as you do today. *(Question 20.)*
   - It does not load a count from a file: a count is up to 100 products at a time, typed or pasted into the chat. *(Question 15.)*
   - No sign-in through a company's own identity provider: people sign in with email and a password. *(Question 22.)*
   - No selling, invoices or accounts: that is Stockroom's sales assistant, a separate product.
@@ -97,6 +137,7 @@ These check what the first version keeps and what it leaves out.
   - One person signs up and is the first manager; they invite the others by email address, as staff or as managers.
   - A manager adds the suppliers and the products (in the chat, one at a time), sets the approval limit, and writes the reorder rules.
   - One opening stock count puts in what is on the shelf today.
+  - For the low-stock emails: a manager turns them on in the chat ("Send me a message when a product runs low"). In this bootcamp build, which runs on the hosting's free plan, I must also add each manager's email address once, and its owner clicks a link in a mail from Cloudflare.
 - **When:** *(agree after the demo)*
 
 ## 3. Price
@@ -112,6 +153,7 @@ These check what the first version keeps and what it leaves out.
 - A **unit** is one question or one entry. A dashboard counts as 8, the reorder form as 2.
 - Every plan has every tool and screen. The plans differ only in how much they are used.
 - When a month's units run out, looking and asking stop until the next month or an upgrade. **Recording what happened never stops**: a delivery, goods out and a stock count are always taken, so your stock stays true.
+- Low-stock emails are part of every plan, and add nothing to its price.
 - You pay by card on Stripe's page, and can change or cancel there yourself. *(This bootcamp build is in Stripe's test mode: no real money moves.)*
 
 ## 4. Demo notes and feedback
@@ -130,8 +172,8 @@ These check what the first version keeps and what it leaves out.
 
 | # | "I can ..." (their words) | What they typed | Passed or failed | Notes |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| 1 | "Integrate the app in shop." | | | |
+| 2 | "I would add all my stock and inventory in it and my boys can logged into it." | | | |
+| 3 | "This app would manage my stocks on daily basis." | | | |
+| 4 | "This app send me message if inventory is low." | | | |
+| 5 | "It would manage my supplier send quantity as well." | | | |
