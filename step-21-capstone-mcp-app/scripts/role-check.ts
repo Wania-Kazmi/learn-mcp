@@ -43,6 +43,11 @@ export const SERVER_MAY: Record<string, string> = {
   // The stock ledger. Only ever added to: a mistake is put right by another movement.
   "public.stock_movements": "INSERT, SELECT",
   "public.stock_movement_lines": "INSERT, SELECT",
+  // The low-stock alerts (release 1.1.0). An alert is added with the stock
+  // change that caused it. Afterwards the server writes what became of its
+  // email: UPDATE is given on those fields only (see
+  // db/migrations/0005_stock_alerts.sql).
+  "public.stock_alerts": "INSERT, SELECT, UPDATE",
   // What each company pays for. Stripe's webhook sets a company's plan and notes its session as completed;
   // an event is noted once and never changed.
   "public.company_plans": "INSERT, SELECT, UPDATE",
@@ -61,6 +66,8 @@ export const SERVER_MAY: Record<string, string> = {
  */
 export const SERVER_MAY_CHANGE_ONLY: Record<string, readonly string[]> = {
   "public.purchase_orders": ["approval_kind", "approval_limit", "approved_at", "approved_by", "cancel_reason", "cancelled_at", "cancelled_by"],
+  // An alert's product, figures and time stay as they were written: only what became of its email is added.
+  "public.stock_alerts": ["email", "email_note", "email_to", "emailed_at"],
 };
 
 /**
