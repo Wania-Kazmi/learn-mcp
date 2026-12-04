@@ -4,9 +4,9 @@
 
 **Done when** every Core row of the step's table is built, the extras I chose are justified here, two sample companies are proven to stay apart, the product works in Claude and ChatGPT, and `CLIENT.md` holds a real client's acceptance tests.
 
-**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
+**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine). Of the three things at the end of this file, the required-reading paragraph and the reflection are written, and the two video links are still to come.
 
-**Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. **Both servers answer as 1.1.0 since 2026-12-05:** after I told Claude to complete everything, it deployed staging, ran the checks there (all passed, the eval 27 of 27), and then deployed production. **No email is sent yet:** the server has no sender address, because my Cloudflare account has no domain onboarded for sending. Until it has, alerts are recorded and listed, and each says that email is not set up. **Release 1.1.1** is a fix to the words around that (below): it is built and tested, and goes out once I have committed it.
+**Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. **Both servers were on 1.1.0 on 2026-12-05, and answer as 1.1.1 since later that day:** after I told Claude to complete everything, it deployed staging, ran the checks there (all passed, the eval 27 of 27), and then deployed production. **No email is sent yet:** the server has no sender address, because my Cloudflare account has no domain onboarded for sending. Until it has, alerts are recorded and listed, and each says that email is not set up. **Release 1.1.1** is a fix to the words around that (below): I committed it, and Claude deployed it to staging, checked it there, and then deployed it to production.
 
 ## Screenshots
 
@@ -225,7 +225,8 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 
 - **The migration** (`0005_stock_alerts.sql`, which only adds) on `step-21-dev`, then `step-21-staging`, then `step-21`. The role check passes on all three, and the 1.0.0 servers kept answering on the migrated branches.
 - **Staging:** deployed as version `1c4c44dd-9984-4213-85e6-82d47b881b41` (before it: `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`), and checked (below).
-- **Production,** only after every check on staging had passed: deployed from the same commit as version `96447ad0-bbdc-4606-b569-baa3da5bea85` (before it: `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). To go back: `npx wrangler rollback b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa --env=""`; the new table and column can stay.
+- **Production,** only after every check on staging had passed: deployed from the same commit as version `96447ad0-bbdc-4606-b569-baa3da5bea85` (before it: `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). To go back to 1.0.0: `npx wrangler rollback b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa --env=""`; the new table and column can stay.
+- **Release 1.1.1,** the same day, from commit `5e701d5`, which GitHub's tests passed: staging as version `c50f50f1-5b4b-4161-91d6-e55cee0efc07`, checked, and then production as version `8b1b5a9d-1a49-4387-a348-a98708f26f04`. Those are the versions that answer now.
 - Both environments have the email binding, which Cloudflare accepted without a domain, and an empty sender address (`ALERT_EMAIL_FROM`), so neither sends email yet.
 
 ## Tenant isolation
@@ -292,6 +293,12 @@ Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN
 **One more check on staging, which found something (2026-12-05, by Claude).** With the test company's emails turned on, and no sender address on the server, goods out that made a product low were recorded with their alert; after the answer the server tried the email, sent nothing, and wrote on the alert "Email is not set up on this server". The stock was put back and the emails turned off again. That is as designed. But the answer to the stock change itself had said "The company's managers are being emailed", which was not true of a server that cannot send.
 
 **Release 1.1.1 (2026-12-05, by Claude)** fixes those words. Every place that speaks of the emails now says when the server has no sender address: the answer to a stock change, the question before a manager turns the emails on, the settings, and the last line of `list_stock_alerts`. 872 tests pass, in 62 files, and 5 bugs planted for the fix were all caught by a test. No tool, input, table or setting changed.
+
+**Release 1.1.1 on staging and production (2026-12-05, by Claude, after my commit):**
+
+- **Staging:** the smoke check, 4 of 4; the cross-company check, 74 of 74; the burst check (24 together answered in 0.8 seconds: 18 written, 6 over the limit, none waited). And the fix itself: with the test company's emails turned on, goods out that made a product low were answered with "No email was sent: the company's low-stock emails are on, but this server has no sender address yet, so no email is sent until whoever runs it sets one up", and the alert said "Email is not set up on this server". The stock was put back and the emails turned off again.
+- **The eval was not run again:** no tool's name, description or input changed since the 27 of 27 on 1.1.0.
+- **Production:** the smoke check, 4 of 4, signed in; and a look that only reads: release 1.1.1, 32 tools, 5 screens.
 
 Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a domain; the alerts in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13); and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
 
@@ -423,13 +430,13 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 **Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare. I made the two GitHub environments with their secrets and myself as the reviewer, switched the deploys on, approved the release that CI then made, and switched them off again.
 
 1. **My classmate:** the interview is done (2026-12-04). Still to come: the demo, and his five acceptance tests (`CLIENT.md`). Test 4, a message when stock is low, needs release 1.1.0 live, and him to agree that the message is an email.
-2. **Release 1.1.0, low-stock alerts:** live on staging and production since 2026-12-05. Still mine:
-   - commit the results of that release (the changelog, these notes, the eval's result);
+2. **Low-stock alerts (releases 1.1.0 and 1.1.1):** live on staging and production since 2026-12-05. Still mine:
+   - commit what Claude wrote down about the 1.1.1 release (the changelog and these notes);
    - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM` for both environments, my address and my classmate's added as destination addresses, and a new deploy. Until then no email is sent, and each alert says so;
    - try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13). My own company on production got its sample before this release, so it has no alerts from the sample's history: its list starts with the first product I make low.
 3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
 4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-5. The three things below, the tag `step-21-done`, and the form.
+5. The two video links below, the tag `step-21-done`, and the form. (The required-reading paragraph and the reflection are written.)
 
 ## Videos
 
@@ -438,7 +445,17 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 ## Required reading: what I would sell first
 
-*(Mine to write, after reading [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/) and the three pages after it: which service I would sell first, to whom, and at what price per result.)*
+From [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/) and the three pages after it.
+
+I would sell a **weekly reorder pack** to **small grocery shops** like my client's: 300 to 500 products, 8 to 10 suppliers, and the stock kept in a notebook and an Excel sheet. Each week the shop gets one finished piece of work: a checked list of what to order, from whom and how much, with the purchase orders written and waiting for the owner's yes. An AI Worker does the review with this server's tools and the shop's own reorder rules, and I check the pack and answer for it before it goes to the owner. **The price is $25 for each pack**, about $100 a month for one shop, which is the amount my client said would be fine (`CLIENT.md`, question 24). I would not charge by the hour or by the seat. The shop pays for an order list it can trust, and compares the price with what running out costs it. My client's words for that cost: "So many customer came for it but I didn't have it, so obviously I lost those customer."
+
+| | |
+|---|---|
+| **The service** | A weekly reorder pack: what to order, from whom and how much, with the purchase orders ready to approve |
+| **To whom** | Small grocery shops in Pakistan, the owner who decides what to buy |
+| **Price per result** | $25 for each pack, about $100 a month for one shop |
+| **Who does the work** | An AI Worker, on this server. I check each pack and answer for it |
+| **What it costs me** | The hosting, about $20 a month for all shops together (see "The price"), and my time to check each pack |
 
 ## Reflection
 

@@ -10,6 +10,10 @@ A fix to what the server says about low-stock emails while it has no sender addr
 - **The question before a manager turns the emails on** says the same, and so do `get_company_settings`, `update_company_settings` and the last line of `list_stock_alerts`.
 - Nothing else changed: no tool, input, table or setting. With a sender address set, every answer reads as it did in 1.1.0.
 
+**Staging, 2026-12-05:** deployed from commit `5e701d5` as version `c50f50f1-5b4b-4161-91d6-e55cee0efc07`, and checked there: the smoke check, the cross-company check (74 of 74), the burst check, and the fix itself. With a test company's emails turned on, goods out that made a product low were answered with "No email was sent: the company's low-stock emails are on, but this server has no sender address yet", and the alert said that email is not set up on the server. The eval was not run again: no tool's name, description or input changed since its 27 of 27 on 1.1.0.
+
+**Production, 2026-12-05:** deployed from the same commit as version `8b1b5a9d-1a49-4387-a348-a98708f26f04` (before it: `96447ad0-bbdc-4606-b569-baa3da5bea85`, release 1.1.0). The smoke check passed there, signed in, and the server says release 1.1.1.
+
 ## 1.1.0
 
 Low-stock alerts. In the interview the client asked to be messaged when stock runs low (`CLIENT.md`, question 21, and acceptance test 4). Nothing in it makes a chat app adapt: one new tool, one new setting that is off until a manager turns it on, and one more extension.
