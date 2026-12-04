@@ -98,7 +98,17 @@ Deployed on 2 December 2026 as version `5ed60b79`, on the third Cloudflare accou
 
 ## Trying it in Claude and ChatGPT
 
-Not done yet. Still to do for the checklist: the manual pass above; a screenshot of CI passing (after the push); and a screenshot of a trace of a tool call made from Claude or ChatGPT (Cloudflare dashboard, **Workers & Pages**, then **Observability**). Those go in this folder as `claude.png` and `chatgpt.png`. The eval results are pictured above.
+The screenshots from Claude and ChatGPT are at the top of these notes, and the eval results are pictured above.
+
+**CI passing** (`ci.png`): `step-17-tests.yml` on commit `513b8a7`, every test passed ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47418778940)).
+
+![The GitHub Actions run of step-17-tests.yml, triggered by a push of 513b8a7 to main: status Success, the test job green, and the Vitest reports with every test passed (171 of 171, 908 of 908)](ci.png)
+
+**A trace of a tool call from Claude** (`trace.png`), on 2026-12-05: Claude was asked "What is our policy on discounts for bulk orders?" and called `search_sales_policy`. One `POST /mcp` (633 ms): the token check and the role check in D1, the KV read and the call limit, then the server's own spans: `mcp tool search_sales_policy` (311 ms), inside it `workers ai embed` (210 ms, the question turned into numbers) and two Postgres transactions through Hyperdrive (51 ms and 41 ms).
+
+![A trace in the Cloudflare dashboard (learn-mcp-step-17, Observability, Traces): POST /mcp, 633 ms, with the spans d1 SELECT from jwks, d1 SELECT role FROM member, kv get, ratelimit_run, then mcp tool search_sales_policy holding workers ai embed, two postgresql postgres connect with hyperdrive_connect, and two postgresql postgres transaction](trace.png)
+
+**Still to do:** the manual pass ([evals/manual-pass.md](evals/manual-pass.md)).
 
 ## The files
 
