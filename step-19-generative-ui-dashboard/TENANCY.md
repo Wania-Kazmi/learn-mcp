@@ -19,6 +19,12 @@ A **tenant** is one customer company. Stockroom sells one server to many of them
 - **Since Step 15, an event is handed only to its own company, and delivered only while its subscriber is still a member.** Events are rows of the company's own log, with positions counted per company. A cursor is sealed with the company and the person. A webhook subscription is kept in the person's own Durable Object, and the list of who subscribes in the company's own object. Each delivery looks the subscriber up in the database right before it POSTs, and `remove_member` ends a removed member's subscriptions at once, with a "terminated" message to each address.
 - **New in Step 16: every call leaves a row in its company's own audit log, and every "yes" to a destructive tool belongs to one person in one company.** The audit log is a company table like the others, under the same forced row-level security, and only an admin of the company reads it. A confirmation is sealed with the company and the person, and works once. What an app may do is the scope its person allowed on the consent page; what the person may do is still their role in this company, looked up on every call.
 
+## An honest limit: the dedicated database
+
+As since Step 07, the dedicated database is a second database on the step's own Neon branch. That keeps the bootcamp inside Neon's Free plan, and it proves the routing: the enterprise company's queries reach a different database through a different Hyperdrive configuration.
+
+It does not give that company everything a real enterprise customer would get. Two databases on one Neon branch share one compute and one restore history. For a real customer the dedicated database would be its own Neon project: its own compute, its own region and its own point-in-time restore. Only the address in the Hyperdrive configuration would change. The code would not.
+
 ## Every place that touches company data
 
 | Place | What it holds or does | How it gets the tenant context |
