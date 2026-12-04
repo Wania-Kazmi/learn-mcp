@@ -6,6 +6,26 @@
 
 How the companies and the people are kept apart, with every place that touches their data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server, in a company that holds the sample data.
+
+**Claude: a monthly sales target is set, and an order reaches it** (`claude.png`)
+
+![Claude asked to set the monthly sales target to Rs 20,000. The company had no settings yet, so it asks for the fiscal year's first month and the large-sale amount, then updates the company settings. Asked to record an order for Lahore Traders of 10 Cooking Oil 5L, it records order SO-1124, Rs 31,500, and notes that December has now reached the target](claude.png)
+
+**Claude: the company's recent events** (`claude-2.png`)
+
+![Claude asked what happened lately in the company. It lists the recent events of Stockroom Step 15: order SO-1124 for Lahore Traders was recorded, worth Rs 31,500, and December reached its Rs 20,000 monthly target with that order](claude-2.png)
+
+Claude does not support the Events extension yet, so it reads the two events with the tool `list_recent_events`, the way in for a chat app without Events.
+
+**ChatGPT, second company: the target saved, an order recorded, the events listed** (`chatgpt.png`)
+
+![ChatGPT told to use Rs 10,000 as the large-order amount and save the Rs 20,000 monthly target: Stockroom saved it. Asked to record an order for Lahore Traders of 10 Cooking Oil 5L, it records order SO-1125, Rs 31,500, a large sale. Asked what happened lately, it shows the two orders of the past 7 days, SO-1124 and SO-1125, Rs 63,000 together](chatgpt.png)
+
+In ChatGPT the first order (SO-1124) was recorded before the target was saved, so December was already over Rs 20,000 when the target arrived. The event `sales.threshold_reached` is recorded only by the order that takes a month from under its target to it or over it, so this company's log holds two `order.created` events and no target event. That is the rule working, and the target event was seen in Claude.
+
 ## What I built
 
 The step 14 server, with the MCP Events extension (`io.modelcontextprotocol/events`):

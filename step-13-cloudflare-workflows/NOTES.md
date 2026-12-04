@@ -6,6 +6,26 @@
 
 How the companies and the people are kept apart, with every place that touches their data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: the year's report is asked for** (`claude.png`)
+
+![Claude asked to make the sales report for 2026. It uses Stockroom Step 13 and shows the sales by month: Rs 5,776,770 from 112 orders, a bar for each month from January to November 2026](claude.png)
+
+**Claude: the report is finished, then approved and published** (`claude-2.png`)
+
+![Claude's written report: Rs 5,776,770 from 112 orders, best product Cooking Oil 5L, best customer Lahore Traders, finished but not published until an admin approves. Asked how far the report is, it uses the status tool: finished, waiting for an admin's approval, expiring on 11 December. Asked to approve it, it answers that the report is approved and now published](claude-2.png)
+
+**ChatGPT, second company: the same report, made and followed** (`chatgpt.png`)
+
+![ChatGPT asked for the sales report for 2026: Rs 5,776,770 across 112 orders, top product Cooking Oil 5L (Rs 1,207,400), top customer Lahore Traders (Rs 993,430), status complete and awaiting admin approval, with the report's id. Asked how far it is: complete, all 12 months processed, waiting for an admin](chatgpt.png)
+
+**ChatGPT, second company: approved** (`chatgpt-2.png`)
+
+![ChatGPT asked to approve the report: the 2026 sales report was approved and published on 4 December 2026, with its report id](chatgpt-2.png)
+
 ## What I built
 
 The Step 12 server, with one Workflow and three tools:

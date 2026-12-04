@@ -6,6 +6,44 @@
 
 How the companies are kept apart, with every place that touches a company's data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: the orders table** (`claude.png`)
+
+![Claude asked for the ten latest orders. The screen of list_orders opens inside the chat: a table of ten orders from SO-1123 (Sialkot Superstore, Rs 60,450) down to SO-1114, "Showing 10 of 123", and a Show more button](claude.png)
+
+**Claude: the sales chart** (`claude-2.png`)
+
+![Claude asked how sales went this year, month by month. The screen of get_sales_summary opens: revenue Rs 5,776,770 from 112 orders, a bar for each month from January to November 2026, and buttons to split by month, product or customer](claude-2.png)
+
+**ChatGPT: the orders table** (`chatgpt.png`)
+
+![ChatGPT asked for the ten latest orders. It opens the same orders table inside the chat, from SO-1123 down to SO-1114, with the Show more button, and repeats the figures in words below it](chatgpt.png)
+
+**ChatGPT: the sales chart** (`chatgpt-2.png`)
+
+![ChatGPT asked how sales went this year, month by month. It opens the same sales chart: revenue Rs 5,776,770 from 112 orders, a bar for each month](chatgpt-2.png)
+
+**Claude: the order form, filled in** (`claude-3.png`)
+
+![Claude asked to enter a new order. The screen of open_order_form opens: customer Karachi Foods, product Black Tea 950g at Rs 1,750, quantity 2, total Rs 3,500, and the button Record the order](claude-3.png)
+
+**Claude: the same form after its button was pressed** (`claude-4.png`)
+
+![The form now reads "Order SO-1124 is recorded": Karachi Foods, 4 Dec 2026, 2 Black Tea 950g, total Rs 3,500, with a button to enter another order](claude-4.png)
+
+**ChatGPT, second company: the order form, filled in** (`chatgpt-3.png`)
+
+![ChatGPT asked to enter a new order. The same form opens: customer Karachi Foods, product Biryani Masala x12 at Rs 1,080, quantity 3, total Rs 3,240](chatgpt-3.png)
+
+**ChatGPT, second company: recorded** (`chatgpt-4.png`)
+
+![The form in ChatGPT now reads "Order SO-1124 is recorded": Karachi Foods, 4 Dec 2026, 3 Biryani Masala x12, total Rs 3,240](chatgpt-4.png)
+
+Both orders are in the database, each in its own company: the two companies each have an order numbered SO-1124, dated 4 December 2026, and they are different orders.
+
 ## What I built
 
 The Step 08 server, with three screens built in React:

@@ -6,6 +6,28 @@
 
 How the companies and the people are kept apart, with every place that touches their data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: a draft built over two messages** (`claude.png`)
+
+![Claude asked to start a draft order for Karachi Foods with 2 Black Tea 950g. It uses the tool that adds to the draft and says it is saved as a draft only. Asked to add 3 Biryani Masala x12 and show the draft, it lists both products at today's prices, total Rs 6,740, kept until the next day](claude.png)
+
+**Claude: the draft becomes one order** (`claude-2.png`)
+
+![Claude asked to submit the draft. It uses the tool that submits the draft order: the draft is now order SO-1124 for Karachi Foods, Rs 6,740, and the draft is empty](claude-2.png)
+
+**ChatGPT, second company: the same draft** (`chatgpt.png`)
+
+![ChatGPT asked the same two things. It saves the draft for Karachi Foods and shows Black Tea 950g and Biryani Masala x12, total Rs 6,740, unsubmitted](chatgpt.png)
+
+**ChatGPT, second company: submitted** (`chatgpt-2.png`)
+
+![ChatGPT asked to submit the draft. It answers: submitted order SO-1124 for Karachi Foods on 4 December 2026, Rs 6,740, and the draft is now empty](chatgpt-2.png)
+
+Each person's draft was their own: the two accounts built the same draft in two companies, and each became that company's own order SO-1124.
+
 ## What I built
 
 The Step 10 server, with one Durable Object class and four tools:

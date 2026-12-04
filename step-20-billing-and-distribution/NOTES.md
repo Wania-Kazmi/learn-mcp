@@ -6,6 +6,32 @@
 
 Live since 2026-12-04 (version `ee4c77aa`). Still mine: the test purchase and the client tests (see "Still to do").
 
+## Screenshots
+
+On 5 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data and is on the Free plan.
+
+**Claude: the company's plan and this month's units** (`claude.png`)
+
+![Claude asked what plan we are on and how much we have used. The screen of get_my_plan opens: Free plan, 0 of 300 units used, bulk imports and sales reports not included, Pro at $29 a month, and a button to upgrade on Stripe's page, outside the chat](claude.png)
+
+**Claude: the units are counted** (`claude-2.png`)
+
+![Claude asked what plan we are on now, after a dashboard of January to March was shown. The plan screen: still the Free plan, 10 of 300 units used, 290 left. Claude says Stripe has not confirmed a payment](claude-2.png)
+
+**ChatGPT, second company: the same plan screen** (`chatgpt.png`)
+
+![ChatGPT asked the same. It opens the company's plan: Free plan, 0 of 300 units used, bulk imports and sales reports not included, and where the plans are described](chatgpt.png)
+
+**ChatGPT, second company: a sales report is not in the Free plan** (`chatgpt-2.png`)
+
+![ChatGPT asked to make a sales report for January to March 2026. It opens the sales summary for those days, Rs 1,610,760 from 31 orders, and says that Stockroom's built-in sales report requires a paid plan, so it compiled the summary from the sales data available on the Free plan](chatgpt-2.png)
+
+**ChatGPT, second company: the units are counted** (`chatgpt-3.png`)
+
+![ChatGPT asked what plan we are on now: still the Free plan, 7 of 300 units used, 293 left](chatgpt-3.png)
+
+In both apps the company stayed on the Free plan: I did not make the test purchase by hand here, so the upgrade on Stripe's page is not in these pictures (see "Still to do").
+
 ## Set up from step 19 (instruction 1)
 
 - Copied step 19 (281 files) into this folder and renamed what deploys: the Worker `learn-mcp-step-20`, its queues and Workflow, the rate-limit namespace `2001`, release `20.0.0`. Comments that say "(step 19)" stay: they record when something came.
@@ -111,4 +137,14 @@ Tests: `tests/tenancy/billing.test.ts`, and `test/data-matrix.test.ts`, which ch
 3. ~~**In Stripe's dashboard**~~ Done (test mode, Developers, Webhooks): the endpoint `https://learn-mcp-step-20.translator4.workers.dev/stripe/webhook` with its five events (`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`); then I put its signing secret with `wrangler secret put STRIPE_WEBHOOK_SECRET`.
 4. ~~**The live checks of RELEASES.md.**~~ Done (see "Live").
 5. **The test purchase in Claude and ChatGPT** (`CLIENT-TEST-PLAN.md`, section 11): a limit reached, an upgrade with Stripe's test card, `get_my_plan` after it, and Pro to Team in the customer portal (11.8). Then the screenshots `claude.png` and `chatgpt.png`.
-6. **The three reflection lines**, the commits (the rules first, then the code), the tag `step-20-done` and the form.
+6. The commits (the rules first, then the code), the tag `step-20-done` and the form.
+
+## Reflection
+
+**Learned:** Each company pays for a plan, free, pro or team. According to plan the company gets units per month. Free plan can't do heavy tasks such as imports and reports because they are most expensive work. Every request is counted in units and when all units used up further calls are refused, except seeing the plan and upgrading. If 20 calls come at once, they are counted one by one. Payment method is Stripe not inside the chat. The upgrade link works only for the admin it was made for, anyone else who copy it won't get anything from it. Only Stripe's signed message changes the plan.
+
+**Hard:** First I was confused about why the units can't live in KV. Then I remembered my Step 11 answer: KV is one minute late. A Durable Object is like one teller at a time: the 20 calls wait their turn.
+
+**Next on my own:** How Stripe's customer portal lets a paying admin cancel or change their card.
+
+The full version, and every lesson I studied for this step: [study-notes/step-20-billing-and-distribution.md](../study-notes/step-20-billing-and-distribution.md)

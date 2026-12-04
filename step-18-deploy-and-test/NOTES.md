@@ -9,6 +9,32 @@
 - The cross-client test plan: [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md).
 - From earlier steps, still true: [TESTING.md](TESTING.md), [OBSERVABILITY.md](OBSERVABILITY.md), [SECURITY.md](SECURITY.md), [TENANCY.md](TENANCY.md), and [ARCHITECTURE.md](ARCHITECTURE.md) (the server's boundaries, checked in CI).
 
+## Screenshots
+
+On 5 December 2026, on the production server, with requests from [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md), in a company that holds the sample data.
+
+**Claude: a product found by what it is for, and an order with a note** (`claude.png`)
+
+![Claude asked whether we sell anything for washing dishes: it uses the product search and answers Dish Soap 1L, Rs 430. Asked to record an order for Lahore Traders of 2 Cooking Oil 5L with the note "deliver before Friday", it records order SO-1124, Rs 6,300, with the note on the order](claude.png)
+
+**Claude: the sales chart, with the new order in it** (`claude-2.png`)
+
+![The screen of get_sales_summary on production: Rs 5,783,070 from 113 orders in 2026, a bar for each month, and December with Rs 6,300 from 1 order](claude-2.png)
+
+**Claude: the audit log** (`claude-3.png`)
+
+![Claude's summary of the chart, then the audit log from the audit log tool: three entries from this chat, the product search, the created order SO-1124 and the sales summary, each done](claude-3.png)
+
+**ChatGPT, second company: the same requests on production** (`chatgpt.png`)
+
+![ChatGPT asked the same. It answers Dish Soap 1L for Rs 430, records order SO-1124 for Lahore Traders, Rs 6,300, with the delivery note saved as "deliver before Friday", and gives 2026 sales to date as Rs 5,783,070 across 113 orders, December with Rs 6,300 from one order](chatgpt.png)
+
+**ChatGPT, second company: the months, and the audit log** (`chatgpt-2.png`)
+
+![ChatGPT's own line chart of the monthly revenue in 2026, then the Stockroom Step 18 audit log: the product search, the playbook read, the created order SO-1124 for Lahore Traders and the monthly sales totals, each succeeded, all made through ChatGPT](chatgpt-2.png)
+
+Each company recorded its own order SO-1124, and each audit log holds only its own company's calls. The chart in ChatGPT's picture is one ChatGPT drew itself from the tool's figures.
+
 ## What I built
 
 The step 17 server, made ready for paying customers:

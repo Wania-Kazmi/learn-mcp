@@ -1,6 +1,6 @@
 # Step 20: Billing and Distribution — Study Notes
 
-> **Status:** 6 lessons taught; my reflection to come.
+> **Status:** complete — 6 lessons and my reflection.
 >
 > **What this step builds:** each company has a **plan** with **monthly limits** that the server checks **on every call**; payment happens on **Stripe's page** in test mode and reaches the server **only through Stripe's signed webhook**; the billing attacks of the README are proven impossible by tests; and `DISTRIBUTION.md` holds the checklist and materials for listing in Claude's and ChatGPT's directories. Live at `https://learn-mcp-step-20.translator4.workers.dev/mcp` (a fourth free Cloudflare account).
 >
@@ -318,3 +318,13 @@ The manual pass and screenshots; the privacy policy and terms at **stable addres
 > - Only the offer changes; the limit never does (src/billing-links.ts:20: "The limits stay the same either way.")."
 >
 > **Feedback:** Right, with the exact line. And the **why** of the second half: **OpenAI's plugin guidelines, section 5.1**. A plugin listed in ChatGPT's directory may not show plans, promote upgrades or link to a checkout. It **may** say a feature isn't in the current plan, and link to a page that **only describes** the plans, so a ChatGPT user is pointed to `/plans`, which has no checkout. An admin can still upgrade from Claude, where `upgrade_plan` is offered. The **rule** (no offer) lives with each directory; the **limit** lives on the server.
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** Each company pays for a plan, free, pro or team. According to plan the company gets units per month. Free plan can't do heavy tasks such as imports and reports because they are most expensive work. Every request is counted in units and when all units used up further calls are refused, except seeing the plan and upgrading. If 20 calls come at once, they are counted one by one. Payment method is Stripe not inside the chat. The upgrade link works only for the admin it was made for, anyone else who copy it won't get anything from it. Only Stripe's signed message changes the plan.
+
+**Hard:** First I was confused about why the units can't live in KV. Then I remembered my Step 11 answer: KV is one minute late. A Durable Object is like one teller at a time: the 20 calls wait their turn.
+
+**Next on my own:** How Stripe's customer portal lets a paying admin cancel or change their card.

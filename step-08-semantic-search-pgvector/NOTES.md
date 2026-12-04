@@ -6,6 +6,34 @@
 
 How the companies are kept apart, with every place that touches a company's data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server, signed in as the admin of a new company that holds the sample catalogue and the standard policies.
+
+**Claude: a rule found by meaning, with its document and line** (`claude.png`)
+
+![Claude using the tool that searches the sales policies. Asked how much discount can be given without asking a manager, it answers up to 15% and cites Discount policy, line 5. Asked what to do when goods arrive broken, it answers that they are replaced free when reported within 3 days with a photo, and cites Returns policy, line 7](claude.png)
+
+**Claude: a question that needs two rules** (`claude-2.png`)
+
+![Claude asked whether a customer who has not paid for three weeks can still order. It cites Credit terms, line 5 (30 days to pay) and line 8 (no new order once an invoice is more than 15 days overdue)](claude-2.png)
+
+**Claude: a question the policies do not cover, and a product found by name** (`claude-3.png`)
+
+![Claude asked how many days of annual leave staff get. It says the company's policies do not say anything about annual leave, and invents no answer. Asked to find the product 950g tea, it uses the product search and answers Black Tea 950g, Rs 1,750](claude-3.png)
+
+In ChatGPT I signed up with a second account, so it is the admin of a second company.
+
+**ChatGPT, second company: the same rule, the same "not covered", the same product** (`chatgpt.png`)
+
+![ChatGPT using Stockroom Step 08. Asked how much discount can be given without asking a manager, it answers up to 15% and cites Discount policy, lines 5 and 8. Asked about annual leave, it says the company policies do not specify it. Asked to find the product 950g tea, it answers Black Tea 950g, PKR 1,750](chatgpt.png)
+
+**ChatGPT, second company, before it had any policies: it finds nothing** (`chatgpt-2.png`)
+
+![ChatGPT asking the same three questions and being told there is no discount policy, no staff policy and no products in the company](chatgpt-2.png)
+
+This picture was taken while the second company was still empty. The first company already held its 15 rules and 15 products, in the same shared tables, and the second company's searches returned none of them.
+
 ## What I built
 
 The Step 07 multi-tenant sales server, with search by meaning:

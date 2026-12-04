@@ -6,6 +6,32 @@
 
 How the companies and the people are kept apart, with every place that touches their data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: a report asked for, shown on the TaskStatus screen** (`claude.png`)
+
+![Claude asked to generate a sales report for July to November 2026. The screen of generate_sales_report shows the made report, waiting for an admin to approve it: Rs 2,725,790 from 49 orders, a bar for each of the five months, the best products and the best customers](claude.png)
+
+**Claude: the report's status** (`claude-2.png`)
+
+![Claude asked how far the report is. The screen of get_report_status shows the same report, made and waiting for an admin, and Claude says it expires on 11 December if nobody approves it](claude-2.png)
+
+**ChatGPT, second company: the same report through the fallback tools** (`chatgpt.png`)
+
+![ChatGPT asked for the same report. It opens the status screen of the sales report for July to November 2026: Rs 2,725,790 from 49 orders, and says it awaits admin approval](chatgpt.png)
+
+**ChatGPT, second company: the report's status** (`chatgpt-2.png`)
+
+![ChatGPT asked how far the report is: the report is complete, all five months processed, waiting for admin approval](chatgpt-2.png)
+
+**Claude: a report of 13 months, asked without Tasks** (`claude-3.png`)
+
+![Claude asked for a sales report from December 2025 to December 2026. The call to generate_sales_report is marked Failed, and Claude says reports here can cover at most 12 months, then makes the 2026 report with start_sales_report and adds December 2025 separately](claude-3.png)
+
+In this chat Claude's request did not say it supports Tasks, so the server answered as it does for any chat app without Tasks: a report of more than 12 months is refused with the reason, because its question needs a task (see "For a chat app without Tasks" below). Claude then covered the 13 months in two parts. So the question before a long report, and cancelling a task, were not seen by hand in a chat app.
+
 ## What I built
 
 The step 13 server, with the MCP Tasks extension on top of its Workflow:

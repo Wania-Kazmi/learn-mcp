@@ -6,6 +6,32 @@
 
 How the companies are kept apart, with every place that touches a company's data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: the shared skill at work, a monthly sales review** (`claude.png`)
+
+![Claude asked to prepare a monthly sales review for November 2026. It reads a resource of Stockroom Step 10 (the skill), then shows the sales by month from September to November 2026 and the sales by product for November: Rs 539,030 from 8 orders, Cooking Oil 5L first with Rs 192,150](claude.png)
+
+**Claude: the rest of the same review** (`claude-2.png`)
+
+![The third chart, sales by customer for November 2026, with Hyderabad General Store first at Rs 156,240, then the written review: November sold Rs 539,030 across 8 orders, 7% below October](claude-2.png)
+
+**Claude: the company's own playbook, set and read back** (`claude-3.png`)
+
+![Claude asked to set the company playbook. It uses the tool that updates the playbook and says it is saved as version 1: a monthly revenue target of Rs 600,000, Cooking Oil 5L at least 10 cartons per order, the sales manager approves any discount over 10%. Asked what the playbook says, it gives the same three lines](claude-3.png)
+
+**ChatGPT, second company: a monthly sales review with the tools** (`chatgpt.png`)
+
+![ChatGPT asked to prepare a monthly sales review for November 2026. It opens the sales chart (here October by customer, for the comparison) and writes the review: PKR 539,030 in November, down PKR 39,710 (6.9%) from October](chatgpt.png)
+
+**ChatGPT, second company: its own playbook, set and read back** (`chatgpt-2.png`)
+
+![ChatGPT asked to set the company playbook. It says it is saved as version 1: Rs 450,000 in monthly revenue, Black Tea 950g minimum 5 cartons per order, the owner approves any order over Rs 100,000. Asked what the playbook says, it gives the same three lines](chatgpt-2.png)
+
+The two companies have different playbooks, and each chat app shows only its own company's lines.
+
 ## What I built
 
 The Step 09 server, with know-how beside its tools:

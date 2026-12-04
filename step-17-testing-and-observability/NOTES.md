@@ -9,6 +9,28 @@
 - The eval set and its results: [evals/tool-selection.json](evals/tool-selection.json), [evals/manual-pass.md](evals/manual-pass.md) and `evals/results/`.
 - Security and tenancy, as in step 16: [SECURITY.md](SECURITY.md), [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 5 December 2026, on the live server: three requests of the eval set, asked by hand. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data.
+
+**Claude: the company and the role, and a discount rule with its lines** (`claude.png`)
+
+![Claude asked which company the chat is connected to and the role there: it uses the tool that lists my companies and answers that I am the admin of my company. Asked whether Multan Mart can get a 20% discount, it answers that the sales manager must approve it, citing Discount policy lines 5 and 6](claude.png)
+
+**Claude: the sales chart** (`claude-2.png`)
+
+![Claude asked how sales went month by month this year, with a chart: the screen of get_sales_summary shows Rs 5,776,770 from 112 orders and a bar for each month from January to November 2026](claude-2.png)
+
+**ChatGPT, second company: the same three requests** (`chatgpt.png`)
+
+![ChatGPT asked the same. It answers that the chat is connected to the second company with the role admin, that a 20% discount for Multan Mart needs the sales manager's approval (Discount policy, line 6), and that sales were Rs 5,776,770 across 112 orders from January through November 2026](chatgpt.png)
+
+**ChatGPT, second company: the months** (`chatgpt-2.png`)
+
+![ChatGPT's own line chart of the monthly revenue in 2026, and a table of each month's revenue and orders, from Rs 523,850 in January to Rs 539,030 in November](chatgpt-2.png)
+
+In ChatGPT the chart in this picture is one ChatGPT drew itself from the tool's figures, not the server's sales-chart screen. The figures are the server's.
+
 ## What I built
 
 The step 16 server, now proved and watched:

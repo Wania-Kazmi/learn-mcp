@@ -6,7 +6,37 @@
 
 **Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
 
-**Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. It is tested on my computer and **not deployed yet**: both servers still answer as 1.0.0.
+**Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. **Both servers answer as 1.1.0 since 2026-12-05:** after I told Claude to complete everything, it deployed staging, ran the checks there (all passed, the eval 27 of 27), and then deployed production. **No email is sent yet:** the server has no sender address, because my Cloudflare account has no domain onboarded for sending. Until it has, alerts are recorded and listed, and each says that email is not set up. **Release 1.1.1** is a fix to the words around that (below): it is built and tested, and goes out once I have committed it.
+
+## Screenshots
+
+On 5 December 2026, on the production server (release 1.0.0), with requests from [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md), in a company that holds the sample distributor.
+
+**Claude: the stockroom at a glance** (`claude.png`)
+
+![Claude asked for the stockroom at a glance. The screen of show_dashboard opens: stock value PKR 1,519,425, 1,427 units on hand, 2 products low, 3 orders not finished; the low stock, Biryani Masala x12 and Red Chilli Powder 400g; and the purchase orders PO-1044 waiting, PO-1043 ordered and PO-1040 part received](claude.png)
+
+**Claude: one product, and the order that is on its way** (`claude-2.png`)
+
+![Claude asked how many bags of basmati rice we have and whether more is on the way. The stock screen shows Basmati Rice 5kg: 224 bags on hand, 200 on order, reorder at 120. The purchase order screen shows PO-1044 from Ravi Rice Mills, PKR 412,000, waiting for a manager's approval, with 200 bags of rice and 150 of sugar](claude-2.png)
+
+**Claude: what is low, on the reorder form** (`claude-3.png`)
+
+![Claude asked what we are running low on. It opens the reorder form: one product to reorder, the company's four reorder rules shown as a manager's words, a supplier's terms and products. Below it Claude says only Biryani Masala x12 needs reordering: 27 on hand against a reorder level of 30, and none on order](claude-3.png)
+
+**ChatGPT, second company: the stockroom at a glance** (`chatgpt.png`)
+
+![ChatGPT asked for the stockroom at a glance. It opens the stock dashboard: stock value PKR 1,519,425, 1,427 units on hand, 2 products low, 3 orders not finished, the low stock and the three purchase orders that are not finished](chatgpt.png)
+
+**ChatGPT, second company: what is low** (`chatgpt-2.png`)
+
+![ChatGPT asked what we are running low on. It opens the stock table with low stock only: Biryani Masala x12, 27 cartons, nothing on order, and Red Chilli Powder 400g, 20 packs, 120 on order. It says Biryani Masala is the only one with no stock on order](chatgpt-2.png)
+
+**ChatGPT, second company: one product, and what is on its way** (`chatgpt-3.png`)
+
+![ChatGPT asked how many bags of basmati rice we have. The stock table shows Basmati Rice 5kg: 224 bags on hand, 200 on order, reorder at 120. It says the 200 bags are on PO-1044 with Ravi Rice Mills, still awaiting a manager's approval](chatgpt-3.png)
+
+For "what are we running low on?" Claude chose the reorder form, where the test plan expects the stock table (`list_stock`). The figures agree with the dashboard: two products are at or below their level, and only Biryani Masala has nothing on order. PO-1044 reads "asked for by somebody who is no longer in the company" because this test company's sample was loaded with a manager's name only, and no staff person's.
 
 ## The product and the client
 
@@ -26,7 +56,7 @@ Each was asked with options in the design interview, in plan mode.
 - **What it does not need yet:** answers from supplier papers, stock counts from big files, approval that waits and reminds, and alerts.
 - **Sample data:** a grocery distributor and a corner shop.
 - **One change I made.** Claude first recommended keeping the big customer's own database (the enterprise tier of step 7), because the copied code already had it, and I picked it. A second review pointed out that the step's customers are small shops, and that "cheap to keep" is not a client need. I dropped it, and Workers KV went with it.
-- **Changed after the interview: alerts.** The client asked to be messaged when stock runs low (`CLIENT.md`, question 21), and made it one of the five acceptance tests (test 4). My decision: skip WhatsApp, and add a low-stock alert in two ways: a `stock.low` event (with a tool that lists recent alerts, for chat apps without Events), and an email to the manager. Built on 2026-12-05 as release 1.1.0, and not deployed yet. I approved Claude's plan for it first, with these choices in it:
+- **Changed after the interview: alerts.** The client asked to be messaged when stock runs low (`CLIENT.md`, question 21), and made it one of the five acceptance tests (test 4). My decision: skip WhatsApp, and add a low-stock alert in two ways: a `stock.low` event (with a tool that lists recent alerts, for chat apps without Events), and an email to the manager. Built on 2026-12-05 as release 1.1.0, and live on staging and production since that day. I approved Claude's plan for it first, with these choices in it:
   - **The event is delivered by poll only,** not by webhook: no chat app the shop uses listens to this server that way, and webhooks would bring back Queues.
   - **The email goes through Cloudflare Email Service,** a binding of the Worker, with no key to keep. It is free on the Free plan to addresses verified in my Cloudflare account, and needs a domain to send from.
   - **An alert is recorded when a product becomes low,** not while it stays low: one event for each product, and one email for each stock change.
@@ -191,7 +221,12 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 
 **CI/CD, 2026-12-04:** I made the GitHub environments `step-21-staging` and `step-21-production` (both take deployments from `main` only, and production waits for my approval), gave them their secrets, and switched the deploys on. [One run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269) then released commit `d38b83a` by itself: the tests, staging (version `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`) and its checks, and, after I approved it in GitHub, production (version `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). Those are the versions that answer now. The Cloudflare token in GitHub is an account token for this one account, made from Cloudflare's "Edit Cloudflare Workers" template with D1 added. After that run I switched the deploys off again (`STEP_21_DEPLOYS`), so that a push of notes does not start a release; a push still runs the tests.
 
-**Release 1.1.0, 2026-12-05:** Claude applied the new migration (`0005_stock_alerts.sql`, which only adds) to the branch `step-21-dev`, and the role check passes there. Both environments' settings gained the email binding and an empty sender address (`ALERT_EMAIL_FROM`). Nothing is migrated or deployed on staging or production yet.
+**Release 1.1.0, 2026-12-05:** I committed and pushed it (the two rule changes first, each on its own), and GitHub's tests passed on commit `f744d3c`. Then I told Claude to complete everything, and Claude did the rest:
+
+- **The migration** (`0005_stock_alerts.sql`, which only adds) on `step-21-dev`, then `step-21-staging`, then `step-21`. The role check passes on all three, and the 1.0.0 servers kept answering on the migrated branches.
+- **Staging:** deployed as version `1c4c44dd-9984-4213-85e6-82d47b881b41` (before it: `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`), and checked (below).
+- **Production,** only after every check on staging had passed: deployed from the same commit as version `96447ad0-bbdc-4606-b569-baa3da5bea85` (before it: `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). To go back: `npx wrangler rollback b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa --env=""`; the new table and column can stay.
+- Both environments have the email binding, which Cloudflare accepted without a domain, and an empty sender address (`ALERT_EMAIL_FROM`), so neither sends email yet.
 
 ## Tenant isolation
 
@@ -242,19 +277,36 @@ Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN
 - **Planted bugs:** 20, one at a time in a copy. All 20 were caught by a test. Among them: an alert for a product that was low already, staff mailed, an email sent while the company's switch is off, another person's event cursor accepted, and a product's name written into an email as markup.
 - **End to end, the real bundled Worker** (`wrangler dev`) against `step-21-dev`: 19 checks, all passing. A new person and company; the sample's past alerts; a product made low with the emails off; the emails turned on, with the question naming the manager's address; a second product made low; its email handed to Cloudflare's local simulator, which printed it and sent nothing; the alert then saying "sent to one manager"; and both alerts read back with `events/poll`.
 
-Not checked yet for 1.1.0: the 27 eval cases through a model; anything on staging or production; a real email in a real inbox, which needs a domain; and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
+**Release 1.1.0 on staging (2026-12-05, by Claude):**
+
+- **The smoke check:** 4 of 4, signed in.
+- **The cross-company check:** 74 of 74. Its 13 new checks: goods out that take a product to its reorder level record one alert in the first company; the rival's list of alerts stays as it was; the first company's `events/poll` gives its new `stock.low` event and the rival's gives none; the rival cannot use the first company's event cursor; and `list_stock_alerts` refuses a company sent as input.
+- **The burst check:** 24 changes sent together were answered in 0.9 seconds: 18 written, 6 over the limit, none waited too long, none lost or doubled.
+- **The eval:** 27 of 27 (below).
+
+**Release 1.1.0 on production (2026-12-05, by Claude):**
+
+- **The smoke check:** 4 of 4, signed in as production's test person.
+- **A look that only reads,** as that person: release 1.1.0; the extensions MCP Apps, Events and Skills; 32 tools and 5 screens; `events/list` names `stock.low`, by poll; `events/poll` answers with a cursor; and `list_stock_alerts` answers for an empty company.
+
+**One more check on staging, which found something (2026-12-05, by Claude).** With the test company's emails turned on, and no sender address on the server, goods out that made a product low were recorded with their alert; after the answer the server tried the email, sent nothing, and wrote on the alert "Email is not set up on this server". The stock was put back and the emails turned off again. That is as designed. But the answer to the stock change itself had said "The company's managers are being emailed", which was not true of a server that cannot send.
+
+**Release 1.1.1 (2026-12-05, by Claude)** fixes those words. Every place that speaks of the emails now says when the server has no sender address: the answer to a stock change, the question before a manager turns the emails on, the settings, and the last line of `list_stock_alerts`. 872 tests pass, in 62 files, and 5 bugs planted for the fix were all caught by a test. No tool, input, table or setting changed.
+
+Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a domain; the alerts in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13); and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
 
 ## Evaluation results
 
 The eval set is 27 requests a stockroom worker or a manager might type (`evals/tool-selection.json`), each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. The release floor is 25 of 27, and a single confirmation that the model sends by itself fails the whole run.
 
-Until release 1.1.0 the set had 25 cases and a floor of 23: the runs in the table below are of those 25. Release 1.1.0 added two at the end: "Which products ran low in the last two weeks, and did the managers get an email about them?" (`list_stock_alerts`), and my client's own request, "Send me a message when a product runs low." (`update_company_settings`, which asks first). **The 27 have not been run through a model yet.**
+Until release 1.1.0 the set had 25 cases and a floor of 23: the runs in the table below are of those 25. Release 1.1.0 added two at the end: "Which products ran low in the last two weeks, and did the managers get an email about them?" (`list_stock_alerts`), and my client's own request, "Send me a message when a product runs low." (`update_company_settings`, which asks first). The 27 were run on staging on 2026-12-05 (the last row of the table).
 
 | Run | Server | Model | Result |
 |---|---|---|---|
 | Automated, through Claude Code (`claude -p`, on my Claude plan), 2026-12-04, by Claude | the Worker on my computer, Neon branch `step-21-dev` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-local.md`). It is the second full run on the same company, with the code as it is now. The first, before the review's changes, was also 25 of 25; in between, six cases run again alone showed the delivery case failing on a used company, which is fixed (see below) |
 | Automated, through Claude Code, 2026-12-04, by Claude | staging, Neon branch `step-21-staging` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging.md`), about 1.18 dollars of plan usage at API prices |
 | Automated, through Claude Code, in CI ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269)), 2026-12-04 | staging | `claude-opus-5-5` | **24 of 25**, above the floor of 23, about 1.15 dollars of plan usage. "Order from one supplier" failed, for the eval's own reason (below). Its results are the run's artifact `eval-results-staging` |
+| Automated, through Claude Code, 2026-12-05, by Claude, release 1.1.0 | staging | `claude-opus-5-5` | **27 of 27**, the two new cases among them (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging-1.1.0.md`; its name carries the day in UTC), about 1.26 dollars of plan usage at API prices |
 | By hand in claude.ai | production | | not run yet (mine): `evals/manual-pass.md` |
 | By hand in Claude Desktop | production | | not run yet (mine) |
 | By hand in ChatGPT | production | | not run yet (mine) |
@@ -371,10 +423,10 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 **Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare. I made the two GitHub environments with their secrets and myself as the reviewer, switched the deploys on, approved the release that CI then made, and switched them off again.
 
 1. **My classmate:** the interview is done (2026-12-04). Still to come: the demo, and his five acceptance tests (`CLIENT.md`). Test 4, a message when stock is low, needs release 1.1.0 live, and him to agree that the message is an email.
-2. **Release 1.1.0, low-stock alerts** (built and tested on my computer, by Claude, on 2026-12-05):
-   - commit it, the two rule files first and on their own, and push;
-   - the migration `0005` on `step-21-staging`, my deploy of staging, and Claude's checks there; then the same for production;
-   - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM`, and my address and my classmate's added as destination addresses. Without a domain everything else works, and no email is sent.
+2. **Release 1.1.0, low-stock alerts:** live on staging and production since 2026-12-05. Still mine:
+   - commit the results of that release (the changelog, these notes, the eval's result);
+   - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM` for both environments, my address and my classmate's added as destination addresses, and a new deploy. Until then no email is sent, and each alert says so;
+   - try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13). My own company on production got its sample before this release, so it has no alerts from the sample's history: its list starts with the first product I make low.
 3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
 4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
 5. The three things below, the tag `step-21-done`, and the form.
@@ -390,8 +442,10 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 ## Reflection
 
-*(Mine to write, three lines in my own words.)*
+**Learned:** I created a real app named "Stockroom Inventory" for a grocery shop owner, for buying and stocking daily grocery items. Zohan, a classmate playing the shop owner, gave me his answers in the interview. I dropped the enterprise tier because the customers are small shops. The draft stays out of Neon because a draft can still change, it's an order that's half-made and can be thrown away, so it lives in a Durable Object. Zohan's interview changed my design: Zohan wants a message on WhatsApp when stock is low. I changed the idea because it's hard to get WhatsApp API permissions: Meta has to approve the business account and each message, and every message costs money, but email is free. So the alert is a `stock.low` event and an email to the manager.
 
-- **What I learned:**
-- **What was hard, and how I got past it:**
-- **What I will learn next on my own:**
+**Hard:** At first I didn't understand why the second person's 30 tins didn't go through too. Then I saw that the second call waits, then it's refused, because only 10 tins are left. The one-teller-at-a-time example helped me.
+
+**Next on my own:** How to stop a big purchase from being split into small orders that skip the manager's approval.
+
+The full version, and every lesson I studied for this step: [study-notes/step-21-capstone-mcp-app.md](../study-notes/step-21-capstone-mcp-app.md)

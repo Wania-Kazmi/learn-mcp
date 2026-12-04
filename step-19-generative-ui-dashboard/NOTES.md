@@ -7,6 +7,36 @@
 - The environment: [PRODUCTION.md](PRODUCTION.md). How a release goes out, and is undone: [RELEASES.md](RELEASES.md). What each release changed: [CHANGELOG.md](CHANGELOG.md).
 - From earlier steps, still true: [ARCHITECTURE.md](ARCHITECTURE.md) (the boundaries, checked in CI), [TESTING.md](TESTING.md), [OBSERVABILITY.md](OBSERVABILITY.md), [SECURITY.md](SECURITY.md), [TENANCY.md](TENANCY.md), [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md).
 
+## Screenshots
+
+On 5 December 2026, on the live server, with three prompts of the dashboard eval set, in a company that holds the sample data. One tool, `show_dashboard`, and a different screen for each question.
+
+**Claude: the big picture of last quarter** (`claude.png`)
+
+![Claude asked how we did last quarter. The screen of show_dashboard opens: July to September 2026 against the quarter before, revenue Rs 1,608,020 (up 12%) from 30 orders, the best products, the best customers and the revenue of each month](claude.png)
+
+**Claude: this year's sales by city** (`claude-2.png`)
+
+![Claude asked where our sales come from, by city. The dashboard shows the revenue by city for 2026, Faisalabad first with Rs 1,734,260, then the year's totals: Rs 5,776,770 from 112 orders](claude-2.png)
+
+**Claude: the top customers as a table** (`claude-3.png`)
+
+![Claude asked for the top 10 customers this year as a table with the exact figures. The dashboard shows a table: Lahore Traders first with 21 orders and Rs 993,430, down to Gujranwala Grocers with Rs 323,510](claude-3.png)
+
+**ChatGPT, second company: the big picture of last quarter** (`chatgpt.png`)
+
+![ChatGPT asked how we did last quarter. It opens the sales dashboard: July to September 2026, revenue Rs 1,608,020 (up 12%) from 30 orders, the revenue of each month, the best products and the best customers](chatgpt.png)
+
+**ChatGPT, second company: this year's sales by city** (`chatgpt-2.png`)
+
+![ChatGPT asked where our sales come from, by city. It opens the sales dashboard with the 2026 revenue by city, Faisalabad first with Rs 1,734,260](chatgpt-2.png)
+
+**ChatGPT, second company: the top customers** (`chatgpt-3.png`)
+
+![ChatGPT asked for the top 10 customers this year as a table. It answers with a table of its own: Lahore Traders first with 21 orders and Rs 993,430, down to Gujranwala Grocers with Rs 323,510](chatgpt-3.png)
+
+For the third request ChatGPT wrote the table itself from the tool's figures, where Claude showed the dashboard's table. The figures are the same in both.
+
 ## The design (instruction 2)
 
 An **approved-parts** screen, the middle way of book lesson 20.10: the model chooses which views to show, the server fills every figure, and the page draws only parts it already knows. Nothing the model sends is drawn as it is, except its title, as text.

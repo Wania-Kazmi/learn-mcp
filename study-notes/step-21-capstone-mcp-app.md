@@ -1,6 +1,6 @@
 # Step 21: Capstone — Stockroom Inventory — Study Notes
 
-> **Status:** 6 lessons taught; my reflection to come.
+> **Status:** complete — 6 lessons and my reflection.
 >
 > **What this step builds:** a **complete, client-ready MCP app**, Stockroom's next product, **Stockroom Inventory**: stock and purchasing for small distributors and retailers, run by asking Claude or ChatGPT. It is built from the step's **required core** plus **three extras I justified**, with two sample companies proven to stay apart, staging and production, CI/CD, a price, and `CLIENT.md` for a real client's interview and acceptance tests. Live at `https://learn-mcp-step-21.translator4.workers.dev/mcp`; staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. **Milestone step.**
 >
@@ -333,4 +333,14 @@ For example: changes wait for the company's lock, and one waiting more than 5 se
 >
 > **Feedback:** Right, and all three line numbers check out. The strongest point is the last one: the client turned it into an **acceptance test**, so without alerts the product would **fail its own client's test**. That's the whole reason `CLIENT.md` exists: the interview can overturn a design choice that looked right from the brief.
 >
-> **My decision:** "skip whatsapp and go with alert" — the product gets a **low-stock alert**, without WhatsApp. Asked which kind, I chose **a mix of two**: a **`stock.low` event** (Step 15's way, with a tool that lists recent alerts for chat apps without Events) **and an email to the manager**. Recorded in `step-21-capstone-mcp-app/NOTES.md` under "My decisions", as my rule says; **not built yet**.
+> **My decision:** "skip whatsapp and go with alert" — the product gets a **low-stock alert**, without WhatsApp. Asked which kind, I chose **a mix of two**: a **`stock.low` event** (Step 15's way, with a tool that lists recent alerts for chat apps without Events) **and an email to the manager**. Recorded in `step-21-capstone-mcp-app/NOTES.md` under "My decisions", as my rule says. *(Update, 5 December 2026: built as **release 1.1.0**, after I approved the build session's plan, and live on staging and production. Email goes first; WhatsApp is left out for now, see `NOTES.md`, "Left out, and why".)*
+
+---
+
+## My reflection (in my own words)
+
+**Learned:** I created a real app named "Stockroom Inventory" for a grocery shop owner, for buying and stocking daily grocery items. Zohan, a classmate playing the shop owner, gave me his answers in the interview. I dropped the enterprise tier because the customers are small shops. The draft stays out of Neon because a draft can still change, it's an order that's half-made and can be thrown away, so it lives in a Durable Object. Zohan's interview changed my design: Zohan wants a message on WhatsApp when stock is low. I changed the idea because it's hard to get WhatsApp API permissions: Meta has to approve the business account and each message, and every message costs money, but email is free. So the alert is a `stock.low` event and an email to the manager.
+
+**Hard:** At first I didn't understand why the second person's 30 tins didn't go through too. Then I saw that the second call waits, then it's refused, because only 10 tins are left. The one-teller-at-a-time example helped me.
+
+**Next on my own:** How to stop a big purchase from being split into small orders that skip the manager's approval.

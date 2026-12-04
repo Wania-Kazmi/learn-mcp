@@ -6,6 +6,22 @@
 
 How the companies and the people are kept apart, with every place that touches their data, is in [TENANCY.md](TENANCY.md).
 
+## Screenshots
+
+On 4 December 2026, on the live server. Two accounts, two companies: one in Claude and one in ChatGPT. Each holds the sample data. Both were given the same file of four rows, with one bad row on purpose: a customer named "Quetta Mart", who does not exist.
+
+**Claude: a file imported in the background, with its bad row reported** (`claude.png`)
+
+![Claude given a CSV of four orders. It uses Stockroom Step 12 and answers that 3 of the 4 orders were imported: Lahore Traders, Karachi Foods and Multan Mart. The Quetta Mart row was not imported because the company has no customer of that name. Asked how the import went, it says the import is finished, 3 of 4 went in, and warns not to send the whole file again](claude.png)
+
+**ChatGPT, second company: the same file** (`chatgpt.png`)
+
+![ChatGPT given the same CSV. It answers that Stockroom imported 3 of 4 orders and that the fourth row failed because it could not find Quetta Mart, and asks whether Quetta Stores was meant](chatgpt.png)
+
+**ChatGPT, second company: the import's status** (`chatgpt-2.png`)
+
+![ChatGPT asked how the import went: the import finished with 3 orders recorded for Lahore Traders, Karachi Foods and Multan Mart, and the fourth could not be matched to a customer](chatgpt-2.png)
+
 ## What I built
 
 The Step 11 server, with a queue, its dead-letter queue and two tools:
