@@ -295,10 +295,6 @@ An independent review by another Claude model, in a separate session that could 
 | Nits | A header comment that said a task id is known only to its app; one bad answer under another key refused the whole update; Cloudflare asked about a finished report at every look; a garbled comment | All done. Only this task's own key is read, as the extension says, and a report that has ended is answered from its row alone |
 | Not changed | A refusal inside the company uses `-32602`; every look writes a log line; the order count is not stored; a list may read up to 5 rows again for reports copied with the branch from step 13, whose runs are in step 13's Workflow | The extension names no code for a refusal: `-32602` is its code for a task id the server will not act on, and the words say why. The log line is how a look is traced. Counting for one person every 30 seconds is cheap. The extra reads are bounded by the list's 5 |
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** MCP Tasks are the standard ticket for long tasks. `tasks/get` is known by any Tasks app, while `get_report_status` is only known through its description. As of 1 December, the support matrix marks Claude web and Claude Code. One task is one workflow run, because the task id is the id of the workflow run, so the status comes from Neon + Cloudflare, not from memory. A bigger report of more than 12 months confirms first, and its task becomes `input_required`: a form, then `tasks/update`. Everyone in the same company can check (another company gets "Task not found"); only the person who initiated the task can answer; the person who initiated the task or an admin can cancel. If you remove a person while the task waits for their answer, the task will get cancelled immediately; a report that is already being made stops at its next step.

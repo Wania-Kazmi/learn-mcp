@@ -256,10 +256,6 @@ On 30 November 2026 a second model reviewed this step: Claude Opus 5.5 at its hi
 
 **The tests for these fixes can fail.** Fifteen more bugs were planted in a copy of the final code, at least one for each fix: the unconfirmed save reported as "nothing was changed" (in the shared helper, in `add_policy_document` and in `create_order`), each of the two searches drawing its line where the stand-in draws it, a row just under the line let through, a NUL let through in each of six inputs, tabs and line ends refused as well, and the loading script storing the embedding of an old text. **All 15 were caught.** Two of them are the change the reviewer had made in its own copy, the stand-in's thresholds written into the tools, which no test had noticed then.
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** How search by meaning is different than search by words, and how an embedding turns meaning (text) into the numbers. The question and the rules must use the same model, because different models make different maps, so the numbers don't match. If they don't, there is no error: the search still gives back a rule that looks sure but is wrong, so the server checks which model made each rule, and tells you the models don't match instead of giving an answer. The search compares only the company's rules, using the WHERE filter and row-level security, and returns the rules with a proper reference of the document with its line number, so that the user can check the source. The search keeps the nearest rules that reach the threshold, and if none do, it says it doesn't know, ask the manager ("abstaining"). The question set in CI guards the quality, and the tenancy tests prove, for the cases they test, that one company does not find another company's rule.

@@ -241,10 +241,6 @@ Each finding was checked against the code before anything was changed.
 
 **What the review could not check:** the test results (it was asked not to run them), how Claude and ChatGPT overlap calls, and the live server.
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** Durable Objects that are one per name, one thing at a time; naming from verified ids. One draft becomes one order (the draft's key is saved on the order, and the database allows one order per key). They have the exact limit of 20 changes a minute per person, and drafts that are outdated are deleted by the Durable Object.

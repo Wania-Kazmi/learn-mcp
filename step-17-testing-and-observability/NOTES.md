@@ -197,8 +197,6 @@ Before deploying, Claude had another Claude model review what this step changed,
 
 After the fixes: 1113 tests pass, the 10 bugs planted in the fixes were all caught, and on my own computer `npm run evals:user` registered the app once and two dry runs signed in with it.
 
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** Tests call a tool by its name and evals make a model choose that whether it pick the right tool or not. There are 5 types of tests, unit, integration, cross-tenant, evals, manual pass. Log line are read by developer and audit log are read by company admin. During one request where the time went that show in traces. We define the architecture rules, so instead of reading code all the time we define certain rules, rules and code never changes in same commit so that a rule change can't hide inside a code change

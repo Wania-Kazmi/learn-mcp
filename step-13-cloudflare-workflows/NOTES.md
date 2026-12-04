@@ -236,10 +236,6 @@ An independent review by another Claude model, in a separate session that could 
 | Nits | The approval event carried no company; a list gave every report's full figures; stage lists written out again; a config comment in the wrong place; the year's totals read twice; months read for a stopped report; code faults retried; wrong comments and texts; one weak test | All done. The event carries the approver's envelope. A list leaves the figures out. The tools take the stage lists from one place. The year's totals are its months added up. A stopped report ends its job at the next month. A code fault is a `NonRetryableError`. Comments, texts and the test fixed |
 | Not changed | `approve_report` could be marked destructive | It replaces and removes nothing, and it is itself a person's approval, so it stays "adds once". The compatibility date is explained above |
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** A queue is good for many independent pieces of work, whereas a workflow is one job of steps in order, and it can wait in the middle of the steps. If a job step is done and then it went to a pause state, after it came back it does not rerun the steps; their saved value will come back there. It is safe to run twice when any failure occurs or a step is half done. On the Free plan Cloudflare keeps finished work for just 3 days, so it is saved to Neon. It also checks the person's role before the action, so it checks the authority at run time, like Step 12.

@@ -312,10 +312,6 @@ An independent review by another Claude model, in a separate session that could 
 
 Step 15 is a milestone. DEFENCE_HERE
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** Till now we learned about the tool, model call a tool and it give answer and end. An event is server keep telling you that something just happened. All event types are listed in `events/list`. It has per-company line numbers so the gaps don't give away other companies order. Every company comes from the sign-in token so other only gets its event. Polling vs webhook: In polling the chat app asks the server whereas in webhook server call the app address. Polling ask for is anything new since my bookmark (sealed cursor) whereas webhook sends the event as soon as it happened.

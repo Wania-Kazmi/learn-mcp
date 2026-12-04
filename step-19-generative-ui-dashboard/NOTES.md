@@ -168,8 +168,6 @@ From the eval runs (two live runs of the dashboard set, one local), the browser 
 - **The manual pass** in claude.ai, Claude Desktop and ChatGPT (`evals/dashboard-manual.md`). The screenshots are done (see "Screenshots" above).
 - The `step-19-done` tag and the submission form.
 
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** Since step 9 we had 1 fixed screen for each tool which showed a table or a chart but what if we asked something that the person who builds the screens can't plan in advance, fixed screen will fail there so Generative UI is what the model decides at runtime that what to show. Model fills the description, title, time etc but never numbers because model can make mistakes in case of numbers. The screen is built from the approved parts and every value is shown as text, because a customer's name could contain code. It does not run any code. The company is taken from the sign-in token. A form does something, the dashboard is only for looking.

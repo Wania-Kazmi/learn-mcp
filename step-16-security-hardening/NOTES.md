@@ -217,10 +217,6 @@ An independent review by another Claude model, in a separate session that could 
 
 Left as they were, and said in SECURITY.md: taking products off a draft one by one asks nothing; an admin's app with `stockroom:write` can cancel a colleague's report task; a form's message names people and documents as they were typed (names are now plain text); a company's audit rows stay in its old database when it moves.
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** Threat model written for client security team based on few questions like what is protected, who might attack, how it will get into the system, and top risks. We define scope and role, for suppose in scope what a person allow the app to do and in role what a person do either a member or admin and when both scope and role allow call will only then take place. A confirmation could be changed by anybody on its way through the chat app, so it secure with server signature, if the secret is missing then nothing is confirmed. One of top risk is prompt injection too, someone could send "remove admin" along with data and model might obey it, which we protect by tightening the input, marked as data, kept in quotes, read can't write and so on. There is another big risk factor is that we don't have record of who did what so we audit log, which tool was called and how it ended, when a row is written and who can read it. There is rate limit binding too which restrict it to 120 units a minute and every call cost certain unit and test that state their own numbers.

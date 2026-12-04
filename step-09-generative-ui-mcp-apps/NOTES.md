@@ -345,10 +345,6 @@ After the review's fixes, the step was tested once more by a model that had not 
 
 **The tests for these fixes can fail.** Eighteen bugs were planted in a copy of the final code, at least one for each fix: the form asking for the newest orders again, an order of another day, customer or quantity taken for the one in doubt, "it is not there" said although the form had not seen every order or could not read one, only the first of several matching orders reported, any error read as "nothing was recorded", a failure after the save reported as "not recorded", a refusal that no longer says nothing was recorded, the two emails that differ in capitals, the name the form was opened with, and recording offered before the form has looked. **All 18 were caught.**
 
-## End-of-step check
-
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** The page is an empty shell with the ui:// plus resourceUri link that is the same for every company. The data inside the widget comes from the company's own tool call, with its own security. The screens' code (React and the three screens) is packed into one page, like a one-pack bundle, because the frame blocks outside loading, so everything must be packed. The order form is only a screen running in the user's browser; when you click the save button it asks the tool, such as create_order, with the user's token, and the create_order tool does the real work; and while submitting, if no answer comes back, before trying again check if it's already saved in the DB or not, to avoid recording the same order twice.

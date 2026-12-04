@@ -142,8 +142,6 @@ Before the first deploy, I asked for a second review at max effort: another Clau
 15. **The Cloudflare token's rights:** RELEASES.md and the workflow name them.
 16. **Two comments were out of date.** Corrected.
 
-END_OF_STEP_HERE
-
 ## Reflection
 
 **Learned:** We have 3 environments (dev, staging and production) completely separate from each other, every environment has its own Worker, database, data, KV, queues, workflows and so on. Every script names its environment such as --env=staging. Staging is never reset from production. The path to customers is: tests -> staging checks -> a person approves -> production. Rollback puts back the code not the database, so migrations may only add. The snapshot check needs a control, because a broken snapshot would always match, hiding a leak.
