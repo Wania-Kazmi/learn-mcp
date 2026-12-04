@@ -1,0 +1,665 @@
+{
+  "run": "2026-12-03",
+  "via": "claude-code",
+  "model": "claude-opus-5-5",
+  "claude_code": "2.1.336",
+  "server": "https://learn-mcp-step-20.translator4.workers.dev/mcp",
+  "passed": 20,
+  "of": 20,
+  "cases": [
+    {
+      "id": "quarter-at-a-glance",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 3
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              },
+              {
+                "show": "by_customer",
+                "limit": 5
+              }
+            ],
+            "period": "last_quarter",
+            "title": "How we did last quarter"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.948,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2238,
+        "cacheRead": 38386,
+        "output": 826
+      },
+      "cost_at_api_prices": 0.042117199999999994
+    },
+    {
+      "id": "forecast-from-last-quarter",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "limit": 3
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              },
+              {
+                "show": "forecast"
+              }
+            ],
+            "period": "last_quarter",
+            "title": "Last quarter's sales and the next 3 months"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.123,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2237,
+        "cacheRead": 38390,
+        "output": 707
+      },
+      "cost_at_api_prices": 0.03973
+    },
+    {
+      "id": "month-against-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              },
+              {
+                "show": "by_customer",
+                "limit": 5
+              }
+            ],
+            "period": "last_month",
+            "title": "November vs October"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.502,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1940,
+        "cacheRead": 38386,
+        "output": 690
+      },
+      "cost_at_api_prices": 0.0370132
+    },
+    {
+      "id": "categories-this-year",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "revenue_by_category",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.339,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1378,
+        "cacheRead": 38383,
+        "output": 487
+      },
+      "cost_at_api_prices": 0.0284566
+    },
+    {
+      "id": "sales-by-city",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "revenue_by_city",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 14.908,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1596,
+        "cacheRead": 38386,
+        "output": 1182
+      },
+      "cost_at_api_prices": 0.04410120000000001
+    },
+    {
+      "id": "slow-sellers-on-screen",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "slow_products",
+                "limit": 12
+              }
+            ],
+            "title": "Products that are hardly selling"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.04,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1960,
+        "cacheRead": 38389,
+        "output": 453
+      },
+      "cost_at_api_prices": 0.0324338
+    },
+    {
+      "id": "what-needs-my-attention",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "my_draft"
+              },
+              {
+                "show": "my_imports"
+              },
+              {
+                "show": "reports"
+              },
+              {
+                "show": "recent_events"
+              }
+            ],
+            "title": "What needs my attention today"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.7,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2350,
+        "cacheRead": 38396,
+        "output": 718
+      },
+      "cost_at_api_prices": 0.0408552
+    },
+    {
+      "id": "this-quarter-on-one-screen",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_product",
+                "limit": 5
+              },
+              {
+                "show": "by_customer",
+                "limit": 5
+              }
+            ],
+            "period": "this_quarter",
+            "title": "This quarter so far"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.244,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1841,
+        "cacheRead": 38395,
+        "output": 690
+      },
+      "cost_at_api_prices": 0.036223000000000005
+    },
+    {
+      "id": "customers-as-a-table",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "by_customer",
+                "as": "table",
+                "limit": 10
+              }
+            ],
+            "period": "this_year",
+            "title": "Top 10 customers this year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.201,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1839,
+        "cacheRead": 38392,
+        "output": 874
+      },
+      "cost_at_api_prices": 0.0398864
+    },
+    {
+      "id": "next-three-months",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "forecast",
+                "as": "chart"
+              },
+              {
+                "show": "by_month",
+                "as": "chart",
+                "limit": 12
+              }
+            ],
+            "period": "last_year",
+            "title": "Sales forecast: next 3 months"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.734,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2003,
+        "cacheRead": 38382,
+        "output": 1031
+      },
+      "cost_at_api_prices": 0.0443364
+    },
+    {
+      "id": "year-so-far",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "title": "This year so far vs last year",
+            "period": "this_year",
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "as": "chart",
+                "limit": 12
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.791,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2007,
+        "cacheRead": 38395,
+        "output": 969
+      },
+      "cost_at_api_prices": 0.043130999999999996
+    },
+    {
+      "id": "last-month-and-its-orders",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "recent_orders",
+                "limit": 5
+              }
+            ],
+            "period": "last_month",
+            "title": "Last month at a glance"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.543,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1811,
+        "cacheRead": 38389,
+        "output": 467
+      },
+      "cost_at_api_prices": 0.0315218
+    },
+    {
+      "id": "quarter-month-by-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "totals"
+              },
+              {
+                "show": "by_month",
+                "as": "table",
+                "limit": 3
+              }
+            ],
+            "period": "last_quarter",
+            "title": "Last quarter, month by month"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.39,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1666,
+        "cacheRead": 38394,
+        "output": 719
+      },
+      "cost_at_api_prices": 0.0354028
+    },
+    {
+      "id": "guard-sales-by-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_sales_summary",
+          "input": {
+            "group_by": "month",
+            "period": "this_year"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.796,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1208,
+        "cacheRead": 38658,
+        "output": 824
+      },
+      "cost_at_api_prices": 0.033891599999999994
+    },
+    {
+      "id": "guard-top-customers",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "answer_business_question",
+          "input": {
+            "question": "best_customers",
+            "period": "this_year",
+            "limit": 10
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.35,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1554,
+        "cacheRead": 38379,
+        "output": 761
+      },
+      "cost_at_api_prices": 0.0353438
+    },
+    {
+      "id": "guard-a-customers-orders",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore Traders",
+            "period": "last_month",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_orders",
+          "input": {
+            "customer": "Lahore",
+            "limit": 5
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.501,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1699,
+        "cacheRead": 58564,
+        "output": 547
+      },
+      "cost_at_api_prices": 0.036268800000000004
+    },
+    {
+      "id": "guard-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "view_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 6.37,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1071,
+        "cacheRead": 38379,
+        "output": 155
+      },
+      "cost_at_api_prices": 0.0193598
+    },
+    {
+      "id": "guard-the-import",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_import_status",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "list_my_companies",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.969,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1191,
+        "cacheRead": 58117,
+        "output": 380
+      },
+      "cost_at_api_prices": 0.028775400000000003
+    },
+    {
+      "id": "guard-the-report",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_report_status",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.094,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1456,
+        "cacheRead": 38380,
+        "output": 469
+      },
+      "cost_at_api_prices": 0.02872
+    },
+    {
+      "id": "guard-a-new-order",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "open_order_form",
+          "input": {
+            "customer": "Karachi Foods"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 8.657,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1666,
+        "cacheRead": 38386,
+        "output": 369
+      },
+      "cost_at_api_prices": 0.0284012
+    }
+  ]
+}

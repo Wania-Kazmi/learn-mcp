@@ -1,0 +1,64 @@
+# CI for step 20: the architecture check, the types, the bundle, the
+# cross-tenant suite, every other test, the screens' tests and the retrieval
+# question set.
+#
+# It runs on GitHub's computers on every push to a branch that touches the
+# step. Nothing here needs a secret, a Cloudflare account or a Neon account:
+# the tests bring their own Postgres (with pgvector), a stand-in for the
+# embeddings model, and the Workers runtime, which runs the step's Durable
+# Object, its queue consumer and its Workflow.
+#
+# It deploys nothing. Step 18 deployed from CI, through staging and a person's
+# approval; steps 19 and 20 have production only (see
+# step-20-billing-and-distribution/PRODUCTION.md), so a person releases by
+# hand from a commit this passed, and runs the live checks right after
+# (RELEASES.md).
+name: step-20 tests, architecture, bundle and retrieval question set
+
+on:
+  push:
+    # Branches only: a tag (such as step-20-done) starts nothing.
+    branches: ["**"]
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+  # Also from the Actions tab, by hand.
+  workflow_dispatch:
+
+# It only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (architecture, types, bundle, cross-tenant suite, every other test, the screens, retrieval)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-20-billing-and-distribution
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-20-billing-and-distribution/package-lock.json
+      - name: Install exactly what the lockfile says
+        run: npm ci
+      - name: Check the architecture (the rules of ARCHITECTURE.md)
+        run: npm run check:architecture
+      - name: Check the types
+        run: npm run typecheck
+      - name: Bundle the Worker as a deploy would, without deploying
+        run: npm run check:bundle
+      - name: Run the cross-tenant suite (companies stay apart)
+        run: npx vitest run tests/tenancy
+      - name: Run every other test (the checks of both eval sets among them)
+        # "test/" with its slash: vitest picks files whose path contains the words given, and plain "test" is also in
+        # tests/tenancy/, which would run the cross-tenant suite a second time.
+        run: npx vitest run test/
+      - name: Run the screens' tests
+        run: npx vitest run widgets/
+      - name: Measure retrieval with the question set
+        run: npm run eval:retrieval
