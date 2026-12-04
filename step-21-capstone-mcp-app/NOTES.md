@@ -38,6 +38,22 @@ On 5 December 2026, on the production server (release 1.0.0), with requests from
 
 For "what are we running low on?" Claude chose the reorder form, where the test plan expects the stock table (`list_stock`). The figures agree with the dashboard: two products are at or below their level, and only Biryani Masala has nothing on order. PO-1044 reads "asked for by somebody who is no longer in the company" because this test company's sample was loaded with a manager's name only, and no staff person's.
 
+**The test purchase in Claude, on 5 December 2026, on the production server (release 1.1.1).** I asked Claude to upgrade us to the Pro plan. It showed the plan as it was, Free, and gave me a link to Stripe's page: payment happens only there, outside the chat. I opened the link and paid on Stripe's page, in test mode, with Stripe's test card. Back in the chat I asked for my plan.
+
+**Claude: asked to upgrade, before paying** (`claude-4.png`)
+
+![Claude asked to upgrade us to the Pro plan. The screen of get_my_plan shows the Free plan, 15 of 300 units used, 285 left, and a button to upgrade to Pro on Stripe. Claude says the upgrade is started, that the company stays on the Free plan until the payment is made on Stripe's page, and gives the link to Stripe's checkout](claude-4.png)
+
+**Back from Stripe** (`claude-5.png`)
+
+![The server's own page after Stripe's checkout: Stockroom, Thank you. Your plan changes as soon as Stripe confirms the payment, usually within a minute. Go back to the chat and ask about your plan](claude-5.png)
+
+**Claude: the plan after the payment** (`claude-6.png`)
+
+![Claude asked "Show my plan". The screen of get_my_plan opens: Pro plan, paid and active, 15 of 5,000 units used, 4,985 left, every tool and screen included, and a button to upgrade to Team on Stripe. Claude says the company is on the Pro plan now, so the payment went through](claude-6.png)
+
+The plan changed to Pro only after Stripe's signed event reached the server's webhook, not because the chat said so. Claude read the production database afterwards: the event `checkout.session.completed` was taken at 02:32:38, the Checkout Session the server had made was marked completed, and my company's plan is Pro, active, with a subscription. It is the first real payment on this server.
+
 ## The product and the client
 
 **Stockroom Inventory** is Stockroom's next product: stock and purchasing for the same small distributors and retailers that use its sales assistant. Their people run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
@@ -268,7 +284,7 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 
 **Through CI/CD ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269), 2026-12-04):** every step passed. On staging: the smoke check signed in, the cross-company check (no company data crossed), the burst check (24 together answered in 1.2 seconds: 18 written, 6 over the limit, none waited), and the eval, 24 of 25 (below). On production, after my approval: the smoke check, signed in.
 
-Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN.md`, 12.4), and the product in Claude and ChatGPT.
+**A test payment that changes a company's plan (2026-12-05, mine):** I paid for the Pro plan on Stripe's page, in test mode, and my company's plan changed through the webhook (`CLIENT-TEST-PLAN.md`, 12.4 and 12.5; see "Screenshots"). Not checked yet: the rest of the client test plan and the 27 prompts, in Claude and ChatGPT.
 
 **Release 1.1.0, low-stock alerts, on my computer (2026-12-05, by Claude):**
 
