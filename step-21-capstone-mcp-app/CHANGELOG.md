@@ -23,4 +23,4 @@ The first release of Stockroom Inventory: stock and purchasing for small distrib
 - Stock is never stored: what is on hand is the sum of the movements, and no movement is ever changed or deleted.
 - A tool that corrects or counts stock, approves or cancels an order, changes a product's cost, sets or changes the approval limit, or replaces a playbook asks the person first.
 
-**Not released yet.** Its Neon branches, sign-in databases and Hyperdrive configurations were made on 2026-12-04, for staging and for production. Nothing is deployed until each environment's secrets are set and its deploy is run (see [PRODUCTION.md](PRODUCTION.md) and [RELEASES.md](RELEASES.md)). When it is, the version's id and the day go here.
+**Not released yet.** Its Neon branches, sign-in databases and Hyperdrive configurations were made on 2026-12-04, for staging and for production, and so were its two test-mode prices and its customer portal's settings at Stripe. Nothing is deployed until each environment's secrets are set and its deploy is run (see [PRODUCTION.md](PRODUCTION.md) and [RELEASES.md](RELEASES.md)). When it is, the version's id and the day go here.

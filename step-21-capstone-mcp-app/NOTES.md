@@ -298,16 +298,16 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 ## Still to do (mine)
 
-1. **Commit and push** the code, the rule files first and on their own (git, by named paths).
-2. **Stripe:** my test key into this step's `.dev.vars`, then `npm run stripe:setup`.
-3. **Deploy staging, then production,** each with one command: its four secrets, its sign-in tables, the deploy.
-4. **Stripe's dashboard:** a webhook endpoint for each server, and each one's signing secret onto Cloudflare.
-5. **The live checks on staging** (`RELEASES.md`), and the eval there.
-6. **GitHub:** the environments `step-21-staging` and `step-21-production` with their secrets and a reviewer, then `STEP_21_DEPLOYS` set to `on`.
-7. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
-8. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
-9. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-10. The three things below, the tag `step-21-done`, and the form.
+**Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`.
+
+1. **Deploy staging, then production,** each with one command: its four secrets, its sign-in tables, the deploy.
+2. **Stripe's dashboard:** a webhook endpoint for each server, and each one's signing secret onto Cloudflare.
+3. **The live checks on staging** (`RELEASES.md`), and the eval there.
+4. **GitHub:** the environments `step-21-staging` and `step-21-production` with their secrets and a reviewer, then `STEP_21_DEPLOYS` set to `on`.
+5. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
+6. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+7. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
+8. The three things below, the tag `step-21-done`, and the form.
 
 ## Videos
 

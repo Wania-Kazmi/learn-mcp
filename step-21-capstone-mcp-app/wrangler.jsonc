@@ -169,12 +169,12 @@
     // two prices in Stripe's test mode and writes their ids here, for both
     // environments. Until then, the server says payments are not set up and
     // charges nothing.
-    "STRIPE_PRICE_PRO": "set-by-npm-run-stripe-setup",
-    "STRIPE_PRICE_TEAM": "set-by-npm-run-stripe-setup",
+    "STRIPE_PRICE_PRO": "price_1Uit5fFmojyb6bQBvPicZ9iG",
+    "STRIPE_PRICE_TEAM": "price_1Uit5fFmojyb6bQBok4wtZeZ",
     // The settings of Stripe's customer portal, where a company that pays
     // already changes its plan or its card, or cancels. Made by
     // "npm run stripe:setup" too; not a secret.
-    "STRIPE_PORTAL_CONFIGURATION": "set-by-npm-run-stripe-setup",
+    "STRIPE_PORTAL_CONFIGURATION": "bpc_1Uit5gFmojyb6bQBjhqXFjdo",
     // Whether a manager is offered an upgrade: "on", or "off" for a listing
     // that may not sell, such as a plugin in ChatGPT's directory. The limits
     // are the same either way. Apps from the sites in NO_OFFER_SITES
@@ -257,9 +257,9 @@
       },
       "vars": {
         "BETTER_AUTH_URL": "https://learn-mcp-step-21-staging.translator4.workers.dev",
-        "STRIPE_PRICE_PRO": "set-by-npm-run-stripe-setup",
-        "STRIPE_PRICE_TEAM": "set-by-npm-run-stripe-setup",
-        "STRIPE_PORTAL_CONFIGURATION": "set-by-npm-run-stripe-setup",
+        "STRIPE_PRICE_PRO": "price_1Uit5fFmojyb6bQBvPicZ9iG",
+        "STRIPE_PRICE_TEAM": "price_1Uit5fFmojyb6bQBok4wtZeZ",
+        "STRIPE_PORTAL_CONFIGURATION": "bpc_1Uit5gFmojyb6bQBjhqXFjdo",
         "UPGRADE_OFFERS": "on"
       },
       // Its own values, set with "npx wrangler secret put <NAME> --env staging", never production's.
