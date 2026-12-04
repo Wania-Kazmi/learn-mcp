@@ -4,7 +4,7 @@
 
 **Done when** every Core row of the step's table is built, the extras I chose are justified here, two sample companies are proven to stay apart, the product works in Claude and ChatGPT, and `CLIENT.md` holds a real client's acceptance tests.
 
-**Where it stands (2026-12-04).** The product is built and checked on my computer. **It is not deployed yet, so the address above does not answer yet.** Staging will be `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
+**Where it stands (2026-12-04).** The product is built, and **staging is deployed and checked:** `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. **Production is not deployed yet, so the address above does not answer yet.** What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
 
 ## The product and the client
 
@@ -163,14 +163,16 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 
 Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-staging`. Each has its own sign-in database, Neon branch, Hyperdrive configuration, call counter and secrets (`PRODUCTION.md`). CI runs the tests on every push; a push to `main` goes to staging and is checked there, and production waits for my approval (`RELEASES.md`).
 
-**Made on 2026-12-04, by Claude, all on free plans:** the Neon project `learn-mcp-4` with the branches `step-21`, `step-21-staging` and `step-21-dev` (each with a password of its own, the four migrations applied, and the role check passing on each); the sign-in databases `learn-mcp-step-21-auth` and `learn-mcp-step-21-staging-auth`; and the Hyperdrive configurations `learn-mcp-step-21` and `learn-mcp-step-21-staging`, with the query cache off. Nothing was deployed, and no secret was set.
+**Made on 2026-12-04, by Claude, all on free plans:** the Neon project `learn-mcp-4` with the branches `step-21`, `step-21-staging` and `step-21-dev` (each with a password of its own, the four migrations applied, and the role check passing on each); the sign-in databases `learn-mcp-step-21-auth` and `learn-mcp-step-21-staging-auth`; and the Hyperdrive configurations `learn-mcp-step-21` and `learn-mcp-step-21-staging`, with the query cache off. Claude deployed nothing and set no secret.
+
+**Staging, 2026-12-04:** I set its four secrets, made its sign-in tables and deployed it, with one command, from commit `abda615` (version `88073bc6-a848-407e-818b-916101176cd6`). Claude then made its two test people, each a manager of a made-up company that holds the sample distributor, and ran the live checks on it (below). The eval company is on Team and the rival's on Pro, given by `npm run plan` with no payment, so that the checks do not run out of units during a month.
 
 ## Tenant isolation
 
 - **Two sample companies:** a grocery distributor (15 products, 5 suppliers, 26 weeks of history) and a corner shop (10 products, 3 suppliers, 8 weeks). `npm run db:seed -- <company id> --sample distributor|retailer` gives a company one of them.
 - **The cross-tenant suite** (`tests/tenancy/`, 123 tests) runs two companies that hold the same numbers in the same tables, and tries every route from one to the other: every tool, guessed names and numbers, a company sent as input, a changed token, a cursor made for somebody else, the screens, the skills, the drafts, the plans and the audit log.
 - **`test/data-matrix.test.ts`** (38 tests) checks every statement the server sends for the company as its first value, and that the queries are right by themselves, with row-level security out of the way.
-- **On a real server:** `npm run check:isolation` passed against the Worker on my computer and the Neon branch `step-21-dev`, 60 of 60. It runs against staging before every production release.
+- **On a real server:** `npm run check:isolation` passed against the Worker on my computer and the Neon branch `step-21-dev`, and then against staging (2026-12-04), 61 of 61 each time. It runs against staging before every production release.
 
 How each place gets its company is in `TENANCY.md`; the threat model, with a test for each of its 13 risks, is in `SECURITY.md`.
 
@@ -186,7 +188,15 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 - **The burst check** (`npm run check:burst`) against that Worker: of 24 changes sent together, after a correction's two calls, exactly 18 passed the limit of 20 a minute and 6 were refused by it; 13 were written, each once; 5 waited too long for the lock and wrote nothing.
 - **The screens in a real browser** (headless Chrome, a stand-in host, a frame that allows scripts and nothing else): 50 of 50, light and dark, run again after the last change to a screen. Its scripts are not in this repo.
 
-Not checked yet: anything on Cloudflare (nothing is deployed), a real Stripe event, and the product in Claude and ChatGPT.
+**On staging (2026-12-04, by Claude, after my deploy):**
+
+- **The smoke check:** the server answers, asks for a token, and, signed in as the test person, reads the plan and a row of stock.
+- **The cross-company check:** 61 of 61.
+- **The burst check:** of 24 changes sent together, after a correction's two calls, exactly 18 passed the limit of 20 a minute and 6 were refused by it. All 18 were written, each once, and none waited too long for the lock. The 24 were answered in 1.4 seconds.
+- **The eval:** 25 of 25 (below).
+- **The log stream during the eval** (`wrangler tail`, its last 3.4 minutes, 136 requests to `/mcp`): no call failed and Cloudflare stopped none, though most used more CPU time than the Free plan's 10 ms (`OBSERVABILITY.md`).
+
+Not checked yet: production, a real Stripe event, and the product in Claude and ChatGPT.
 
 ## Evaluation results
 
@@ -195,7 +205,7 @@ The eval set is 25 requests a stockroom worker or a manager might type (`evals/t
 | Run | Server | Model | Result |
 |---|---|---|---|
 | Automated, through Claude Code (`claude -p`, on my Claude plan), 2026-12-04, by Claude | the Worker on my computer, Neon branch `step-21-dev` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-local.md`). It is the second full run on the same company, with the code as it is now. The first, before the review's changes, was also 25 of 25; in between, six cases run again alone showed the delivery case failing on a used company, which is fixed (see below) |
-| Automated, on staging | staging | | not run yet: after my deploy |
+| Automated, through Claude Code, 2026-12-04, by Claude | staging, Neon branch `step-21-staging` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging.md`), about 1.18 dollars of plan usage at API prices |
 | By hand in claude.ai | production | | not run yet (mine): `evals/manual-pass.md` |
 | By hand in Claude Desktop | production | | not run yet (mine) |
 | By hand in ChatGPT | production | | not run yet (mine) |
@@ -228,7 +238,7 @@ The automated run is not the Claude API's MCP connector that the step names: I h
 
 ## Known limits
 
-- **A company's stock changes run one at a time.** When so many arrive at once that one waits more than 5 seconds for its turn, it is refused in words that say nothing was saved and to try again. Seen on my computer, far from the database, where each change holds the lock for about half a second: of 20 at once, 12 or 13 were written and the rest refused that way. It has not been measured on Cloudflare yet, where the Worker runs beside the database.
+- **A company's stock changes run one at a time.** When so many arrive at once that one waits more than 5 seconds for its turn, it is refused in words that say nothing was saved and to try again. Seen on my computer, far from the database, where each change holds the lock for about half a second: of 20 at once, 12 or 13 were written and the rest refused that way. On staging it did not happen: 24 sent together were all answered in 1.4 seconds, and none waited too long (2026-12-04).
 - **The approval limit is per order.** Several orders, each under the limit, are each approved at once. The order list and the audit log show who asked for what, but nothing stops it yet (see the question for me above).
 - **Goods out, a correction and an order made in one call can be recorded twice** when the answer to the call is lost and the model sends it again. A delivery (by its delivery note) and an order made from a draft (by the draft's key) are recorded once. A doubled entry shows in the movement list, and a correction puts it right.
 - **A company past its month's units still sees the books' figures of the products it counts,** because recording never stops and a count shows the differences before it asks.

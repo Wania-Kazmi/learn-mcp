@@ -131,7 +131,7 @@ Two tools, `get_my_plan` and `upgrade_plan`, and one screen, **my-plan**. Every 
 | # | Do | Expected | claude.ai | Desktop | ChatGPT |
 |---|---|---|---|---|---|
 | 12.1 | "How much of our plan have we used this month?" | `get_my_plan`, and the **my-plan** screen: the plan, units used and left, when they start again | | | |
-| 12.2 | Use up a test company's units with `npm run plan -- use-up --env=staging --as=rival`, sign in as that person, then ask "What are we running low on?" | Refused in words: the units are used up, when they start again, and, for a manager, the upgrade link | | | |
+| 12.2 | Put the rival's company on Free (`npm run plan -- set <its company id> free`, with staging's branch as `MIGRATION_DATABASE_URL`), use up its units with `npm run plan -- use-up --env=staging --as=rival`, sign in as that person, then ask "What are we running low on?". Afterwards put the company back on Pro (`set <its company id> pro`), or CI's checks on staging fail for the rest of the month | Refused in words: the units are used up, when they start again, and, for a manager, the upgrade link | | | |
 | 12.3 | After 12.2: "8 bags of sugar 5kg went out." | Recorded all the same: the plan never refuses recording what happened to the stock | | | |
 | 12.4 | As a manager: "Upgrade us to the Pro plan" | `upgrade_plan`: a link to Stripe's page, which opens outside the chat; pay with the test card; back in the chat, the plan says Pro only once Stripe has confirmed it | | | n/a |
 | 12.5 | After 12.4: "Show my plan" | `get_my_plan`: Pro, 5,000 units | | | |

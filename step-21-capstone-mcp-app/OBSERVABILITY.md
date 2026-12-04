@@ -81,4 +81,10 @@ Since 1 December 2026, logs and traces share one allowance under Cloudflare Obse
 
 ## CPU time on the Free plan
 
-The Free plan gives a request 10 ms of CPU time. Error 1102 (`exceededCpu`) means a request used more, and Cloudflare stopped it. On the sales server this product grew from, the calls that went over were mostly the first ones a fresh copy of the Worker answered, when the code is loaded and compiled. It has not been measured for this server. The Workers Paid plan raises the limit to 30 seconds, and it is part of the price in `NOTES.md`.
+The Free plan gives a request 10 ms of CPU time. Error 1102 (`exceededCpu`) means a request used more, and Cloudflare stopped it. On the sales server this product grew from, the calls that went over were mostly the first ones a fresh copy of the Worker answered, when the code is loaded and compiled. Cloudflare allows a Worker that runs over now and then, and stops one that runs over steadily ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)).
+
+**Measured on staging, 2026-12-04,** from the log stream (`npx wrangler tail --env staging --format json`) during the last 3.4 minutes of the eval: 136 requests to `/mcp` used 32 ms of CPU time at the median, 68 ms at the 90th percentile and 148 ms at most. 132 of them used more than 10 ms, and Cloudflare stopped none. So on the Free plan this server runs on Cloudflare's allowance, and a busier hour could meet error 1102: the live checks try a call again after a 503 for that reason. The calls to the Durable Objects used less than 1 ms each.
+
+**An outcome of `canceled` on `POST /mcp` is not a failure.** A chat app that follows the 2026-07-28 protocol keeps one request open to hear when the tool list changes (`subscriptions/listen`). The server holds it open, and when the conversation is over, Cloudflare records that request as `canceled`: in that sample 45 or 60 seconds after it began, with a few milliseconds of CPU time and no tool call. There was one for each conversation of the eval, 16 in all.
+
+The Workers Paid plan raises the limit to 30 seconds, and it is part of the price in `NOTES.md`.

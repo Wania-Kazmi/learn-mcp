@@ -16,7 +16,7 @@
 // rival (EVAL_* or RIVAL_* in .dev.vars, made by npm run evals:user) and asks
 // for dashboards until the plan refuses one. Then that person, connected in
 // Claude or ChatGPT, sees what a customer sees when the month's units are
-// gone (CLIENT-TEST-PLAN.md, 11.3). It waits between calls, so that it stays
+// gone (CLIENT-TEST-PLAN.md, 12.2). It waits between calls, so that it stays
 // under the limit on all of a person's calls (120 units a minute). It prints
 // no password or token.
 
