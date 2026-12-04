@@ -1,11 +1,14 @@
 import { EXTENSION_ID } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "./tenant";
+import { registerAlertTools } from "./alert-tools";
 import { registerAuditTools } from "./audit-tools";
 import { registerCatalogueTools } from "./catalogue-tools";
 import { confirmationCodec } from "./confirmations";
 import { registerCompanyTools } from "./company-tools";
 import { registerDashboard } from "./dashboard-tool";
+import { registerEventMethods } from "./event-methods";
+import { EVENTS_EXTENSION } from "./events";
 import { registerPlanTools } from "./plan-tools";
 import { registerMemberTools } from "./members";
 import { registerPlaybookTools } from "./playbook-tools";
@@ -63,8 +66,9 @@ export function createServer(tenant: TenantContext): McpServer {
       // MCP Apps is an extension to MCP: screens that a chat app shows in the
       // conversation. A chat app only uses an extension when both sides say
       // they support it, and this is where the server says so. (Skills says
-      // so itself when it is attached below.)
-      capabilities: { extensions: { [EXTENSION_ID]: {} } },
+      // so itself when it is attached below.) Events is another: a chat app
+      // that supports it can ask for the company's stock.low events.
+      capabilities: { extensions: { [EXTENSION_ID]: {}, [EVENTS_EXTENSION]: {} } },
       // A few words every chat app gets about this server. They name the two
       // skills by address, so a chat app that can load a skill by its address
       // finds them even if it never asks for the list.
@@ -80,6 +84,8 @@ export function createServer(tenant: TenantContext): McpServer {
 
   registerStockTools(server, tenant); // what is in stock, one product in detail, and what moved
   registerMovementTools(server, tenant); // write down goods out, a correction, a count, a delivery
+  registerAlertTools(server, tenant); // each time a product became low, as a plain tool
+  registerEventMethods(server, tenant); // the same alerts as the event stock.low: events/list and events/poll
   registerSupplierTools(server, tenant); // who the company buys from, and for managers, saving one
   registerCatalogueTools(server, tenant); // for managers: add a product, or change one
   registerPurchaseOrderTools(server, tenant); // read orders, ask for one, and for managers approve or cancel one

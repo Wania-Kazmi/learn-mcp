@@ -12,6 +12,7 @@
 
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ALERT_QUERIES } from "../src/alerts";
 import { AUDIT_QUERIES } from "../src/audit";
 import { BILLING_QUERIES } from "../src/billing";
 import { checkoutLink } from "../src/billing-links";
@@ -27,13 +28,14 @@ import { STOCK_QUERIES } from "../src/stock";
 import { SUPPLIER_QUERIES } from "../src/suppliers";
 import type { TenantContext } from "../src/tenant";
 import { RIVAL_ONLY, RIVAL_OWN, RIVAL_VALUE, SAMPLE_VALUE, type User, twoCompanies } from "./companies";
+import { emails, emailsSettled, giveAddress, resetEmails } from "./emails";
 import { type ToolReply, dataOf, mcpClient, textOf } from "./mcp";
 import { DISTRIBUTOR } from "./sample";
 import { asOwnerAlone, asServer, auditSent, checkRoles, sent, sql, sqlAsServer, tenantFor, withoutRowLevelSecurity } from "./sales-db";
 import { checkoutCompleted, fakeStripe, sendStripeEvent, subscriptionEvent } from "./stripe-fake";
 
-/** The seven tables of the stockroom. */
-const STOCK_TABLES = ["categories", "suppliers", "products", "purchase_orders", "purchase_order_lines", "stock_movements", "stock_movement_lines"] as const;
+/** The eight tables of the stockroom. */
+const STOCK_TABLES = ["categories", "suppliers", "products", "purchase_orders", "purchase_order_lines", "stock_movements", "stock_movement_lines", "stock_alerts"] as const;
 /** And the two that hold one row for each company. */
 const TABLES = [...STOCK_TABLES, "company_settings", "company_playbooks"] as const;
 
@@ -125,6 +127,8 @@ describe("writes that must be refused", () => {
     purchase_order_lines: "insert into purchase_order_lines (org_id, po_number, product_id, quantity, unit_cost) values ($1, 9001, 1, 1, 1)",
     stock_movements: "insert into stock_movements (org_id, movement_id, kind, moved_on, created_by) values ($1, 7777, 'goods_out', '2026-11-01', 'planted')",
     stock_movement_lines: "insert into stock_movement_lines (org_id, movement_id, product_id, quantity) values ($1, 9001, 1, 1)",
+    // An alert on the rival's own delivery line (movement 9001, product 9001).
+    stock_alerts: "insert into stock_alerts (org_id, alert_no, movement_id, product_id, on_hand, reorder_level) values ($1, 7777, 9001, 9001, 1, 1)",
   };
 
   it("refuses a row for another company in every table, by the policy itself", async () => {
@@ -165,6 +169,12 @@ describe("writes that must be refused", () => {
     for (const column of ["org_id", "po_number", "supplier_id", "ordered_on", "note", "requested_by", "submission_key"]) {
       await expect(sqlAsServer(ours.orgId, `update purchase_orders set ${column} = ${column} where org_id = $1`, [ours.orgId]), column).rejects.toThrow(/permission denied/);
     }
+    // Of an alert, the server may write what became of its email, and nothing else: not its product, its figures or its time.
+    for (const column of ["org_id", "alert_no", "movement_id", "product_id", "on_hand", "reorder_level", "happened_at"]) {
+      await expect(sqlAsServer(ours.orgId, `update stock_alerts set ${column} = ${column} where org_id = $1`, [ours.orgId]), column).rejects.toThrow(/permission denied/);
+    }
+    // What it may write, it writes for its own company only: the rival's alerts are not there to change.
+    expect(await sqlAsServer(ours.orgId, "update stock_alerts set email = 'failed', email_note = 'planted', emailed_at = now() where org_id = $1 returning 1 as changed", [rival.orgId])).toEqual([]);
   });
 
   it("can change a supplier or a product of its own company only, and cannot hand one to another company", async () => {
@@ -191,6 +201,8 @@ describe("writes that must be refused", () => {
       "insert into purchase_order_lines (org_id, po_number, product_id, quantity, unit_cost) values ($1, 1001, 9001, 1, 1)",
       ADD_A_ROW.stock_movement_lines,
       "insert into stock_movement_lines (org_id, movement_id, product_id, quantity) values ($1, 1, 9001, 1)",
+      // An alert of ours on the rival's movement line.
+      ADD_A_ROW.stock_alerts,
       "insert into stock_movements (org_id, movement_id, kind, moved_on, po_number, delivery_note, created_by) values ($1, 7777, 'delivery', '2026-11-01', 9001, 'PLANTED', 'planted')",
     ];
     for (const attempt of attempts) await expect(sqlAsServer(ours.orgId, attempt, [ours.orgId]), attempt).rejects.toThrow(/foreign key constraint/);
@@ -264,6 +276,13 @@ describe("the roles, the locks and the keys, read from the database's own catalo
         "grant update (supplier_id) on purchase_orders to stockroom_server",
         "revoke update (supplier_id) on purchase_orders from stockroom_server",
         /stockroom_server may change these columns of public\.purchase_orders: [a-z_, ]*supplier_id/,
+      ],
+      [
+        // Of an alert the server writes what became of its email, and nothing else. One more column is a way to
+        // rewrite what the stock was when it happened.
+        "grant update (on_hand) on stock_alerts to stockroom_server",
+        "revoke update (on_hand) on stock_alerts from stockroom_server",
+        /stockroom_server may change these columns of public\.stock_alerts: [a-z_, ]*on_hand/,
       ],
       [
         "grant delete on suppliers to stockroom_server",
@@ -352,6 +371,9 @@ function everyCall(): [tool: string, args: Record<string, unknown>][] {
     ["get_product", { product: "sugar-5" }],
     ...times.map((time): [string, Record<string, unknown>] => ["list_stock_movements", { limit: 50, ...time }]),
     ["list_stock_movements", { product: "DET-3", limit: 50 }],
+    // The low-stock alerts: the usual week, and as far back as the tool looks.
+    ["list_stock_alerts", {}],
+    ["list_stock_alerts", { days: 90, limit: 50 }],
     // The day of the rival's own delivery.
     ["list_stock_movements", { kind: "delivery", from_date: "2026-10-21", to_date: "2026-10-21", limit: 50 }],
     ["list_suppliers", {}],
@@ -708,6 +730,29 @@ describe("every statement the server sends", () => {
     await sql("delete from company_settings where org_id = $1", [ours.orgId]);
     for (let time = 0; time < 2; time++) await done("update_company_settings", { currency: "PKR", approval_threshold: 100_000 });
 
+    // Low-stock alerts. The count above made two products low while the company's emails were off. Now a manager
+    // turns them on, and goods out take one more product to its level: its alert is written with the movement, the
+    // managers are mailed after the answer, and what became of the email is written on the alert.
+    resetEmails();
+    await giveAddress(ours.userId, "our-admin@matrix.internal");
+    await done("update_company_settings", { currency: "PKR", approval_threshold: 100_000, low_stock_email: true });
+    await done("record_stock_movement", { kind: "goods_out", lines: [{ product: "TEA-GRN-100", units: 10 }] });
+    await emailsSettled(ours.orgId);
+    expect(emails.sent.map((email) => email.to)).toEqual(["our-admin@matrix.internal"]);
+    expect(JSON.stringify(emails.sent)).not.toMatch(RIVAL_ONLY);
+
+    // The same alerts as the event stock.low: where the company's log stands, and everything after its first alert.
+    const pollFrom = async (cursor: string | null) => {
+      const reply = await client.send<{ events: unknown[]; cursor: string }>("events/poll", { name: "stock.low", cursor });
+      expect(reply.error, JSON.stringify(reply.error)).toBeUndefined();
+      expect(JSON.stringify(reply), "events/poll").not.toMatch(RIVAL_ONLY);
+      return reply.result?.cursor ?? null;
+    };
+    const now = await pollFrom(null);
+    await done("record_stock_movement", { kind: "goods_out", lines: [{ product: "JUICE-MNG-12", units: 3 }] });
+    await emailsSettled(ours.orgId);
+    await pollFrom(now);
+
     // The playbook: the lines that are there already (nothing is written, and the row is read back), and then new ones.
     const { reorderRules, stockTerms, signOffSteps, version } = dataOf<{ playbook: { reorderRules: string[]; stockTerms: string[]; signOffSteps: string[]; version: number } }>(await done("get_company_playbook")).playbook;
     for (const sign_off_steps of [signOffSteps, [...signOffSteps.slice(0, 2), "The accountant files it"]]) {
@@ -784,6 +829,7 @@ describe("every statement the server sends", () => {
     const named = {
       ...STOCK_QUERIES,
       ...MOVEMENT_QUERIES,
+      ...ALERT_QUERIES,
       ...SUPPLIER_QUERIES,
       ...CATALOGUE_QUERIES,
       ...PURCHASE_ORDER_QUERIES,

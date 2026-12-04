@@ -37,6 +37,7 @@ export type WorkerSettings = {
   hyperdrive?: { binding: string; id: string }[];
   ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[];
   durable_objects?: { bindings: { name: string; class_name: string }[] };
+  send_email?: { name: string; destination_address?: string; allowed_destination_addresses?: string[]; allowed_sender_addresses?: string[] }[];
   vars?: Record<string, string>;
   secrets?: { required: string[] };
 };

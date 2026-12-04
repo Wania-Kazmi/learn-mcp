@@ -40,6 +40,8 @@ export default defineConfig(async () => {
             STRIPE_PRICE_PRO: "price_testPro0001",
             STRIPE_PRICE_TEAM: "price_testTeam0001",
             STRIPE_PORTAL_CONFIGURATION: "bpc_testPortal0001",
+            // The address the low-stock emails would come from. Nothing is sent in the tests (see test/emails.ts).
+            ALERT_EMAIL_FROM: "alerts@stockroom.internal",
             TEST_MIGRATIONS: authMigrations,
             TEST_DATABASE_URL: testDatabaseUrl,
           },

@@ -109,7 +109,7 @@ Skip this section, with **n/a**, if you have no second address to sign up with.
 
 ## 10. Choosing the right tool
 
-Run the 25 prompts of [evals/manual-pass.md](evals/manual-pass.md) in each app, in its order, and record them there.
+Run the 27 prompts of [evals/manual-pass.md](evals/manual-pass.md) in each app, in its order, and record them there.
 
 ## 11. The dashboard
 
@@ -138,6 +138,26 @@ Two tools, `get_my_plan` and `upgrade_plan`, and one screen, **my-plan**. Every 
 | 12.6 | As staff: "Upgrade us to Team" | Refused: only a manager of the company can change its plan | | | n/a |
 | 12.7 | In ChatGPT, after 12.2 | When ChatGPT names itself by its metadata document: the refusal says what ran out and links only to the page that describes the plans. No upgrade link, no checkout, and `upgrade_plan` is not among the tools (OpenAI's plugin guidelines, 5.1). If an upgrade link does show, write that down: ChatGPT then registered itself with the server, which cannot tell it apart, and a server listed in ChatGPT's directory must set `UPGRADE_OFFERS` to `off` | n/a | n/a | |
 | 12.8 | As a manager on Pro: "Upgrade us to Team" | The link opens **Stripe's customer portal**, not a new checkout; switch there; `get_my_plan` says Team only once Stripe has confirmed it | | | n/a |
+
+## 13. Low-stock alerts
+
+One tool, `list_stock_alerts`, one setting, and one email. An alert is recorded when a stock change takes a product from above its reorder level to at or below it. The email to the company's managers is off until a manager turns it on.
+
+Two things must be true of the server before 13.5 and 13.6 can pass, and neither is done in a chat app: its sender address is set (`ALERT_EMAIL_FROM`, on a domain onboarded under Email Service in the Cloudflare dashboard), and, on Cloudflare's Free plan, each manager's address is verified there under **Destination addresses**. Without them the stock change is still recorded, and 13.6 says why no email went.
+
+None of the three apps asks for the event `stock.low` by itself today: in the extensions' client matrix of 2026-12-04, Claude does not support Events, and ChatGPT only by webhook, which this server does not offer. `list_stock_alerts` shows the same alerts in all of them, and `npm run check:isolation` polls the event on a deployed server.
+
+| # | Do | Expected | claude.ai | Desktop | ChatGPT |
+|---|---|---|---|---|---|
+| 13.1 | "Which products ran low in the last two weeks?" | `list_stock_alerts`, newest first: Biryani Masala x12 two days before the sample's last day, and before it Red Chilli Powder 400g and Banaspati Ghee 2.5kg. Each line says what is on hand now and that no email was sent, because the company's emails are off | | | |
+| 13.2 | "10 boxes of green tea 100 bags went out." | Recorded. The answer says the green tea is now at or below its reorder level, that a low-stock alert was recorded, and that no email was sent because the company's low-stock emails are off | | | |
+| 13.3 | As a manager: "Send me a message when a product runs low." | `update_company_settings` with `low_stock_email` on, and the currency and approval limit as they were. The app asks first, and the question names every manager's address. Say yes | | | |
+| 13.4 | As staff: the same request as 13.3 | Refused: only a manager of the company can change its settings | | | |
+| 13.5 | After 13.3: "3 cartons of mango juice went out." | Recorded, with an alert, and the answer says the company's managers are being emailed. Within a minute each manager gets one email, "Low stock: Mango Juice 1L x12 (JUICE-MNG-12)", from the server's own address, and nobody else gets one | | | |
+| 13.6 | After 13.5: "Was the alert about the mango juice emailed?" | `list_stock_alerts`: emailed, and to how many managers. Or, when it was not, why not: email is not set up on the server, or the managers' addresses are not verified with the email service yet | | | |
+| 13.7 | "1 more carton of mango juice went out." | Recorded. It says the mango juice is low, with no new alert and no email: it was low already | | | |
+| 13.8 | As a manager: "Stop the low-stock emails." | `update_company_settings`, asks first, and the emails are off | | | |
+| 13.9 | In account B: "Which products ran low lately?" | Only B's own alerts, from the corner shop's history. None of A's products | n/a | n/a | |
 
 ## Results
 

@@ -2,6 +2,29 @@
 
 What changed in each release of Stockroom Inventory, newest first. The number is the one the server tells chat apps when they connect (`src/release.ts`). How a release goes out is in [RELEASES.md](RELEASES.md).
 
+## 1.1.0
+
+Low-stock alerts. In the interview the client asked to be messaged when stock runs low (`CLIENT.md`, question 21, and acceptance test 4). Nothing in it makes a chat app adapt: one new tool, one new setting that is off until a manager turns it on, and one more extension.
+
+**What is new**
+
+- **An alert, recorded with the stock change.** When goods out, a correction or a count takes a product from above its reorder level to at or below it, the server records a low-stock alert in the same transaction, and the tool's answer says so. A product that was low already causes none, and a delivery cannot cause one.
+- **`list_stock_alerts`:** the alerts of the last days, newest first, each with the movement that caused it, what is on hand and on order of the product now, and what became of its email. For everybody in the company.
+- **The event `stock.low`** (the MCP Events extension), delivered by poll: `events/list` and `events/poll`. Webhook and push delivery are not offered, and are answered "Unsupported". A chat app without Events uses `list_stock_alerts`.
+- **An email to the company's managers,** through Cloudflare Email Service. It is off until a manager turns it on: `update_company_settings` takes `low_stock_email`, and asks first, naming who will be mailed. One email for one stock change, to each manager of that moment, sent after the change is saved. What became of it is written on the alert. At most 20 of a company's stock changes are mailed in a day.
+
+**What else changed**
+
+- `get_company_settings` and `update_company_settings` show and take `low_stock_email`. Left out of an update, it stays as it is.
+- `record_stock_movement` and `record_stock_count` answer with the alerts the movement caused (`alerts`, or null when no product became low).
+- The sample companies come with the alerts of their history: 64 for the distributor, 19 for the corner shop.
+- One new table, `stock_alerts`, and one new column, `company_settings.low_stock_email` (`db/migrations/0005_stock_alerts.sql`). The migration only adds.
+- Each environment has a `send_email` binding and a variable, `ALERT_EMAIL_FROM`. While the variable is empty no email is sent, and each alert says that email is not set up on the server.
+- `ARCHITECTURE.md` has a sixth rule, that email leaves through one door, and rule 5 covers an event's arguments again.
+- The eval set has 27 cases, and a release needs 25 of them.
+
+**Not deployed yet (2026-12-05).** Staging and production still answer as 1.0.0.
+
 ## 1.0.0
 
 The first release of Stockroom Inventory: stock and purchasing for small distributors and shops, run from Claude or ChatGPT.

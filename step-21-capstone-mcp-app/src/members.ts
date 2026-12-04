@@ -22,10 +22,12 @@
 // the admin who made the invitation must still be an admin of the company
 // (see beforeAcceptInvitation in auth.ts).
 //
-// THERE IS NO EMAIL. This bootcamp has no email service, so the server
-// cannot send an invitation or prove that an address belongs to somebody.
-// invite_member returns a link, and the admin sends it to the person
-// themselves. The link is the key: it holds a long random id that nobody can
+// AN INVITATION IS NOT EMAILED. The server's one email is the low-stock
+// alert to a company's managers (see alert-email.ts), and on the Free plan
+// it reaches only addresses verified in the Cloudflare account, which a new
+// person's is not. So the server cannot send an invitation or prove that an
+// address belongs to somebody. invite_member returns a link, and the admin
+// sends it to the person themselves. The link is the key: it holds a long random id that nobody can
 // guess, it works once, and only for somebody signed in with that address.
 
 import type { InputRequiredResult, McpServer } from "@modelcontextprotocol/server";

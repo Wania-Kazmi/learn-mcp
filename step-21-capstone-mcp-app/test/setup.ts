@@ -3,7 +3,9 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
+import type { Email } from "../src/alert-sending";
 import type { TenantContext } from "../src/tenant";
+import { keepEmail } from "./emails";
 import { openTestConnection } from "./sales-db";
 import { callLimit } from "./call-limit";
 import { writeLimit } from "./write-limit";
@@ -21,6 +23,11 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 vi.mock("../src/connection", () => ({
   openConnection: (_env: unknown, purpose?: "work" | "audit") => openTestConnection(purpose),
 }));
+
+// The email service. In the tests nothing is sent: each message is kept, and
+// a test reads what would have gone out (see test/emails.ts). Only the
+// sending is swapped. What an email says and who gets it is the real code.
+vi.mock("../src/alert-sending", () => ({ sendEmail: (message: Email) => keepEmail(message) }));
 
 // The limit on calls that write. It is the real code for the test
 // files that turn it on, and out of the way for all the others (see

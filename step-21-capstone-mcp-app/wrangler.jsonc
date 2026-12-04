@@ -149,6 +149,26 @@
     }
   ],
 
+  // EMAIL (release 1.1.0). Cloudflare Email Service, reached as env.EMAIL
+  // by one file only, src/alert-sending.ts (ARCHITECTURE.md, rule 6). The
+  // server's one email is the low-stock alert to a company's managers (see
+  // src/alert-email.ts). The binding needs no key: Cloudflare knows the
+  // Worker.
+  //
+  // It sends from the address in ALERT_EMAIL_FROM below, which must be on a
+  // domain that is onboarded under Email Service, Email Sending, in the
+  // Cloudflare dashboard. While that variable is empty, no email is sent,
+  // and each alert says "Email is not set up on this server".
+  //
+  // On the Workers Free plan the service delivers only to addresses that are
+  // verified in the Cloudflare account (Email Service, Destination
+  // addresses). On the Workers Paid plan it delivers to any address.
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+
   // Where the Worker runs: next to the database, which is in Neon's
   // Singapore region on AWS. One tool call makes several trips to the
   // database (begin, set the company, the queries, commit). From a Cloudflare
@@ -179,7 +199,11 @@
     // that may not sell, such as a plugin in ChatGPT's directory. The limits
     // are the same either way. Apps from the sites in NO_OFFER_SITES
     // (src/billing-links.ts) are never offered one.
-    "UPGRADE_OFFERS": "on"
+    "UPGRADE_OFFERS": "on",
+    // The address the low-stock emails come from, such as
+    // alerts@your-domain.example. Not a secret. Empty until a sending domain
+    // is onboarded (see "send_email" above): then no email is sent.
+    "ALERT_EMAIL_FROM": ""
   },
 
   // The names of the secrets this Worker needs. Only the names are written
@@ -255,12 +279,19 @@
           }
         ]
       },
+      // The same email service as production: one Cloudflare account has one list of verified addresses.
+      "send_email": [
+        {
+          "name": "EMAIL"
+        }
+      ],
       "vars": {
         "BETTER_AUTH_URL": "https://learn-mcp-step-21-staging.translator4.workers.dev",
         "STRIPE_PRICE_PRO": "price_1Uit5fFmojyb6bQBvPicZ9iG",
         "STRIPE_PRICE_TEAM": "price_1Uit5fFmojyb6bQBok4wtZeZ",
         "STRIPE_PORTAL_CONFIGURATION": "bpc_1Uit5gFmojyb6bQBjhqXFjdo",
-        "UPGRADE_OFFERS": "on"
+        "UPGRADE_OFFERS": "on",
+        "ALERT_EMAIL_FROM": ""
       },
       // Its own values, set with "npx wrangler secret put <NAME> --env staging", never production's.
       "secrets": {

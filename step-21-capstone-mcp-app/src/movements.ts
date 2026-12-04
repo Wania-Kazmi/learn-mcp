@@ -14,6 +14,7 @@
 // arrive together then take their turn, and the second sees what the first
 // took.
 
+import { type RecordedAlerts, recordAlerts } from "./alerts";
 import type { Database } from "./db";
 import { ServerFault } from "./failures";
 import { type DateRange, addDays, asDay } from "./periods";
@@ -227,7 +228,15 @@ export type MovedLine = MovementLine & {
   low: boolean;
 };
 
-export type RecordedMovement = { movement: number; kind: MovementKind; moved_on: string; note: string | null; lines: MovedLine[] };
+export type RecordedMovement = {
+  movement: number;
+  kind: MovementKind;
+  moved_on: string;
+  note: string | null;
+  lines: MovedLine[];
+  /** The low-stock alerts this movement caused (see alerts.ts). Null when no product became low. */
+  alerts: RecordedAlerts | null;
+};
 
 type Header = { kind: MovementKind; day: string; note: string | null; poNumber: number | null; deliveryNote: string | null };
 
@@ -238,6 +247,10 @@ type Header = { kind: MovementKind; day: string; note: string | null; poNumber: 
  *
  * A header and its lines are written in the same transaction: if a line
  * cannot be written, throwing here undoes the header too.
+ *
+ * A product that this movement made low gets an alert, in the same
+ * transaction (see alerts.ts): it was above its reorder level before, and is
+ * at or below it now. One that was low already gets none.
  */
 export async function addMovement(
   db: Database,
@@ -252,15 +265,23 @@ export async function addMovement(
   const written = (await db(INSERT_MOVEMENT_LINES_SQL, [orgId, movement, JSON.stringify(lines.map((line) => ({ product_id: line.product.productId, quantity: line.change })))])).rows;
   if (!Number.isInteger(movement) || written.length !== lines.length) throw new ServerFault("A stock movement could not be written whole.");
 
+  const moved = lines.map(({ product, change }) => {
+    const was = before.get(product.productId) ?? 0;
+    const onHand = was + change;
+    const line: MovedLine = { sku: product.sku, name: product.name, unit: product.unit, change, on_hand: onHand, reorder_level: product.reorderLevel, low: product.active && onHand <= product.reorderLevel };
+    return { product, was, line };
+  });
+  const becameLow = moved
+    .filter(({ product, was, line }) => line.low && was > product.reorderLevel)
+    .map(({ product, line }) => ({ productId: product.productId, sku: product.sku, name: product.name, unit: product.unit, onHand: line.on_hand, reorderLevel: product.reorderLevel }));
+
   return {
     movement,
     kind: header.kind,
     moved_on: header.day,
     note: header.note,
-    lines: lines.map(({ product, change }) => {
-      const onHand = (before.get(product.productId) ?? 0) + change;
-      return { sku: product.sku, name: product.name, unit: product.unit, change, on_hand: onHand, reorder_level: product.reorderLevel, low: product.active && onHand <= product.reorderLevel };
-    }),
+    lines: moved.map(({ line }) => line),
+    alerts: await recordAlerts(db, orgId, movement, becameLow),
   };
 }
 

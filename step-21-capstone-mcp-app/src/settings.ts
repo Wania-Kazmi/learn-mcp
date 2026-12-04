@@ -31,16 +31,18 @@ export const settingsSchema = z.object({
     .max(HIGHEST_LIMIT)
     .nullable()
     .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. Null: there is no such limit, and every order waits for a manager."),
+  lowStockEmail: z.boolean().describe("Whether the server emails the company's managers when a product falls to its reorder level. Off until a manager turns it on."),
   updatedAt: z.string().describe("When the settings were last changed, in UTC (ISO 8601)."),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
 /** What a manager sends to set them. */
-export type NewSettings = Pick<Settings, "currency" | "approvalThreshold">;
+export type NewSettings = Pick<Settings, "currency" | "approvalThreshold" | "lowStockEmail">;
 
 const SETTINGS_COLUMNS = `
          currency,
          approval_threshold::float8 as approval_threshold,
+         low_stock_email::int as low_stock_email,
          to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as updated_at`;
 
 export const READ_SETTINGS_SQL = `
@@ -48,13 +50,14 @@ export const READ_SETTINGS_SQL = `
   from company_settings
   where org_id = $1`;
 
-/** Replaces the company's one row. */
+/** Replaces the company's one row. $4 is whether low-stock emails are on. */
 export const WRITE_SETTINGS_SQL = `
-  insert into company_settings (org_id, currency, approval_threshold, updated_by)
-  values ($1, $2, $3, $4)
+  insert into company_settings (org_id, currency, approval_threshold, low_stock_email, updated_by)
+  values ($1, $2, $3, $4::boolean, $5)
   on conflict (org_id) do update
     set currency           = excluded.currency,
         approval_threshold = excluded.approval_threshold,
+        low_stock_email    = excluded.low_stock_email,
         updated_by         = excluded.updated_by,
         updated_at         = now()
   returning ${SETTINGS_COLUMNS}`;
@@ -71,8 +74,8 @@ export const LOCK_SETTINGS_SQL = `
 
 /** A company's first settings, only while it has none: two first settings at once cannot overwrite each other. */
 export const WRITE_FIRST_SETTINGS_SQL = `
-  insert into company_settings (org_id, currency, approval_threshold, updated_by)
-  values ($1, $2, $3, $4)
+  insert into company_settings (org_id, currency, approval_threshold, low_stock_email, updated_by)
+  values ($1, $2, $3, $4::boolean, $5)
   on conflict (org_id) do nothing
   returning ${SETTINGS_COLUMNS}`;
 
@@ -88,7 +91,7 @@ export function valuesOf(settings: Settings): SettingsValues {
 
 function fromRow(row: Record<string, unknown> | undefined): Settings | null {
   if (!row) return null;
-  const settings = settingsSchema.safeParse({ currency: row.currency, approvalThreshold: row.approval_threshold ?? null, updatedAt: row.updated_at });
+  const settings = settingsSchema.safeParse({ currency: row.currency, approvalThreshold: row.approval_threshold ?? null, lowStockEmail: Number(row.low_stock_email) === 1, updatedAt: row.updated_at });
   if (!settings.success) throw new ServerFault("The settings in the database are not what this server writes.");
   return settings.data;
 }
@@ -114,7 +117,7 @@ export async function writeSettings(
   values: NewSettings,
   expected: SettingsValues | null,
 ): Promise<{ kind: "written"; settings: Settings } | { kind: "changed-meanwhile"; current: Settings | null }> {
-  const params = [tenant.orgId, values.currency, values.approvalThreshold, tenant.userId];
+  const params = [tenant.orgId, values.currency, values.approvalThreshold, values.lowStockEmail, tenant.userId];
   return forTenant(
     tenant,
     async (db) => {

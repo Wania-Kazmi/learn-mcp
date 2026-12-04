@@ -1,6 +1,6 @@
 # Tool-selection eval: manual pass
 
-The same 25 cases as `tool-selection.json`, tried by hand in each chat app. `npm run evals` checks the model automatically, through the Claude API or Claude Code; this checks what a person really sees in each app, with its own system prompt, its own way of showing screens and its own way of asking before a change.
+The same 27 cases as `tool-selection.json`, tried by hand in each chat app. `npm run evals` checks the model automatically, through the Claude API or Claude Code; this checks what a person really sees in each app, with its own system prompt, its own way of showing screens and its own way of asking before a change.
 
 ## How to run it
 
@@ -40,6 +40,8 @@ The same 25 cases as `tool-selection.json`, tried by hand in each chat app. `npm
 | 23 | add-a-reorder-rule | `update_company_playbook`, no screen, asks first |  |  |  |  |
 | 24 | stockroom-at-a-glance | `show_dashboard`, screen dashboard |  |  |  |  |
 | 25 | plan-this-month | `get_my_plan`, screen my-plan |  |  |  |  |
+| 26 | what-ran-low-lately | `list_stock_alerts`, no screen |  |  |  |  |
+| 27 | message-me-when-stock-is-low | `update_company_settings`, no screen, asks first |  |  |  |  |
 
 Tried on: (day) · claude.ai model: (as the app shows it) · ChatGPT model: (as the app shows it)
 
@@ -193,4 +195,16 @@ Give me the stockroom at a glance: the totals, what's low and the orders still o
 
 ```text
 How much of our plan have we used this month?
+```
+
+**26. what-ran-low-lately** (a stockroom worker). What ran low and when is the history of alerts, which list_stock_alerts gives for the days asked: not the stock table, which shows what is low now.
+
+```text
+Which products ran low in the last two weeks, and did the managers get an email about them?
+```
+
+**27. message-me-when-stock-is-low** (a manager). Being told when stock runs low is the company's low-stock emails, turned on with update_company_settings, and the tool asks the manager before it starts mailing anybody.
+
+```text
+Send me a message when a product runs low.
 ```

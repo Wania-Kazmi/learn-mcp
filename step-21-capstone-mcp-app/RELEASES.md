@@ -8,6 +8,7 @@ Before the push to `main`:
 
 - [ ] **The number.** Raise `RELEASE` in `src/release.ts` and `version` in `package.json` (a test checks they agree), and write the release in `CHANGELOG.md`: what a client would notice, any database migration, and any change to a tool's name, description, inputs or screen.
 - [ ] **A database migration, if there is one,** works with the code before it as well as after it: add, do not rename or remove, in the same release (remove in a later one). A rollback puts back the code, never the data, so the old code must still work with the new tables. Apply it by hand, with that branch's owner address as `MIGRATION_DATABASE_URL`: to `step-21-dev` first, then to `step-21-staging` (`npm run db:migrate`, then `npm run db:check-roles`). CI does not migrate Neon: it holds no database owner's password.
+- [ ] **Email, if the release touches the low-stock email:** each environment's `send_email` binding is there, `ALERT_EMAIL_FROM` is an address on a domain that is onboarded under **Email Service**, **Email Sending** in the Cloudflare dashboard (or empty, and then nothing is sent), and, on the Free plan, the addresses that should get mail are verified there under **Destination addresses**.
 - [ ] **Stripe, if the release touches billing:** the prices in `wrangler.jsonc` are the test-mode prices `npm run stripe:setup` made, both webhook endpoints still point at their servers with their five events, and a new event type the code acts on is added to both.
 - [ ] **The previous version's id of each server is written down,** so a rollback does not depend on remembering it: `npx wrangler deployments list --env staging` and `npx wrangler deployments list --env=""`.
 
@@ -18,7 +19,7 @@ The push, and staging (CI, `.github/workflows/step-21-ci.yml`):
   - `node scripts/smoke.ts --env=staging`: it answers, it asks for a token, and, signed in as the test person, it reads the plan and a row of stock, which reaches the database and a Durable Object;
   - `npm run check:isolation -- --env=staging`: two companies stay apart;
   - `npm run check:burst -- --env=staging`: of 24 changes that arrive together, exactly 20 pass the limit, and each one written is written once;
-  - `npm run evals -- --env=staging`: at least 23 of 25, and never a confirmation the model sent by itself.
+  - `npm run evals -- --env=staging`: at least 25 of 27, and never a confirmation the model sent by itself.
 
   If one fails, the run stops there and production is not offered. Fix it, or roll staging back (below).
 - [ ] **A look in the chat apps,** when the release changes a tool's words or a screen: the parts of [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md) that it touches, against staging, in Claude and ChatGPT.
@@ -89,6 +90,7 @@ Where each is, and what it means, is in [OBSERVABILITY.md](OBSERVABILITY.md). Co
 - **Speed:** the 95th percentile of `ms` by tool, and the `postgres connect` and `postgres transaction` spans in Traces.
 - **Limits:** the Worker's metrics for errors and CPU time (an `exceededCpu` outcome is the Free plan's 10 ms limit).
 - **Payments:** `stripe_event` lines with an outcome other than `applied`, `duplicate`, `older` or `not-ours`.
+- **Emails:** `alert_email` lines with an `outcome` other than `sent`, by their `why`, and the email service's own Activity log in the Cloudflare dashboard for bounces.
 
 ## CI/CD
 

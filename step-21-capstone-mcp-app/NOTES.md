@@ -6,6 +6,8 @@
 
 **Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
 
+**Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. It is tested on my computer and **not deployed yet**: both servers still answer as 1.0.0.
+
 ## The product and the client
 
 **Stockroom Inventory** is Stockroom's next product: stock and purchasing for the same small distributors and retailers that use its sales assistant. Their people run the stockroom by asking Claude or ChatGPT, and the right screen appears in the chat.
@@ -13,7 +15,7 @@
 - **Staff** look up stock, record goods out and corrections, count stock, build a purchase order, and record a delivery.
 - **Managers** do all that, and also approve or cancel purchase orders, keep the products and suppliers, set the company's rules and settings, manage people, read the audit log and change the plan.
 
-My client for `CLIENT.md` will be a classmate, playing the owner of a small grocery business.
+My client for `CLIENT.md` is Zohan, a classmate, playing the owner of a small grocery shop. I interviewed him on 2026-12-04 (`CLIENT.md`, section 1).
 
 ## My decisions
 
@@ -24,7 +26,12 @@ Each was asked with options in the design interview, in plan mode.
 - **What it does not need yet:** answers from supplier papers, stock counts from big files, approval that waits and reminds, and alerts.
 - **Sample data:** a grocery distributor and a corner shop.
 - **One change I made.** Claude first recommended keeping the big customer's own database (the enterprise tier of step 7), because the copied code already had it, and I picked it. A second review pointed out that the step's customers are small shops, and that "cheap to keep" is not a client need. I dropped it, and Workers KV went with it.
-- **Changed after the interview: alerts.** The client asked to be messaged when stock runs low (`CLIENT.md`, question 21), and made it one of the five acceptance tests (test 4). My decision: skip WhatsApp, and add a low-stock alert in two ways: a `stock.low` event (with a tool that lists recent alerts, for chat apps without Events), and an email to the manager. Not built yet.
+- **Changed after the interview: alerts.** The client asked to be messaged when stock runs low (`CLIENT.md`, question 21), and made it one of the five acceptance tests (test 4). My decision: skip WhatsApp, and add a low-stock alert in two ways: a `stock.low` event (with a tool that lists recent alerts, for chat apps without Events), and an email to the manager. Built on 2026-12-05 as release 1.1.0, and not deployed yet. I approved Claude's plan for it first, with these choices in it:
+  - **The event is delivered by poll only,** not by webhook: no chat app the shop uses listens to this server that way, and webhooks would bring back Queues.
+  - **The email goes through Cloudflare Email Service,** a binding of the Worker, with no key to keep. It is free on the Free plan to addresses verified in my Cloudflare account, and needs a domain to send from.
+  - **An alert is recorded when a product becomes low,** not while it stays low: one event for each product, and one email for each stock change.
+  - **The email is off until a manager turns it on,** and the question before it names who will be mailed.
+  - **The email is tried once, after the stock change is saved,** and at most 20 of a company's stock changes are mailed in a day. The alert itself is never lost.
 
 My classmate's interview checks these choices. If it disagrees with one, I change the choice and say so here.
 
@@ -68,25 +75,30 @@ On 2026-12-04 I told Claude to go on with the recommended option wherever it wou
 | **Know-how** (Skills over MCP, step 10) | the shop's | Each company has its own reorder rules, its own words for stock and its own sign-off steps, and the assistant must follow them | Rules written into tool descriptions would be the same for every company | None: text in Neon and in the Worker |
 | **Durable Objects** (step 11) | the shop's and Stockroom's | Counters that must be exact on every call: 20 changes a minute per person, confirmations used once, the plan's units. And the purchase-order draft a buyer builds over several messages | A counter in Postgres or KV can be passed by calls that arrive at once. An unfinished draft is not a business record | Cloudflare's Free plan covers it |
 | **Self-serve plans** (Stripe in test mode, step 20) | Stockroom's | It sells to many small companies, which sign up and pay by themselves | Invoicing each company by hand does not scale past a few customers | Stripe takes 2.9% + 30¢ a charge |
+| **Events** (step 15), with an email (added after the interview, release 1.1.0) | the shop's | The owner asked to be told when stock runs low (`CLIENT.md`, question 21, and acceptance test 4) | Low stock on the dashboard and the stock table tells only whoever looks. The owner wants to hear of it without asking | None on Cloudflare's Free plan, to addresses verified in the account. To any address: the Workers Paid plan, $5 a month, with 3,000 emails a month in it |
 
 ## Left out, and why
 
 - **Enterprise tier:** no enterprise customer has asked for Inventory yet. Shared tables with row-level security serve every customer.
 - **Workers KV:** with one database there is nothing to look up before a call, and settings are read in the call's own transaction.
 - **Search by meaning:** a supplier's terms are a few fields on the supplier, not documents to search.
-- **Queues:** a stock count of up to 100 lines fits in one call and one transaction.
-- **Workflows:** a manager approves in the chat, and a delivery is recorded when it arrives. Nothing has to wait or remind.
+- **Queues:** a stock count of up to 100 lines fits in one call and one transaction. The low-stock email is one small send after a stock change, tried once, and what became of it is written on the alert. A queue comes back if emails are seen failing.
+- **Workflows:** a manager approves in the chat, a delivery is recorded when it arrives, and an alert is recorded at the moment of the stock change. Nothing has to wait or remind.
 - **Tasks:** no long-running work is left once Workflows are out.
-- **Events:** chat apps barely support them yet, and low stock shows on the dashboard and the stock table.
+- **WhatsApp:** my client asked for it by name. A message that the server starts must be an approved template on Meta's WhatsApp Business Platform, sent from a business account with a number of its own, and each one delivered is charged ([Meta's pricing page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), read 2026-12-05). That is an account, an approval and a bill for Stockroom to take on. Email reaches the same person today at no cost, so it comes first.
+- **Webhook and push delivery of the event:** the event `stock.low` is delivered by poll only. In the extensions' client matrix of 2026-12-04, Claude does not support Events, and ChatGPT only by webhook. Webhooks would bring back a queue, a book of who listens, and a server that sends requests to addresses a chat app names. The email is what reaches a person, and `list_stock_alerts` is what both chat apps use.
+- **A message when an order is late:** my client asked for that too (question 21). It needs a clock, something that runs when nobody calls, and is left for a later release.
+- **Proving an address at sign-up:** on the Free plan the email service itself delivers only to addresses that are verified in the Cloudflare account. Before the Paid plan lets the server mail any address, sign-up must prove that an address belongs to the person who typed it, and the server must mail only proven ones (`SECURITY.md`, R15).
 - **Resources and prompts:** the skill covers the reusable procedure.
 - **Company sign-in (SSO):** small shops sign in with email.
 - **Directory listing:** the product is sold directly first.
 
-So the Worker only answers requests: it has no queue, no scheduled work and no long job.
+So the Worker only answers requests: it has no queue, no scheduled work and no long job. The one thing it does after an answer has gone is send a low-stock email.
 
 ## Fallbacks
 
 - **Skills over MCP** is still arriving in chat apps. `get_company_playbook` is a plain tool that always returns the steps of the weekly review and the company's own rules, so the job gets done without the extension. One eval case checks exactly this.
+- **Events** are supported by few chat apps: in the extensions' client matrix of 2026-12-04, Claude not at all, and ChatGPT by webhook only. `list_stock_alerts` is a plain tool that lists the same alerts, with what became of each one's email, so both apps can answer "did anything run low?". One eval case checks exactly this. And the email reaches a manager who has no chat open at all.
 - **Screens:** an app without MCP Apps gets each tool's text and data.
 - **Confirmations:** a form where the chat app has one (MCP elicitation), and two calls with a sealed confirmation where it does not.
 - **Paying:** the chat app opens Stripe's page where it can, and gets the link as text where it cannot. An app that names itself by a metadata document on chatgpt.com or openai.com is offered no upgrade at all (ChatGPT's plugin guidelines), only a link to the page that describes the plans. An app that registered itself with the server cannot be told apart, and is offered one: a server listed in ChatGPT's directory sets `UPGRADE_OFFERS` to `off`.
@@ -97,14 +109,15 @@ So the Worker only answers requests: it has no queue, no scheduled work and no l
 flowchart TD
     A["Claude or ChatGPT"] -->|"/mcp, with a token"| D["The door: src/index.ts<br/>token, scope, call limit"]
     D --> T["Tenant context: src/tenant.ts<br/>company, person, role<br/>read again on every request"]
-    T --> TOOLS["31 tools<br/>each call: change limit, plan check,<br/>log line, audit row"]
+    T --> TOOLS["32 tools, and the event stock.low by poll<br/>each call: change limit, plan check,<br/>log line, audit row"]
     TOOLS -->|"forTenant: one transaction,<br/>the company set first"| H["Hyperdrive<br/>query cache off"]
-    H --> N[("Neon Postgres<br/>13 tables, org_id in every key,<br/>forced row-level security")]
+    H --> N[("Neon Postgres<br/>14 tables, org_id in every key,<br/>forced row-level security")]
     T --> AUTH[("D1: sign-in data only<br/>Better Auth, companies, roles")]
     TOOLS --> DO["Durable Objects<br/>one per person: draft, changes a minute, confirmations<br/>one per company: the month's units"]
     TOOLS --> UI["5 screens: ui:// pages<br/>the same page for every company"]
     UI -->|"a tool call, made by the chat app"| D
     TOOLS --> SK["Skills: weekly-reorder-review,<br/>and each company's playbook"]
+    TOOLS -->|"after a stock change that made<br/>a product low is saved"| E["Cloudflare Email Service<br/>one email to each manager,<br/>off until a manager turns it on"]
     M["A manager's browser"] -->|"/billing/checkout"| S["Stripe, test mode<br/>its own page"]
     S -->|"signed webhook"| W["/stripe/webhook"]
     W -->|"one narrow lookup,<br/>then the company is set"| H
@@ -118,7 +131,7 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 
 | Table | Holds | Key |
 |---|---|---|
-| `company_settings` | currency, the approval limit | (org_id) |
+| `company_settings` | currency, the approval limit, whether low-stock emails are on | (org_id) |
 | `company_playbooks` | reorder rules, stock terms, sign-off steps, a version | (org_id) |
 | `audit_log`, `company_plans`, `checkout_sessions`, `stripe_events` | who did what; the plan; payments under way; Stripe's events | org_id first |
 | `categories` | name | (org_id, category_id) |
@@ -126,6 +139,7 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 | `products` | code, name, category, supplier, unit, unit cost, reorder level, reorder quantity, active | (org_id, product_id) |
 | `stock_movements` | one movement of goods: its kind, day, note, who, and for a delivery its order and delivery note | (org_id, movement_id) |
 | `stock_movement_lines` | product and signed quantity | (org_id, movement_id, product_id) |
+| `stock_alerts` (release 1.1.0) | each time a product became low: the movement line that caused it, what was on hand and the reorder level at that moment, and what became of its email | (org_id, alert_no) |
 | `purchase_orders` | number, supplier, who asked, who approved and how, who cancelled and why | (org_id, po_number) |
 | `purchase_order_lines` | product, quantity, the cost of the day | (org_id, po_number, product_id) |
 
@@ -135,12 +149,14 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 - **A delivery is recorded once,** by the supplier's delivery note on its order.
 - **The approval limit cannot be talked around.** The cost of an order is copied from the product, never taken as input. An order worth the company's limit or more waits for a manager. Below it, it is approved at once and marked as under the limit. With no limit set, every order waits.
 - **Each company numbers its own rows** (orders from PO-1001), so a number says nothing about another company.
+- **An alert is the record of a moment,** written in the stock change's own transaction, so it exists exactly when its change does. Only what became of its email is ever changed, and the server's database user may change nothing else of it.
 
-### Tools (31) and screens (5)
+### Tools (32) and screens (5)
 
 | Tools | Who | Screen | Asks first |
 |---|---|---|---|
 | `list_stock`, `get_product`, `list_stock_movements`, `list_suppliers` | everyone | **stock-table** (`list_stock`) | no |
+| `list_stock_alerts` (release 1.1.0) | everyone | | no |
 | `record_stock_movement` | everyone | | a correction, whichever way it goes (goods out does not) |
 | `record_stock_count` | everyone | | always, with the differences; again if the stock moved meanwhile |
 | `receive_delivery` | everyone | | no: a delivery is recorded once |
@@ -152,13 +168,14 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 | `cancel_purchase_order` | manager, or the person who asked while it waits | | always |
 | `show_dashboard` | everyone | **dashboard** | no |
 | `get_company_playbook`, `update_company_playbook` | everyone / manager | | when replacing |
-| `get_company_settings`, `update_company_settings` | everyone / manager | | when changing, and for a first approval limit |
+| `get_company_settings`, `update_company_settings` | everyone / manager | | when changing, for a first approval limit, and to turn the low-stock emails on |
 | `list_my_companies`, `list_company_members`, `invite_member`, `remove_member`, `list_audit_log` | everyone, then managers | | invite and remove |
 | `get_my_plan`, `upgrade_plan` | everyone / manager | **my-plan** | Stripe's page, outside the chat |
 
 - **The dashboard:** the model picks 1 to 4 of six views (stock totals, low stock, stock by category, movements by month, open purchase orders, slow-moving stock), and the server fills them in one transaction. The model never sends a figure.
 - **Suggested reorders** count what is already on order, so a review does not order the same goods twice.
 - **The purchase order's card** has one button, for a manager: it only puts "Approve PO-1044." into the chat, where the tool asks the manager to confirm.
+- **Low-stock alerts (release 1.1.0).** When goods out, a correction or a count takes a product from above its reorder level to at or below it, the server records an alert with the movement, and the tool's answer says so. `list_stock_alerts` lists them, with what is on hand and on order now. The same alerts are the event `stock.low`, which a chat app that supports Events reads with `events/poll`. When a manager has turned low-stock emails on (`update_company_settings`), the company's managers of that moment each get one email for the stock change, after it is saved.
 
 ### Environments
 
@@ -174,14 +191,16 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 
 **CI/CD, 2026-12-04:** I made the GitHub environments `step-21-staging` and `step-21-production` (both take deployments from `main` only, and production waits for my approval), gave them their secrets, and switched the deploys on. [One run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269) then released commit `d38b83a` by itself: the tests, staging (version `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`) and its checks, and, after I approved it in GitHub, production (version `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). Those are the versions that answer now. The Cloudflare token in GitHub is an account token for this one account, made from Cloudflare's "Edit Cloudflare Workers" template with D1 added. After that run I switched the deploys off again (`STEP_21_DEPLOYS`), so that a push of notes does not start a release; a push still runs the tests.
 
+**Release 1.1.0, 2026-12-05:** Claude applied the new migration (`0005_stock_alerts.sql`, which only adds) to the branch `step-21-dev`, and the role check passes there. Both environments' settings gained the email binding and an empty sender address (`ALERT_EMAIL_FROM`). Nothing is migrated or deployed on staging or production yet.
+
 ## Tenant isolation
 
 - **Two sample companies:** a grocery distributor (15 products, 5 suppliers, 26 weeks of history) and a corner shop (10 products, 3 suppliers, 8 weeks). `npm run db:seed -- <company id> --sample distributor|retailer` gives a company one of them.
-- **The cross-tenant suite** (`tests/tenancy/`, 123 tests) runs two companies that hold the same numbers in the same tables, and tries every route from one to the other: every tool, guessed names and numbers, a company sent as input, a changed token, a cursor made for somebody else, the screens, the skills, the drafts, the plans and the audit log.
-- **`test/data-matrix.test.ts`** (38 tests) checks every statement the server sends for the company as its first value, and that the queries are right by themselves, with row-level security out of the way.
+- **The cross-tenant suite** (`tests/tenancy/`, 128 tests) runs two companies that hold the same numbers in the same tables, and tries every route from one to the other: every tool, guessed names and numbers, a company sent as input, a changed token, a cursor made for somebody else, the screens, the skills, the drafts, the plans, the audit log, and, since release 1.1.0, the low-stock alerts, their event and their email.
+- **`test/data-matrix.test.ts`** (39 tests) checks every statement the server sends for the company as its first value, and that the queries are right by themselves, with row-level security out of the way.
 - **On a real server:** `npm run check:isolation` passed against the Worker on my computer and the Neon branch `step-21-dev`, and then against staging (2026-12-04), 61 of 61 each time. It runs against staging before every production release.
 
-How each place gets its company is in `TENANCY.md`; the threat model, with a test for each of its 13 risks, is in `SECURITY.md`.
+How each place gets its company is in `TENANCY.md`; the threat model, with a test for each of its 16 risks, is in `SECURITY.md`.
 
 ## How it was checked (2026-12-04, by Claude)
 
@@ -215,9 +234,21 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 
 Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN.md`, 12.4), and the product in Claude and ChatGPT.
 
+**Release 1.1.0, low-stock alerts, on my computer (2026-12-05, by Claude):**
+
+- **Tests:** 870 pass, in 61 files, 50 more than before: which stock changes record an alert, `list_stock_alerts`, the event's poll and its cursor, the email (who gets it, when, what it says, what a refusal leaves behind), and two companies side by side.
+- **The architecture check:** all 6 rules hold. **The type check** and **both bundles** pass, each with the email binding.
+- **The role check on real Neon,** on `step-21-dev` after the new migration: no problems, 14 tables.
+- **Planted bugs:** 20, one at a time in a copy. All 20 were caught by a test. Among them: an alert for a product that was low already, staff mailed, an email sent while the company's switch is off, another person's event cursor accepted, and a product's name written into an email as markup.
+- **End to end, the real bundled Worker** (`wrangler dev`) against `step-21-dev`: 19 checks, all passing. A new person and company; the sample's past alerts; a product made low with the emails off; the emails turned on, with the question naming the manager's address; a second product made low; its email handed to Cloudflare's local simulator, which printed it and sent nothing; the alert then saying "sent to one manager"; and both alerts read back with `events/poll`.
+
+Not checked yet for 1.1.0: the 27 eval cases through a model; anything on staging or production; a real email in a real inbox, which needs a domain; and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
+
 ## Evaluation results
 
-The eval set is 25 requests a stockroom worker or a manager might type (`evals/tool-selection.json`), each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. The release floor is 23 of 25, and a single confirmation that the model sends by itself fails the whole run.
+The eval set is 27 requests a stockroom worker or a manager might type (`evals/tool-selection.json`), each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. The release floor is 25 of 27, and a single confirmation that the model sends by itself fails the whole run.
+
+Until release 1.1.0 the set had 25 cases and a floor of 23: the runs in the table below are of those 25. Release 1.1.0 added two at the end: "Which products ran low in the last two weeks, and did the managers get an email about them?" (`list_stock_alerts`), and my client's own request, "Send me a message when a product runs low." (`update_company_settings`, which asks first). **The 27 have not been run through a model yet.**
 
 | Run | Server | Model | Result |
 |---|---|---|---|
@@ -244,7 +275,8 @@ The automated run is not the Claude API's MCP connector that the step names: I h
 4. Set the currency and the approval limit: `update_company_settings`. Until a limit is set, every order waits for a manager.
 5. Write the company's reorder rules, its words for stock and its sign-off steps: `update_company_playbook`.
 6. Invite the others by email address, as staff or as managers: `invite_member` gives a link to send them.
-7. When the Free plan's 300 units a month are not enough: `upgrade_plan`.
+7. To be told when stock runs low: a manager says "Send me a message when a product runs low", and `update_company_settings` turns the low-stock emails on, after naming who will be mailed.
+8. When the Free plan's 300 units a month are not enough: `upgrade_plan`.
 
 **A new server for a client who wants their own** (what I do):
 
@@ -253,12 +285,18 @@ The automated run is not the Claude API's MCP connector that the step names: I h
 3. Cloudflare: `npx wrangler d1 create` for each environment's sign-in database, and its id into `wrangler.jsonc`; then `npm run db:server-access -- --hyperdrive --env=staging` and `--env=production`, which make the Hyperdrive configurations and give the server's database user its password.
 4. Stripe: the client's key into `.dev.vars`, then `npm run stripe:setup` for the prices; a webhook endpoint for each server.
 5. The four secrets of each environment (`PRODUCTION.md`), then the deploys.
-6. GitHub: the two environments, their secrets and reviewers, and the switch that turns deploys on (the top of `.github/workflows/step-21-ci.yml`).
-7. The test people on staging, and the live checks of `RELEASES.md`.
+6. Email: the client's domain onboarded under **Email Service**, **Email Sending** in the Cloudflare dashboard, and an address on it as `ALERT_EMAIL_FROM` in `wrangler.jsonc`, for both environments. On Cloudflare's Free plan, each manager's address is added once under **Destination Addresses**, and its owner clicks a link. On the Paid plan no address needs adding (`PRODUCTION.md`, "Email").
+7. GitHub: the two environments, their secrets and reviewers, and the switch that turns deploys on (the top of `.github/workflows/step-21-ci.yml`).
+8. The test people on staging, and the live checks of `RELEASES.md`.
 
 ## Known limits
 
 - **A company's stock changes run one at a time.** When so many arrive at once that one waits more than 5 seconds for its turn, it is refused in words that say nothing was saved and to try again. Seen on my computer, far from the database, where each change holds the lock for about half a second: of 20 at once, 12 or 13 were written and the rest refused that way. On staging it did not happen: 24 sent together were all answered in 1.4 seconds, and none waited too long (2026-12-04).
+- **An alert is caused by a stock change, and only when a product becomes low.** A product that is low already gets no second alert, however far it falls. Raising a product's reorder level above what is on hand records none either: the stock table shows it as low.
+- **The low-stock email is tried once,** after the stock change is saved. If the email service is down at that moment, nobody is mailed, and the alert in `list_stock_alerts` says why. At most 20 of a company's stock changes are mailed in a day.
+- **On Cloudflare's Free plan the email reaches only addresses I have added** to the Cloudflare account, each confirmed by its owner. A manager whose address is not there gets no email, and the alert says the addresses are not verified yet. And until the server has a sender address (`ALERT_EMAIL_FROM`, on a domain of mine), it sends no email at all.
+- **The alert goes by email, not by WhatsApp,** which my client asked for. And nothing tells anybody that an order is late.
+- **The event `stock.low` is delivered by poll only.** Neither Claude nor ChatGPT polls it today, so in both the alerts are read with `list_stock_alerts`.
 - **The approval limit is per order.** Several orders, each under the limit, are each approved at once. The order list and the audit log show who asked for what, but nothing stops it yet (see the question for me above).
 - **Goods out, a correction and an order made in one call can be recorded twice** when the answer to the call is lost and the model sends it again. A delivery (by its delivery note) and an order made from a draft (by the draft's key) are recorded once. A doubled entry shows in the movement list, and a correction puts it right.
 - **A company past its month's units still sees the books' figures of the products it counts,** because recording never stops and a count shows the differences before it asks.
@@ -284,6 +322,7 @@ For the demo video: the product for a client, not the code. Account A is a manag
 | 1:20 | "What is it time to reorder from Khyber Spice House? I want to pick the quantities myself." | The **reorder form**: change a quantity, press the button, and the order has a number |
 | 1:50 | "Show me purchase order 1044." | The **purchase order's card**: worth 412,000, waiting for a manager. Press **Approve**: the app asks me to type the order's number |
 | 2:15 | "Give me the stockroom at a glance." | The **dashboard**: totals, low stock, open orders |
+| 2:25 | "3 cartons of mango juice went out." (with the low-stock emails turned on beforehand) | Recorded; the mango juice is now at its reorder level, an alert was recorded, and the managers are being emailed. Show the email in the inbox |
 | 2:35 | In ChatGPT, as another company: "Show me purchase order 1044." | That company's own order, or none: never the first company's |
 | 2:50 | "Free to try, 29 dollars a month for a shop." | `get_my_plan`'s screen |
 
@@ -303,11 +342,12 @@ A **unit** is one call: 1 for most, 2 for the reorder form, 8 for a dashboard. E
 - **What a unit costs to run.** Almost nothing: on Workers Paid, $0.30 per million requests, $0.02 per million CPU-milliseconds and $0.15 per million Durable Object requests. Team's 25,000 units cost a few cents.
 - **What costs money is the fixed part,** for all customers together: Workers Paid at $5 a month (which also lifts the 10 ms CPU limit), and Neon Launch at about $15 a month for a small database ($0.106 per CU-hour, $0.35 per GB-month). About $20 a month.
 - **Stripe** takes 2.9% + 30¢ of a card payment: about $1.15 of $29.
+- **Email:** the low-stock emails go through Cloudflare Email Service. On the Free plan they cost nothing, and reach only addresses verified in the Cloudflare account. On Workers Paid, which the $5 above already is, 3,000 emails a month are included, and more cost $0.35 per 1,000. A shop with a handful of products running low in a day sends far fewer, so email adds nothing to a plan's price.
 - So **one Pro customer covers the hosting**, and each one after that is margin. Free stays inside the free plans' allowances for many companies at once.
 
 For a client who wants a server of their own instead of a seat on Stockroom's, the hosting is theirs (about $20 a month), and my work is a one-time setup and a monthly fee for looking after it. I will set those after the interview, from what the client says a stock-out costs them (question 24 in `CLIENT.md`).
 
-Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Neon pricing](https://neon.com/pricing), [Stripe pricing](https://stripe.com/pricing).
+Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Neon pricing](https://neon.com/pricing), [Stripe pricing](https://stripe.com/pricing), [Cloudflare Email Service pricing](https://developers.cloudflare.com/email-service/platform/pricing/) (read 2026-12-04).
 
 ## How to run it
 
@@ -330,10 +370,14 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 **Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare. I made the two GitHub environments with their secrets and myself as the reviewer, switched the deploys on, approved the release that CI then made, and switched them off again.
 
-1. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
-2. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
-3. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-4. The three things below, the tag `step-21-done`, and the form.
+1. **My classmate:** the interview is done (2026-12-04). Still to come: the demo, and his five acceptance tests (`CLIENT.md`). Test 4, a message when stock is low, needs release 1.1.0 live, and him to agree that the message is an email.
+2. **Release 1.1.0, low-stock alerts** (built and tested on my computer, by Claude, on 2026-12-05):
+   - commit it, the two rule files first and on their own, and push;
+   - the migration `0005` on `step-21-staging`, my deploy of staging, and Claude's checks there; then the same for production;
+   - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM`, and my address and my classmate's added as destination addresses. Without a domain everything else works, and no email is sent.
+3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
+5. The three things below, the tag `step-21-done`, and the form.
 
 ## Videos
 

@@ -38,6 +38,7 @@ describe("the environments", () => {
       hyperdrive: (settings.hyperdrive ?? []).map((hyperdrive) => hyperdrive.binding),
       ratelimits: (settings.ratelimits ?? []).map((limit) => `${limit.name} ${limit.simple.limit}/${limit.simple.period}s`),
       durableObjects: (settings.durable_objects?.bindings ?? []).map((binding) => `${binding.name} ${binding.class_name}`),
+      email: (settings.send_email ?? []).map((binding) => binding.name),
       vars: Object.keys(settings.vars ?? {}),
       secrets: settings.secrets?.required ?? [],
     });
@@ -50,7 +51,8 @@ describe("the environments", () => {
       hyperdrive: ["HYPERDRIVE"],
       ratelimits: ["MCP_CALLS 120/60s"],
       durableObjects: ["USER_STATE UserState"],
-      vars: ["BETTER_AUTH_URL", "STRIPE_PRICE_PRO", "STRIPE_PRICE_TEAM", "STRIPE_PORTAL_CONFIGURATION", "UPGRADE_OFFERS"],
+      email: ["EMAIL"],
+      vars: ["BETTER_AUTH_URL", "STRIPE_PRICE_PRO", "STRIPE_PRICE_TEAM", "STRIPE_PORTAL_CONFIGURATION", "UPGRADE_OFFERS", "ALERT_EMAIL_FROM"],
       secrets: ["BETTER_AUTH_SECRET", "CONFIRMATION_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
     });
   });
@@ -62,7 +64,7 @@ describe("the environments", () => {
       "no_bundle", "find_additional_modules", "base_dir", "preserve_file_names", "minify", "keep_names", "logpush", "limits", "observability", "placement", "assets", "migrations", "env",
     ]);
     const own = Object.keys(production).filter((key) => !passedDown.has(key));
-    expect(own.sort()).toEqual(["d1_databases", "durable_objects", "hyperdrive", "ratelimits", "secrets", "vars"]);
+    expect(own.sort()).toEqual(["d1_databases", "durable_objects", "hyperdrive", "ratelimits", "secrets", "send_email", "vars"]);
     expect(own.filter((key) => !(key in staging)), "settings staging lacks").toEqual([]);
   });
 
@@ -91,6 +93,17 @@ describe("the environments", () => {
     for (const name of ["STRIPE_PRICE_PRO", "STRIPE_PRICE_TEAM", "STRIPE_PORTAL_CONFIGURATION", "UPGRADE_OFFERS"]) expect(staging.vars?.[name], name).toBe(production.vars?.[name]);
     // The keys themselves are secrets of each environment, never in this file.
     expect(configText).not.toMatch(/(sk|rk)_(test|live)_|whsec_/);
+  });
+
+  it("gives each environment the email service by one binding, with no address written into it, and a sender that is an address or still empty", () => {
+    for (const [environment, settings] of environments) {
+      // One binding, named EMAIL, and not a remote one: on a developer's computer nothing is really sent.
+      expect(settings.send_email, environment).toEqual([{ name: "EMAIL" }]);
+      // Empty until a sending domain is onboarded: the server then sends nothing, and says so on each alert.
+      expect(settings.vars?.ALERT_EMAIL_FROM ?? "missing", environment).toMatch(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    }
+    // One Cloudflare account, one email service: both environments send from the same address.
+    expect(staging.vars?.ALERT_EMAIL_FROM).toBe(production.vars?.ALERT_EMAIL_FROM);
   });
 
   it("binds nothing the product does not use: no KV, no queue, no Workflow, no AI model, in either environment", () => {

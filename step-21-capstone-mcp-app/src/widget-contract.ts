@@ -162,6 +162,30 @@ export const movedLineSchema = movementLineSchema.extend({
   low: z.boolean().describe("True when the product is now at or below its reorder level."),
 });
 
+/**
+ * The low-stock alerts a movement caused (release 1.1.0): the products it took
+ * from above their reorder level to at or below it. list_stock_alerts lists
+ * them later, with what became of the email.
+ */
+export const recordedAlertsSchema = z.object({
+  email: z
+    .enum(["off", "limit", "due"])
+    .describe("What was decided about emailing the company's managers. off: the company has not turned low-stock emails on. limit: it has had its emails for one day. due: an email is being sent."),
+  happened_at: z.string().describe("When the alerts were recorded, in UTC (ISO 8601)."),
+  products: z
+    .array(
+      z.object({
+        alert: z.number().describe("The alert's own number in the company."),
+        sku: z.string(),
+        name: z.string(),
+        unit: z.string(),
+        on_hand: z.number().describe("The units on hand after the movement."),
+        reorder_level: z.number(),
+      }),
+    )
+    .describe("The products that became low, one alert each."),
+});
+
 /** What record_stock_movement and record_stock_count answer with. */
 export const recordedMovementSchema = z.object({
   movement: z
@@ -171,6 +195,7 @@ export const recordedMovementSchema = z.object({
       moved_on: z.string(),
       note: z.string().nullable().describe(`A note on the movement. ${A_PERSONS_WORDS}`),
       lines: z.array(movedLineSchema),
+      alerts: recordedAlertsSchema.nullable().describe("The low-stock alerts this movement caused. Null when no product became low."),
     })
     .nullable()
     .describe("The movement that was written down. Null when there was nothing to write: a count that found no difference."),

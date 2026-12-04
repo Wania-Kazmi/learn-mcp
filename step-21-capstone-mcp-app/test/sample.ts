@@ -40,6 +40,10 @@ export const DISTRIBUTOR = {
   waitingOrder: 1044,
   movements: 98,
   approvalThreshold: 100_000,
+  /** How often a product became low in the whole history (see alertsOf in scripts/sample-data.ts). */
+  alerts: 64,
+  /** The newest of them: two days before the last day, by the last goods out. Nothing of it is on order. */
+  lastAlert: { alert: 64, sku: "MAS-BIR-12", onHand: 27, reorderLevel: 30, movement: 98 },
 };
 
 /** The corner shop (scripts/sample/retailer.ts). */
@@ -53,4 +57,5 @@ export const RETAILER = {
   orders: { all: 11, received: 10, waiting: 1 },
   waitingOrder: 1011,
   movements: 29,
+  alerts: 19,
 };

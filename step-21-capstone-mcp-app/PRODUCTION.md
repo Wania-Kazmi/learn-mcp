@@ -17,6 +17,7 @@ Stockroom Inventory runs as two environments that share nothing: **staging**, wh
 | **Call limit** (rate-limit namespace) | local | `2102` | `2101` |
 | **Secrets** | `.dev.vars` | `npx wrangler secret put <NAME> --env staging` | `npx wrangler secret put <NAME> --env=""` |
 | **Stripe** (test mode) | the same sandbox | its own webhook endpoint and signing secret | its own webhook endpoint and signing secret |
+| **Email** (Cloudflare Email Service, release 1.1.0) | a simulator: `wrangler dev` prints each email and sends nothing | the `EMAIL` binding, and `ALERT_EMAIL_FROM` | the `EMAIL` binding, and `ALERT_EMAIL_FROM` |
 
 In `wrangler.jsonc`, production is the top level and staging is `env.staging`, which repeats every binding with staging's own ids. Wrangler passes no binding, variable or secret from the top level to an environment, so nothing of production can reach staging by being left out. `test/environments.test.ts` checks that the two share no sign-in database, no Hyperdrive configuration, no call counter and no address, and that neither has a queue, a Workflow, a KV namespace or an AI binding: the server only answers requests.
 
@@ -31,6 +32,15 @@ Both servers use their free `workers.dev` addresses. A custom domain (such as `m
 ```
 
 and set `BETTER_AUTH_URL` to `https://mcp.stockroom.example`, because every token is made for that exact address. Chat apps already connected must then connect again with the new address.
+
+## Email
+
+The server's one email is the low-stock alert to a company's managers (`src/alert-email.ts`). It goes through Cloudflare Email Service, by the `send_email` binding named `EMAIL` in each environment. The binding needs no key, so email adds no secret.
+
+- **The sender.** `ALERT_EMAIL_FROM` in `wrangler.jsonc`, for each environment: an address such as `alerts@your-domain.example`, on a domain that is on the Cloudflare account and onboarded in the dashboard under **Compute**, **Email Service**, **Email Sending**, **Onboard Domain**. Cloudflare adds the SPF and DKIM records itself. While the variable is empty the server sends nothing, and each alert says that email is not set up on the server. Both environments are in one Cloudflare account, so they use one address.
+- **Who it reaches.** On the Workers Free plan, only addresses that are verified in the account: **Email Service**, **Email Routing**, **Destination Addresses**, add the address, and its owner clicks the link in the mail Cloudflare sends. Up to 200. An address that is not verified is refused, and its alert says so. On the Workers Paid plan the service delivers to any address: 3,000 emails a month are in the plan's $5, then $0.35 per 1,000. Before that, sign-up must prove each address (`SECURITY.md`, "What is left").
+- **On your own computer** nothing is sent: `wrangler dev` simulates the binding and prints each email. To see one there, give it a sender: `npx wrangler dev --env="" --var ALERT_EMAIL_FROM:alerts@your-domain.example`.
+- **Read on 2026-12-04:** [Email Service pricing](https://developers.cloudflare.com/email-service/platform/pricing/), [limits](https://developers.cloudflare.com/email-service/platform/limits/), [destination addresses](https://developers.cloudflare.com/email-service/configuration/destination-addresses/).
 
 ## Secrets
 
@@ -59,7 +69,7 @@ Nothing else is set up at Stripe by hand: `npm run stripe:setup` makes the price
 
 1. **Dev.** Build it, run `npm test`.
 2. **Push.** CI runs the architecture check, the type check, both bundles, the cross-tenant suite, every other test and the screens' tests, on every push.
-3. **Staging, automatically,** on a push to `main` that passed: the sign-in database's migrations, the deploy, then the checks against staging: it answers, two companies stay apart, changes that arrive together are counted and written exactly, and the model still picks the right tools (the eval, which blocks the release below 23 of 25).
+3. **Staging, automatically,** on a push to `main` that passed: the sign-in database's migrations, the deploy, then the checks against staging: it answers, two companies stay apart, changes that arrive together are counted and written exactly, and the model still picks the right tools (the eval, which blocks the release below 25 of 27).
 4. **Production, after approval.** GitHub asks the reviewer of the `step-21-production` environment. The same commit is deployed, and the smoke check runs against production: it answers, it asks for a token, and, with a test person there, a signed-in read reaches the database.
 5. **Watch.** The logs and traces of [OBSERVABILITY.md](OBSERVABILITY.md), with a rollback ready.
 

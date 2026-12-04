@@ -39,6 +39,7 @@ export const TOOL_SCOPES: Record<string, Scope> = {
   list_stock: "stockroom:read",
   get_product: "stockroom:read",
   list_stock_movements: "stockroom:read",
+  list_stock_alerts: "stockroom:read",
   list_suppliers: "stockroom:read",
   open_reorder_form: "stockroom:read",
   view_po_draft: "stockroom:read",
@@ -102,6 +103,12 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "prompts/get",
   "skills/list",
   "skills/get",
+  // The Events extension (release 1.1.0). Reading the company's events needs only reading.
+  "events/list",
+  "events/poll",
+  "events/subscribe",
+  "events/unsubscribe",
+  "events/stream",
 ]);
 
 const RANK: Record<Scope, number> = { "stockroom:read": 1, "stockroom:write": 2, "stockroom:admin": 3 };

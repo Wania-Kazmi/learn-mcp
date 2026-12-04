@@ -49,6 +49,11 @@ const NAME_FIELD: Record<string, string> = {
   "tools/call": "name",
   "prompts/get": "name",
   "resources/read": "uri",
+  // The Events extension's methods that name an event (see eventHeaderMismatch in src/event-methods.ts).
+  "events/poll": "name",
+  "events/subscribe": "name",
+  "events/unsubscribe": "name",
+  "events/stream": "name",
 };
 
 /** What a test client says about itself on every request. */

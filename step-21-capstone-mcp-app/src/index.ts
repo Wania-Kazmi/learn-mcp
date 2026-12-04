@@ -12,6 +12,8 @@
 // Anything else gets "Not found".
 //
 // The Worker only answers requests: it has no queue and no scheduled work.
+// The one thing it does after an answer has gone is send a low-stock email
+// (see alert-email.ts).
 //
 // NO REQUEST ENDS IN THE PLATFORM'S RAW ERROR PAGE. If showing a page fails,
 // the person gets this Worker's own page, which says to connect again. If
@@ -30,6 +32,7 @@ import { ACCESS_TOKEN_SECONDS, type Auth, createAuth, mcpResource, tokenIssuer }
 import { type TenantContext, resolveTenant, tenantKey, tenantSchema } from "./tenant";
 import { recordAudit } from "./audit";
 import { callLimitReached } from "./call-limit";
+import { eventHeaderMismatch } from "./event-methods";
 import { KNOWN_METHODS, MOST_BODY_BYTES, SCOPES, SCOPE_WORDS, type Scope, TOOL_SCOPES, methodOf, scopeGranted, scopeNeeded, scopesOf } from "./scopes";
 import { describeRequest } from "./spans";
 import { lineFor, unrunCall } from "./unrun-calls";
@@ -283,6 +286,11 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
       return turnedAway("missing scope", insufficientScope(resource, needed));
     }
   }
+
+  // An events/* request must name its event in the Mcp-Name header too. The SDK checks this header for its own
+  // methods only, so the check is here, once the caller is known: a mismatch is answered with 400.
+  const mismatch = await eventHeaderMismatch(request);
+  if (mismatch) return turnedAway("event header", mismatch);
 
   const started = Date.now();
   const response = await mcpHandler.fetch(request, {

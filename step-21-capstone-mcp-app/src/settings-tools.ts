@@ -10,13 +10,14 @@ import { refusalUnlessManager } from "./admin-only";
 import { type ConfirmedWith, withAudit } from "./audit";
 import { confirmFirst, confirmationInput } from "./confirmations";
 import { forTenant } from "./for-tenant";
+import { managersOf } from "./people";
 import { CHANGES_WHAT_WAS_THERE, READS_ONLY, errorResult, result } from "./results";
 import { CURRENCIES, HIGHEST_LIMIT, type NewSettings, type Settings, readSettings, settingsFromDatabase, settingsSchema, valuesOf, writeSettings } from "./settings";
 import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { onlyTakes } from "./tool-inputs";
 
-const SETTINGS_FIELDS = ["currency", "approval_threshold", "confirmation"];
+const SETTINGS_FIELDS = ["currency", "approval_threshold", "low_stock_email", "confirmation"];
 
 const amount = (value: number) => value.toLocaleString("en-US");
 
@@ -24,9 +25,12 @@ const amount = (value: number) => value.toLocaleString("en-US");
 const limitLine = (limit: number | null): string =>
   limit === null ? "every purchase order waits for a manager's approval (no limit is set)" : `a purchase order worth ${amount(limit)} or more waits for a manager's approval; one worth less is approved at once`;
 
+/** What the low-stock email switch means, in a line a person can read. */
+const emailLine = (on: boolean): string => (on ? "on (when a product falls to its reorder level, the company's managers are emailed)" : "off (nobody is emailed when a product falls to its reorder level)");
+
 /** The settings as a few lines a person can read. */
 function describeSettings(settings: Settings): string[] {
-  return [`- Currency: ${settings.currency}`, `- Approval: ${limitLine(settings.approvalThreshold)}`, `- Last changed: ${settings.updatedAt.slice(0, 10)}`];
+  return [`- Currency: ${settings.currency}`, `- Approval: ${limitLine(settings.approvalThreshold)}`, `- Low-stock emails: ${emailLine(settings.lowStockEmail)}`, `- Last changed: ${settings.updatedAt.slice(0, 10)}`];
 }
 
 const LIMIT_HELP = `approval_threshold must be a number above 0 and up to ${amount(HIGHEST_LIMIT)}, with at most two decimals, or null for no limit.`;
@@ -39,6 +43,7 @@ function whatChanges(now: Settings | null, wanted: NewSettings): string[] {
   const changes: string[] = [];
   if (now?.currency !== wanted.currency) changes.push(`the currency from ${now?.currency ?? "none"} to ${wanted.currency}`);
   if ((now?.approvalThreshold ?? null) !== wanted.approvalThreshold) changes.push(`the amount from which a purchase order waits for a manager from ${limit(now?.approvalThreshold)} to ${limit(wanted.approvalThreshold)}`);
+  if ((now?.lowStockEmail ?? false) !== wanted.lowStockEmail) changes.push(`low-stock emails to the company's managers from ${now?.lowStockEmail ? "on" : "off"} to ${wanted.lowStockEmail ? "on" : "off"}`);
   return changes;
 }
 
@@ -49,7 +54,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
     {
       title: "Get company settings",
       description:
-        "Show the settings of the signed-in user's company: the currency its costs are in, and the amount from which a purchase order waits for a manager's approval. Everybody in the company may read them. It returns settings: null when no manager has set any yet; every purchase order then waits for a manager. Use it when the user asks about the company's currency or approval limit, or before update_company_settings.",
+        "Show the settings of the signed-in user's company: the currency its costs are in, the amount from which a purchase order waits for a manager's approval, and whether its managers are emailed when a product falls to its reorder level. Everybody in the company may read them. It returns settings: null when no manager has set any yet; every purchase order then waits for a manager, and nobody is emailed. Use it when the user asks about the company's currency, approval limit or low-stock emails, or before update_company_settings.",
       inputSchema: z.strictObject({}, { error: onlyTakes("get_company_settings", [], "The company always comes from the signed-in user.") }),
       outputSchema: z.object({
         settings: settingsSchema.nullable().describe("The company's settings, or null when none were set yet."),
@@ -71,7 +76,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
     {
       title: "Update company settings",
       description:
-        "Set the settings of the signed-in user's company. Only a manager of the company may use it. currency and approval_threshold are sent together, and they replace the ones that were there: to change one, call get_company_settings first and send the other as it is. A change to settings that are there, and a company's first approval limit, ask the user to confirm first. The approval limit is a rule the server enforces on every new purchase order: nothing else changes it.",
+        "Set the settings of the signed-in user's company. Only a manager of the company may use it. currency and approval_threshold are sent together, and they replace the ones that were there: to change one, call get_company_settings first and send the other as it is. low_stock_email turns the emails to the company's managers on or off: with true, the server emails every manager of the company when a stock change takes a product to its reorder level or below. Use it when a manager asks to be emailed, messaged or told when stock runs low, or to stop those emails; leave it out to keep it as it is. A change to settings that are there, a company's first approval limit, and turning the emails on, ask the user to confirm first. The approval limit is a rule the server enforces on every new purchase order: nothing else changes it.",
       inputSchema: z.strictObject(
         {
           currency: z.enum(CURRENCIES, { error: `currency must be one of: ${CURRENCIES.join(", ")}.` }).describe("The three-letter code of the currency the company's costs are in."),
@@ -82,6 +87,10 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
             .refine(twoDecimals, LIMIT_HELP)
             .nullable()
             .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. null: no limit, so every purchase order waits for a manager."),
+          low_stock_email: z
+            .boolean({ error: "low_stock_email must be true or false." })
+            .optional()
+            .describe("true: email the company's managers when a product falls to its reorder level or below. false: no such emails. Leave it out to keep it as it is (off, for a company's first settings)."),
           confirmation: confirmationInput(),
         },
         { error: onlyTakes("update_company_settings", SETTINGS_FIELDS, "The company and the user who changes the settings always come from the signed-in user.") },
@@ -95,21 +104,25 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
         const refusal = refusalUnlessManager(tenant, "change its settings");
         if (refusal) return refusal;
 
+        // The person confirms first: settings count for everybody in the company. When settings that are there would
+        // change, and also when a company's FIRST settings set an approval limit or turn the emails on: until then
+        // every order waits for a manager and nobody is mailed. The same values again change nothing, and first
+        // settings without a limit or emails let nothing through and send nothing: neither needs anybody's yes. The
+        // person is asked about the settings as they are in the database now.
+        const current = await forTenant(tenant, (db) => settingsFromDatabase(db, tenant.orgId));
         const wanted: NewSettings = {
           currency: input.currency,
           approvalThreshold: input.approval_threshold === null ? null : Math.round(input.approval_threshold * 100) / 100,
+          // Left out, the switch stays as it is.
+          lowStockEmail: input.low_stock_email ?? current?.lowStockEmail ?? false,
         };
-
-        // The person confirms first: settings count for everybody in the company. When settings that are there would
-        // change, and also when a company's FIRST settings set an approval limit: until then every order waits for a
-        // manager, and a limit lets smaller orders through without one. The same values again change nothing, and
-        // first settings without a limit let nothing through: neither needs anybody's yes. The person is asked about
-        // the settings as they are in the database now.
-        const current = await forTenant(tenant, (db) => settingsFromDatabase(db, tenant.orgId));
         const changes = whatChanges(current, wanted);
         const firstLimit = current === null && wanted.approvalThreshold !== null;
+        const turnsEmailsOn = wanted.lowStockEmail && current?.lowStockEmail !== true;
+        // Who the emails would go to, named in the question: the company's managers as they are now.
+        const mailed = turnsEmailsOn ? (await managersOf(tenant)).map((manager) => manager.email) : [];
         let confirmedWith: ConfirmedWith | undefined;
-        if ((current !== null && changes.length > 0) || firstLimit) {
+        if ((current !== null && changes.length > 0) || firstLimit || turnsEmailsOn) {
           const decision = await confirmFirst(
             ctx,
             tenant,
@@ -121,6 +134,10 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
               args: { ...input, replacing: current === null ? null : valuesOf(current) },
               whatHappens: `This ${current === null ? "sets your company's first settings" : "changes your company's settings"}, for everybody in it: ${changes.join("; ")}.${
                 wanted.approvalThreshold === null ? "" : ` From then on, ${limitLine(wanted.approvalThreshold)}, without anybody being asked.`
+              }${
+                turnsEmailsOn
+                  ? ` With low-stock emails on, the server emails the company's managers each time a stock change takes a product to its reorder level or below: ${mailed.length === 0 ? "nobody yet" : mailed.join(", ")}, and whoever is a manager when it happens.`
+                  : ""
               }`,
               word: "change",
               wordIs: "the word change",

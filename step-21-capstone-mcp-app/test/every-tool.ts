@@ -11,6 +11,7 @@ export const GOOD_ARGUMENTS: Record<string, Record<string, unknown>> = {
   list_stock: {},
   get_product: { product: "RICE-BAS-5" },
   list_stock_movements: {},
+  list_stock_alerts: {},
   record_stock_movement: { kind: "goods_out", lines: [{ product: "DET-3", units: 1 }] },
   record_stock_count: { lines: [{ product: "DET-3", counted: 1 }] },
   receive_delivery: { po_number: "PO-1043", delivery_note: "A-NOTE-FOR-THIS-TEST" },

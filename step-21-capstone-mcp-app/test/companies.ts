@@ -70,6 +70,8 @@ export async function markCompany(orgId: string, label: string, times: number): 
   await sql("update stock_movement_lines set quantity = quantity * $2 where org_id = $1", [orgId, times]);
   await sql("update purchase_order_lines set quantity = quantity * $2 where org_id = $1", [orgId, times]);
   await sql("update products set reorder_level = least(reorder_level * $2, 1000000), reorder_quantity = least(reorder_quantity * $2, 1000000) where org_id = $1", [orgId, times]);
+  // The sample's past alerts hold the stock and the level of their moment: a thousand times ours too.
+  await sql("update stock_alerts set on_hand = least(on_hand * $2, 1000000), reorder_level = least(reorder_level * $2, 1000000) where org_id = $1", [orgId, times]);
 }
 
 /**

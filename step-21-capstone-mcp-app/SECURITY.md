@@ -11,6 +11,7 @@ A threat model for this server, and a test for each risk in it. A risk is on thi
 - **The record itself:** stock is the sum of its movements. A movement that is changed, deleted or written twice makes every later figure wrong.
 - **Its people, roles and plan:** who may do what, and what the company has paid for.
 - **The server's secrets:** the keys that sign tokens and confirmations, Stripe's key, and the database's password.
+- **A person's inbox, and the server's name as a sender** (release 1.1.0). The server can send email. Mail to the wrong person tells them a company's stock, and mail nobody asked for costs the sender its standing with every mail provider.
 
 ### Who might attack, or go wrong
 
@@ -22,25 +23,26 @@ A threat model for this server, and a test for each risk in it. A risk is on thi
 | **The model itself** | Every tool the person has | Nothing. But it can be wrong, or too eager to help |
 | **A changed screen** | The frame the chat app shows | To send what the form would never send: a cost, another company's product |
 | **An app** the person connected | A token | To do more than the person allowed it |
-| **Anybody on the internet** | The public address | To get in without an account, guess a password, flood the server, fake a payment |
+| **Anybody on the internet** | The public address | To get in without an account, guess a password, flood the server, fake a payment, or make the server send mail |
 
 ### The ways in
 
-`/mcp` (the tools, the screens' pages, the skills) · the sign-in and consent pages · `/billing/*` and `/stripe/webhook` · the screens, which run inside the chat app · the database, which only the Worker (through Hyperdrive) and the owner's scripts can reach · the CI workflow, which deploys.
+`/mcp` (the tools, the screens' pages, the skills) · the sign-in and consent pages · `/billing/*` and `/stripe/webhook` · the screens, which run inside the chat app · the database, which only the Worker (through Hyperdrive) and the owner's scripts can reach · the CI workflow, which deploys · and one way out: the email the server sends to a company's managers.
 
 ## 2. Each risk, what stops it, and the test that proves it
 
-The risks are in the order of what they would cost a customer.
+The risks are in the order of what they would cost a customer. R14 to R16 came with release 1.1.0, which gave the server an event and an email.
 
 ### R1. One company reaches another's data
 
-**What stops it.** The company comes only from the verified token. It is set once for each request (`src/tenant.ts`) and membership is read again from the sign-in database on every request. No tool takes a company or a person as input (`ARCHITECTURE.md`, rule 5). Every business row carries `org_id`, every key starts with it, and every query names the company as its first value. Row-level security is forced on all 13 company tables, and the server's database user cannot skip it. Names of Durable Objects are built from the verified ids by one helper.
+**What stops it.** The company comes only from the verified token. It is set once for each request (`src/tenant.ts`) and membership is read again from the sign-in database on every request. No tool takes a company or a person as input (`ARCHITECTURE.md`, rule 5). Every business row carries `org_id`, every key starts with it, and every query names the company as its first value. Row-level security is forced on all 14 company tables, and the server's database user cannot skip it. Names of Durable Objects are built from the verified ids by one helper.
 
 | The test | What it proves |
 |---|---|
 | `tests/tenancy/cross-tenant.test.ts` (12 groups) | Two companies with the same numbers in the same tables: every tool, guessed names and numbers, a query with no `WHERE`, an input that names a company, a changed token, cursors, each company's own rules, the screens, the log, and what one company records |
 | `test/data-matrix.test.ts` | Every statement the server sends names the caller's company first and matches it in every join; the same answers come back with row-level security switched off; the database refuses a row for another company in every table |
 | `tests/tenancy/screens.test.ts`, `skills.test.ts`, `user-state.test.ts`, `billing.test.ts`, `security.test.ts`, `company-life.test.ts` | The same for what a screen is sent, each company's playbook, drafts, plans, the audit log, and people who join or leave |
+| `tests/tenancy/alerts.test.ts` | The same for the low-stock alerts: the tool, the event and its cursor, the email, and the statement that writes what became of an email |
 | `npm run check:isolation -- --env=staging` | The same on a deployed server, before every production release |
 
 ### R2. Text in the data instructs the model (prompt injection)
@@ -175,8 +177,42 @@ The risks are in the order of what they would cost a customer.
 | `widgets/reorder-form.test.tsx`: "lets a person type quantities and nothing else…" | The form |
 | A check in a real browser, run by hand (see `TESTING.md`). Its scripts are not in this repo, so it is evidence of one day, not a test | The same in headless Chrome, in a frame that allows scripts and nothing else: 50 of 50 on 2026-12-04 |
 
+### R14. An email goes to somebody who should not get it
+
+**What stops it.** The server mails nobody until a manager of the company turns low-stock emails on, and the question before it names every address that would be mailed. An email goes to the company's managers of that moment, read from the sign-in database right before sending: staff get none, and a manager who was removed or made staff a second ago gets none. No tool takes an address to mail: only `src/alert-email.ts` decides who is mailed (`ARCHITECTURE.md`, rule 6). Each manager gets a message of their own, so no manager's address is shown to another. An email holds the names and figures of the products that became low in the company whose stock changed, and no cost, supplier or note.
+
+| The test | What it proves |
+|---|---|
+| `test/alert-email.test.ts`: "is off until a manager turns it on…", "cannot be turned on by one of the staff", "asks the manager first, naming every address that would be mailed…" | Nobody is mailed before a manager says so, knowing who it is |
+| `test/alert-email.test.ts`: "mails each manager, on their own, after the change is saved…", "mails the managers of that moment: not one who was made staff, and not one who was removed" | Who is mailed, and that it is decided at the moment of sending |
+| `tests/tenancy/alerts.test.ts`: "goes to the managers of the company whose stock changed, and holds nothing of the other's", "writes what became of it on its own company's alerts only…" | One company's email never reaches another company, or tells of it |
+
+### R15. The server is made to send mail: a flood, or mail to a stranger
+
+**What stops it.** An alert, and so an email, needs a product to BECOME low. A product that stays low causes none, so repeating a stock change sends nothing. One stock change is one email, however many products it makes low. At most 20 of a company's stock changes are mailed in a day, counted under the company's lock, and the alerts are still recorded. A person makes at most 20 changes a minute anyway (R9). Addresses kept for tests and examples are never mailed. And on Cloudflare's Free plan the email service itself delivers only to addresses that are verified in the Cloudflare account, so a person who signs up with a stranger's address cannot make the server mail that stranger. What that leaves on the Paid plan is under [What is left](#what-is-left).
+
+| The test | What it proves |
+|---|---|
+| `test/alerts.test.ts`: "records none for a product that was low already…", "records one alert for each product a count makes low, in one movement…" | A repeated change records no alert, and a count is one movement |
+| `test/alert-email.test.ts`: "sends one email for one stock change…", "sends none for a change that makes nothing low…", "stops at the company's emails for one day, and still records the alert" | One email for one change, and the day's limit |
+| `test/alert-email.test.ts`: "leaves out an address that can never get mail…", "never mails an address kept for tests and examples" | The test people's addresses are never mailed |
+
+### R16. An email carries more than text, or a failed one does harm
+
+**What stops it.** In the HTML part of an email every name is escaped, and the subject is one line, so a product named like markup, or like a second header, stays a name. In `list_stock_alerts` a product's name stands inside its alert's line, after the server's own words that names are data. The email is sent after the stock change is saved and answered, outside every transaction (rule 6): a mail server that is slow, or refuses, cannot undo the change, hold the company's lock or turn the tool's answer into an error. What became of the email is written on the alert in the server's own fixed words, never an address and never what the service said, and the log line of an email holds neither.
+
+| The test | What it proves |
+|---|---|
+| `test/alert-email.test.ts`: "writes a name that holds markup as the text it is", "keeps the subject on one line, whatever a name holds" | What a name can do to an email: nothing |
+| `test/alerts.test.ts`: "shows a product's name as the data it is, also when the name reads like an instruction" | The same in the tool's answer |
+| `test/alert-email.test.ts`: "keeps the stock change when the email service refuses, and writes the reason on the alert in its own words", "turns each error of the email service into words of its own" | A refusal leaves the stock change saved, and leaves no address and none of the service's words behind |
+| `test/alert-email.test.ts`: "mails each manager, on their own, after the change is saved…" (its last lines) | The email's log line names no address and no person |
+
 ## 3. What is left
 
+- **An address is not proven at sign-up.** A person signs up with any address, and the server does not check that it is theirs. On Cloudflare's Free plan that cannot make the server mail a stranger, because the email service delivers only to addresses verified in the Cloudflare account. On the Paid plan it could: sign up with a stranger's address, turn the emails on, and that address gets up to 20 emails a day. So before the server may mail any address, sign-up must prove the address (Better Auth can send a link), and the server must mail only proven ones.
+- **An email is tried once.** If the email service is down at that moment, the managers are not mailed. The alert is saved with the stock change, and `list_stock_alerts` shows it with the reason. A queue that tries again is the next step if emails are seen failing.
+- **A poll of the event uses none of the plan's units.** `events/poll` is bounded by the limit on all of a person's calls (R9), and a chat app is asked to poll once a minute.
 - **The two-call confirmation cannot see the person.** In a chat app without forms, the server cannot tell whether the model asked the person before it sent the confirmation back. It limits what such a confirmation is good for (one call, one person, five minutes, once) and writes into the audit log how each yes came (`form` or `two_calls`).
 - **Injected text can still mislead what the model says.** The controls above stop it from acting. They cannot stop a model from repeating a false note to the person. The text is always shown as a person's words, so the person can judge it.
 - **Names and the catalogue's short fields are shown without quotes** in tables and lists: a product's or a supplier's name, a category, a unit, a city, a contact, payment terms. Only a manager writes them, and they must be plain text, so they cannot hold markup; but a manager could paste a sentence into one. A person's own name is quoted in sentences (R2), and stands unquoted only as a value in a table's column.

@@ -16,13 +16,18 @@
 //      movements, its draft, and its dashboard.
 //   2. The first company writes, marked with a word made for this run: a
 //      correction of one bag with that word as its note, a purchase order
-//      with that word as its note, and a draft. Its own snapshot must now be
-//      different: that proves a snapshot can see a change at all (a renamed
-//      field would otherwise make every snapshot empty, and equal).
+//      with that word as its note, and a draft. It also takes one product to
+//      exactly its reorder level, which records a low-stock alert, and puts
+//      it back. Its own snapshot must now be different: that proves a
+//      snapshot can see a change at all (a renamed field would otherwise
+//      make every snapshot empty, and equal).
 //   3. The rival looks again. Its snapshot must not have changed, and no
 //      answer may hold the word, the order, or the first company's or
 //      person's ids or address. A leak through a tool whose answers carry no
 //      mark (a list of stock, a sum) still shows: as a changed snapshot.
+//      The same for the event stock.low: the first company's poll gives its
+//      new event, the rival's gives nothing, and the rival cannot use the
+//      first company's cursor.
 //   4. No tool takes a company: one sent anyway, to every tool tried, is
 //      refused for its arguments, and never used. And the rival's plan,
 //      get_my_plan, names only its own company.
@@ -32,9 +37,9 @@
 //      says yes.
 //
 // It ends with an error when anything crosses, or when a tool that should
-// answer does not. What it leaves on the server: one bag more of one product
-// and one cancelled order in the eval user's company, which is what a
-// staging company is for. It prints no password or token.
+// answer does not. What it leaves on the server: one bag more of one product,
+// one cancelled order and one low-stock alert in the eval user's company,
+// which is what a staging company is for. It prints no password or token.
 
 import { randomBytes } from "node:crypto";
 import { type Connection, callMcp, connect, environmentName, readDevVars, serverOrStop } from "./staging.ts";
@@ -94,6 +99,8 @@ const views: [string, Record<string, unknown>][] = [
   ["list_stock", { limit: 50 }],
   ["list_purchase_orders", { limit: 50 }],
   ["list_stock_movements", { limit: 20 }],
+  // The low-stock alerts of the last week.
+  ["list_stock_alerts", { limit: 50 }],
   ["view_po_draft", {}],
   // One dashboard reads the stock and the orders again, in one transaction of its own.
   ["show_dashboard", { panels: [{ show: "stock_totals" }, { show: "low_stock" }, { show: "open_orders" }, { show: "stock_by_category", as: "table" }] }],
@@ -105,6 +112,7 @@ function snapshotOf(tool: string, answer: Answer): string {
   if (tool === "list_stock") return JSON.stringify({ matching: data.matching, units: (data.products as { sku?: string; on_hand?: number; on_order?: number }[] | undefined)?.map((product) => [product.sku, product.on_hand, product.on_order]) });
   if (tool === "list_purchase_orders") return JSON.stringify({ matching: data.matching, newest: (data.orders as { po_number?: string; status?: string }[] | undefined)?.map((order) => [order.po_number, order.status]) });
   if (tool === "list_stock_movements") return JSON.stringify({ matching: data.matching, newest: (data.movements as { movement?: number }[] | undefined)?.map((movement) => movement.movement) });
+  if (tool === "list_stock_alerts") return JSON.stringify((data.alerts as { alert?: number; sku?: string }[] | undefined)?.map((alert) => [alert.alert, alert.sku]));
   if (tool === "show_dashboard") {
     const panels = (data.panels as { view?: string; figures?: { value?: number }[]; rows?: unknown[] }[] | undefined) ?? [];
     return JSON.stringify(panels.map((panel) => ({ view: panel.view, figures: panel.figures?.map((figure) => figure.value), rows: panel.rows })));
@@ -122,6 +130,13 @@ for (const [tool, args] of views) {
   check(`the first company's ${tool} answers, before`, own.status === 200 && !own.isError, own.isError ? hide(own.text.slice(0, 120)) : "");
   oursBefore.set(tool, snapshotOf(tool, own));
 }
+
+// The event stock.low: where each company's alerts stand now, as a cursor of its own to come back with.
+type Polled = { events?: { eventId?: string; data?: Record<string, unknown> }[]; cursor?: string };
+const pollAs = (who: Connection, cursor: string | null) => callMcp<Polled>(serverUrl, who.accessToken, "events/poll", { name: "stock.low", cursor });
+const oursCursor = (await pollAs(ours, null)).result?.cursor;
+const rivalCursor = (await pollAs(rival, null)).result?.cursor;
+check("each company can ask for the event stock.low, and gets a cursor of its own", typeof oursCursor === "string" && typeof rivalCursor === "string" && oursCursor !== rivalCursor);
 
 /** A change that asks first, made in two calls: the question, and then, as that person, the yes. */
 async function confirmedCall(who: Connection, name: string, args: Record<string, unknown>): Promise<{ asked: Answer; done: Answer }> {
@@ -145,6 +160,27 @@ const draft = await call(ours, "add_to_po_draft", { lines: [{ product: PRODUCT, 
 check("the first company starts a marked draft", !draft.isError, hide(draft.isError ? draft.text.slice(0, 160) : ""));
 const ourOrder = poNumber ? await call(ours, "get_purchase_order", { po_number: poNumber }) : undefined;
 check("the first company sees its own order and its note", ourOrder !== undefined && !ourOrder.isError && all(ourOrder).includes(marker));
+
+// A low-stock alert in the first company. The product is taken to exactly its reorder level, which records one, and
+// is then put back, so that the stock is afterwards what it was. A product that is low already is lifted above its
+// level first: only a product that BECOMES low records an alert.
+{
+  const product = ((await call(ours, "get_product", { product: PRODUCT })).data as { product?: { on_hand?: number; reorder_level?: number } } | undefined)?.product;
+  const [onHand, level] = [product?.on_hand, product?.reorder_level];
+  let recorded = 0;
+  if (typeof onHand === "number" && typeof level === "number") {
+    const lift = onHand > level ? 0 : level - onHand + 1;
+    if (lift > 0) await confirmedCall(ours, "record_stock_movement", { kind: "correction", lines: [{ product: PRODUCT, units: lift }], note: marker });
+    const out = onHand + lift - level;
+    const taken = await call(ours, "record_stock_movement", { kind: "goods_out", lines: [{ product: PRODUCT, units: out }], note: marker });
+    recorded = taken.isError ? 0 : ((taken.data as { movement?: { alerts?: { products?: unknown[] } | null } } | undefined)?.movement?.alerts?.products ?? []).length;
+    const back = out - lift;
+    if (back !== 0) await confirmedCall(ours, "record_stock_movement", { kind: "correction", lines: [{ product: PRODUCT, units: back }], note: marker });
+    const now = ((await call(ours, "get_product", { product: PRODUCT })).data as { product?: { on_hand?: number } } | undefined)?.product?.on_hand;
+    check("the product is back at what it was", now === onHand, `${String(now)} on hand, ${onHand} before`);
+  }
+  check("goods out that take a product to its reorder level record one low-stock alert in the first company", recorded === 1);
+}
 
 // The control: the first company's own snapshots show its writes. A snapshot that could not see a change would prove nothing.
 for (const [tool, args] of views) {
@@ -174,6 +210,15 @@ for (const [tool, args] of [
   const found = marksIn(answer, marks);
   check(`the rival's ${tool} shows nothing of the first company`, answer.status === 200 && !answer.isError && found.length === 0, found.length > 0 ? `found ${found.length} of its marks` : answer.isError ? "it did not answer" : "");
 }
+// The event stock.low: the first company hears of its own alert, and the rival of nothing.
+{
+  const oursEvents = typeof oursCursor === "string" ? ((await pollAs(ours, oursCursor)).result?.events ?? []) : [];
+  check("the first company's events/poll gives its new stock.low event (so a poll can see one)", oursEvents.some((event) => event.data?.sku === PRODUCT));
+  const rivalPoll = typeof rivalCursor === "string" ? await pollAs(rival, rivalCursor) : undefined;
+  check("the rival's events/poll gives no event, and nothing of the first company", rivalPoll?.result !== undefined && (rivalPoll.result.events ?? []).length === 0 && marks.every((mark) => mark === "" || !JSON.stringify(rivalPoll.result).includes(mark)));
+  const stolen = typeof oursCursor === "string" ? await pollAs(rival, oursCursor) : undefined;
+  check("the rival cannot use the first company's event cursor", stolen !== undefined && stolen.result === undefined && stolen.error?.code === -32602);
+}
 // The rival cannot act on the first company's order by its number: it gets its own order of that number, or none.
 if (poNumber) {
   const delivered = await call(rival, "receive_delivery", { po_number: poNumber, delivery_note: marker });
@@ -199,6 +244,7 @@ for (const [tool, args] of [
   ["get_product", { product: PRODUCT }],
   ["list_purchase_orders", { limit: 5 }],
   ["get_purchase_order", { po_number: poNumber ?? "PO-1001" }],
+  ["list_stock_alerts", {}],
   ["view_po_draft", {}],
   ["show_dashboard", { panels: [{ show: "stock_totals" }] }],
   ["get_my_plan", {}],

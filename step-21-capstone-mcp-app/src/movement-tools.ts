@@ -18,9 +18,17 @@
 // and the person who sees "from 100 to 103" catches it. Goods out and a
 // delivery do not ask: they are the day's ordinary work, and a delivery has
 // its delivery note.
+//
+// A CHANGE THAT MAKES A PRODUCT LOW records an alert with it (see alerts.ts),
+// and says so. When the company turned low-stock emails on, its managers are
+// mailed AFTER the change is saved and answered (see alert-email.ts): the
+// email never holds a stock change up, and cannot undo one.
 
 import type { McpServer } from "@modelcontextprotocol/server";
+import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
+import { mailAlerts } from "./alert-email";
+import type { RecordedAlerts } from "./alerts";
 import { type ConfirmedWith, withAudit } from "./audit";
 import { confirmFirst, confirmationInput } from "./confirmations";
 import { type DeliveryOutcome, receiveDelivery } from "./deliveries";
@@ -72,6 +80,28 @@ function lowWords(lines: MovedLine[]): string[] {
   const low = lines.filter((line) => line.low);
   if (low.length === 0) return [];
   return [`Now at or below ${low.length === 1 ? "its" : "their"} reorder level: ${low.map((line) => `${line.name} (${count(line.on_hand)} on hand, level ${count(line.reorder_level)})`).join("; ")}. open_reorder_form shows what to order.`];
+}
+
+/** What to say about the alerts a movement caused. */
+function alertWords(alerts: RecordedAlerts | null): string[] {
+  if (alerts === null) return [];
+  const one = alerts.products.length === 1;
+  const email =
+    alerts.email === "due"
+      ? "The company's managers are being emailed."
+      : alerts.email === "limit"
+        ? "No email was sent: the company has had its low-stock emails for one day."
+        : "No email was sent: the company's low-stock emails are off, and a manager can turn them on with update_company_settings.";
+  return [`${one ? "A low-stock alert was" : "Low-stock alerts were"} recorded (${alerts.products.map((product) => `#${product.alert}`).join(", ")}): list_stock_alerts shows ${one ? "it" : "them"}. ${email}`];
+}
+
+/**
+ * Mails the company's managers about a movement's alerts, when an email is
+ * due, after the tool has answered. It is started here, once the movement is
+ * saved, and the answer does not wait for it.
+ */
+function mailAfterwards(tenant: TenantContext, movement: RecordedMovement): void {
+  if (movement.alerts?.email === "due") waitUntil(mailAlerts(tenant, movement));
 }
 
 /** A problem with "nothing was recorded" at its end, said once. */
@@ -174,11 +204,13 @@ function registerRecordMovement(server: McpServer, tenant: TenantContext): void 
 
           const { movement } = outcome;
           recordedAs = movement.movement;
+          mailAfterwards(tenant, movement);
           const text = [
             `Recorded ${input.kind === "goods_out" ? "goods out" : "a correction"} as stock movement #${movement.movement}, dated ${movement.moved_on}:`,
             ...movement.lines.map((line) => `- ${movedLineWords(line)}`),
             ...(movement.note ? [personsWords(input.kind === "correction" ? "Reason" : "Note", movement.note)] : []),
             ...lowWords(movement.lines),
+            ...alertWords(movement.alerts),
           ];
           return withAudit(result(text.join("\n"), { movement }), { target: `movement #${movement.movement}`, confirmedWith });
         },
@@ -288,12 +320,14 @@ function registerRecordCount(server: McpServer, tenant: TenantContext): void {
           if (movement === null) return result("The count matches the books. Nothing was recorded, because nothing differs.", { movement: null });
 
           recordedAs = movement.movement;
+          mailAfterwards(tenant, movement);
           const text = [
             `Recorded the count as stock movement #${movement.movement}, dated ${movement.moved_on}. The books now say what was counted:`,
             ...movement.lines.map((line) => `- ${movedLineWords(line)}`),
             ...(right > 0 ? [`${count(right)} other product${right === 1 ? " was" : "s were"} counted right and left as ${right === 1 ? "it is" : "they are"}.`] : []),
             ...(movement.note ? [personsWords("Note", movement.note)] : []),
             ...lowWords(movement.lines),
+            ...alertWords(movement.alerts),
           ];
           return withAudit(result(text.join("\n"), { movement }), { target: `movement #${movement.movement}`, confirmedWith: decision.confirmedWith });
         },

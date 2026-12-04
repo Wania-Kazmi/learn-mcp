@@ -36,8 +36,8 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-/** The seven tables of the stockroom. */
-const STOCK_TABLES = ["categories", "suppliers", "products", "purchase_orders", "purchase_order_lines", "stock_movements", "stock_movement_lines"] as const;
+/** The eight tables of the stockroom. */
+const STOCK_TABLES = ["categories", "suppliers", "products", "purchase_orders", "purchase_order_lines", "stock_movements", "stock_movement_lines", "stock_alerts"] as const;
 const TABLES = [...STOCK_TABLES, "company_settings", "company_playbooks"] as const;
 
 /** Every tool that reads, with every kind of argument, including ones that ask for what only the other company has. */
@@ -52,6 +52,8 @@ function everyCall(): [tool: string, args: Record<string, unknown>][] {
     ["get_product", { product: "RICE-BAS-5" }],
     ...times.map((time): [string, Record<string, unknown>] => ["list_stock_movements", { limit: 50, ...time }]),
     ["list_stock_movements", { product: "DET-3", limit: 50 }],
+    // The low-stock alerts, as far back as the tool looks.
+    ["list_stock_alerts", { days: 90, limit: 50 }],
     // The day of each company's own delivery.
     ["list_stock_movements", { kind: "delivery", from_date: "2026-10-21", to_date: "2026-10-21", limit: 50 }],
     ["list_suppliers", {}],

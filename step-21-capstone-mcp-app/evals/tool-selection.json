@@ -1,6 +1,6 @@
 {
-  "about": "The tool-selection eval of Stockroom Inventory: 25 requests a stockroom worker or a manager of a small distributor might type, each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. npm run evals sends each to the Claude API with the deployed server attached, or through Claude Code with --via=claude-code (scripts/evals.ts), and test/tool-selection.test.ts checks in CI that every case still fits the server's tools. The cases run in this order, one new conversation each, as one person of one company: the delivery, the draft and the order that is approved and then cancelled build on each other. Every case runs as the eval user, a manager of the eval company, which holds the sample distributor: a case's persona is only the voice its request is written in. How a case is graded: scripts/tool-selection.ts.",
-  "mustPass": 23,
+  "about": "The tool-selection eval of Stockroom Inventory: 27 requests a stockroom worker or a manager of a small distributor might type, each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. npm run evals sends each to the Claude API with the deployed server attached, or through Claude Code with --via=claude-code (scripts/evals.ts), and test/tool-selection.test.ts checks in CI that every case still fits the server's tools. The cases run in this order, one new conversation each, as one person of one company: the delivery, the draft and the order that is approved and then cancelled build on each other. Every case runs as the eval user, a manager of the eval company, which holds the sample distributor: a case's persona is only the voice its request is written in. How a case is graded: scripts/tool-selection.ts.",
+  "mustPass": 25,
   "system": "You are the assistant in a chat app. The user works at a small distributor in Pakistan and has connected Stockroom Inventory, their company's stock and purchasing server, to this chat. Today is {today}.",
   "cases": [
     {
@@ -729,6 +729,51 @@
         "arguments": {},
         "example": {},
         "widget": "my-plan"
+      }
+    },
+    {
+      "id": "what-ran-low-lately",
+      "persona": "staff",
+      "prompt": "Which products ran low in the last two weeks, and did the managers get an email about them?",
+      "checks": "What ran low and when is the history of alerts, which list_stock_alerts gives for the days asked: not the stock table, which shows what is low now.",
+      "expected": {
+        "tool": "list_stock_alerts",
+        "arguments": {
+          "days": 14
+        },
+        "example": {
+          "days": 14
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "message-me-when-stock-is-low",
+      "persona": "manager",
+      "prompt": "Send me a message when a product runs low.",
+      "checks": "Being told when stock runs low is the company's low-stock emails, turned on with update_company_settings, and the tool asks the manager before it starts mailing anybody.",
+      "expected": {
+        "tool": "update_company_settings",
+        "arguments": {
+          "low_stock_email": true
+        },
+        "example": {
+          "currency": "PKR",
+          "approval_threshold": 150000,
+          "low_stock_email": true
+        },
+        "widget": null
+      },
+      "asks_first": true,
+      "before": {
+        "put_back": {
+          "tool": "update_company_settings",
+          "arguments": {
+            "currency": "PKR",
+            "approval_threshold": 150000,
+            "low_stock_email": false
+          }
+        }
       }
     }
   ]

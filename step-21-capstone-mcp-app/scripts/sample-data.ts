@@ -136,6 +136,30 @@ export type History = {
   movements: HistoryMovement[];
 };
 
+/** A low-stock alert of the history: a movement took a product from above its reorder level to at or below it. */
+export type HistoryAlert = { alertNo: number; movementId: number; productId: number; onHand: number; reorderLevel: number; day: number };
+
+/**
+ * The low-stock alerts that follow from a history, by the server's own rule
+ * (see src/alerts.ts): a product was above its reorder level before a
+ * movement, and at or below it after. They are numbered in the order they
+ * happened.
+ */
+export function alertsOf(company: SampleCompany, history: History): HistoryAlert[] {
+  const onHand = new Map<number, number>();
+  const alerts: HistoryAlert[] = [];
+  for (const movement of history.movements) {
+    for (const line of movement.lines) {
+      const level = company.products[line.productId - 1]?.reorderLevel ?? 0;
+      const before = onHand.get(line.productId) ?? 0;
+      const after = before + line.quantity;
+      onHand.set(line.productId, after);
+      if (before > level && after <= level) alerts.push({ alertNo: alerts.length + 1, movementId: movement.movementId, productId: line.productId, onHand: after, reorderLevel: level, day: movement.day });
+    }
+  }
+  return alerts;
+}
+
 /** A delivery that is on its way: it arrives on its day, unless its order is cancelled first. */
 type Delivery = { day: number; order: HistoryOrder; lines: { productId: number; quantity: number }[]; deliveryNote: string };
 
@@ -373,6 +397,11 @@ const INSERTS = {
     insert into stock_movement_lines (org_id, movement_id, product_id, quantity)
     select $1, row.movement_id, row.product_id, row.quantity
     from jsonb_to_recordset($2::jsonb) as row(movement_id int, product_id int, quantity int)`,
+  // The alerts of the history, each at the time of its movement. No email went out for any of them.
+  stock_alerts: `
+    insert into stock_alerts (org_id, alert_no, movement_id, product_id, on_hand, reorder_level, happened_at)
+    select $1, row.alert_no, row.movement_id, row.product_id, row.on_hand, row.reorder_level, (row.happened_on + time '10:00') at time zone 'UTC'
+    from jsonb_to_recordset($2::jsonb) as row(alert_no int, movement_id int, product_id int, on_hand int, reorder_level int, happened_on date)`,
 } as const;
 
 /** A company's rules, written only when it has none: a company that set its own keeps them. */
@@ -461,6 +490,14 @@ export async function seedSample(db: MigrationDatabase, orgId: string, name: Sam
       created_by: who(movement.by),
     })),
     stock_movement_lines: history.movements.flatMap((movement) => movement.lines.map((line) => ({ movement_id: movement.movementId, product_id: line.productId, quantity: line.quantity }))),
+    stock_alerts: alertsOf(company, history).map((alert) => ({
+      alert_no: alert.alertNo,
+      movement_id: alert.movementId,
+      product_id: alert.productId,
+      on_hand: alert.onHand,
+      reorder_level: alert.reorderLevel,
+      happened_on: dayOf(alert.day),
+    })),
   };
 
   await db.exec("begin");
@@ -478,7 +515,7 @@ export async function seedSample(db: MigrationDatabase, orgId: string, name: Sam
 }
 
 /** The tables a company's stockroom is in, in the order their rows can be deleted: a line before what it points at. */
-const STOCKROOM_TABLES = ["stock_movement_lines", "stock_movements", "purchase_order_lines", "purchase_orders", "products", "suppliers", "categories", "company_playbooks", "company_settings"] as const;
+const STOCKROOM_TABLES = ["stock_alerts", "stock_movement_lines", "stock_movements", "purchase_order_lines", "purchase_orders", "products", "suppliers", "categories", "company_playbooks", "company_settings"] as const;
 
 /**
  * Deletes one company's stockroom and rules, and says how many rows went

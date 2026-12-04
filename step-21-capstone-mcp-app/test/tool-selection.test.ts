@@ -29,8 +29,8 @@ async function serverTools(): Promise<{ tools: ToolInfo[]; screens: Map<string, 
 }
 
 describe("the eval set", () => {
-  it("has 25 cases from a stockroom worker or a manager, each with an id of its own, a prompt and what it checks", () => {
-    expect(set.cases).toHaveLength(25);
+  it("has 27 cases from a stockroom worker or a manager, each with an id of its own, a prompt and what it checks", () => {
+    expect(set.cases).toHaveLength(27);
     // Both voices are there: most of the work is the stockroom's, and some of it only a manager may do.
     expect(set.cases.filter((testCase) => testCase.persona === "manager").length).toBeGreaterThanOrEqual(5);
     expect(set.cases.filter((testCase) => testCase.persona === "staff").length).toBeGreaterThanOrEqual(10);
@@ -70,6 +70,7 @@ describe("the eval set", () => {
       "list_stock", "get_product", "list_stock_movements", "list_suppliers", "record_stock_movement", "record_stock_count", "receive_delivery",
       "save_product", "save_supplier", "open_reorder_form", "create_purchase_order", "add_to_po_draft", "view_po_draft", "clear_po_draft",
       "submit_po_draft", "list_purchase_orders", "get_purchase_order", "approve_purchase_order", "cancel_purchase_order", "show_dashboard",
+      "list_stock_alerts",
     ];
     for (const tool of stockAndPurchasing) {
       expect(names, tool).toContain(tool);
@@ -264,9 +265,17 @@ describe("before a case, and a case started again", () => {
   });
 
   it("removes exactly what its case adds: the case's example rule contains the text it takes out", () => {
-    // Four cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
-    // case's own test above), and two undo what their own call changes for good (see the test below).
-    expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual(["goods-out", "a-delivery-arrives", "order-from-one-supplier", "a-supplier-delivers-slower", "add-a-reorder-rule"]);
+    // Six cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
+    // case's own test above), one cancels an earlier run's order, and three undo what their own call changes for good
+    // (see the test below).
+    expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual([
+      "goods-out",
+      "a-delivery-arrives",
+      "order-from-one-supplier",
+      "a-supplier-delivers-slower",
+      "add-a-reorder-rule",
+      "message-me-when-stock-is-low",
+    ]);
     const withRule = set.cases.filter((testCase) => testCase.before?.remove_reorder_rule !== undefined);
     expect(withRule.map((testCase) => testCase.id)).toEqual(["add-a-reorder-rule"]);
     for (const testCase of withRule) {
@@ -277,10 +286,11 @@ describe("before a case, and a case started again", () => {
   });
 
   it("puts back, before a case, exactly what that case's own call changes for good", async () => {
-    // Goods out takes tins off the shelf on every run, and a lead time stays changed. On a company the eval ran on
-    // before, the shelf would one day be empty, and a model that looks first would rightly leave the lead time alone.
+    // Goods out takes tins off the shelf on every run, and a lead time and the low-stock emails stay changed. On a
+    // company the eval ran on before, the shelf would one day be empty, and a model that looks first would rightly
+    // leave the lead time alone, and the emails on.
     const withPutBack = set.cases.filter((testCase) => testCase.before?.put_back !== undefined);
-    expect(withPutBack.map((testCase) => testCase.id)).toEqual(["goods-out", "a-supplier-delivers-slower"]);
+    expect(withPutBack.map((testCase) => testCase.id)).toEqual(["goods-out", "a-supplier-delivers-slower", "message-me-when-stock-is-low"]);
     const manager = await userWithSampleData("Eval Set Put Back");
     const client = mcpClient(manager.accessToken);
     for (const testCase of withPutBack) {
@@ -292,13 +302,17 @@ describe("before a case, and a case started again", () => {
       // And it is the case's own tool, about the case's own thing.
       expect(putBack.tool, testCase.id).toBe(testCase.expected.tool);
     }
-    const [goodsOut, slower] = withPutBack;
+    const [goodsOut, slower, messageMe] = withPutBack;
     // What goes in before is what the case takes out: the same product, the same number.
     expect((goodsOut?.before?.put_back?.arguments.lines as { product: string; units: number }[])[0]).toEqual((goodsOut?.expected.example.lines as { product: string; units: number }[])[0]);
     expect(goodsOut?.before?.put_back?.arguments.kind).toBe("correction");
     // The lead time goes back to another number than the case sets, for the same supplier.
     expect(slower?.before?.put_back?.arguments.name).toBe(slower?.expected.example.name);
     expect(slower?.before?.put_back?.arguments.lead_time_days).not.toBe(slower?.expected.example.lead_time_days);
+    // The emails are turned off before the case that turns them on, and nothing else of the settings differs from
+    // what the case's own example sends.
+    expect(messageMe?.before?.put_back?.arguments).toEqual({ ...messageMe?.expected.example, low_stock_email: false });
+    expect(messageMe?.expected.example.low_stock_email).toBe(true);
   });
 
   it("cancels, before the order case, only the same order that an earlier run of it made", async () => {
