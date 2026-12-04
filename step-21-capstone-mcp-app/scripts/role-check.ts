@@ -16,53 +16,55 @@ export type CatalogDatabase = {
   query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }>;
 };
 
-/** The database user the Worker connects as (see db/migrations/0007_server_role.sql). */
+/** The database user the Worker connects as (see db/migrations/0001_roles_and_base.sql). */
 export const SERVER_ROLE = "stockroom_server";
 
 /** What every policy must say, as Postgres writes it back. */
 export const TENANT_RULE = "(org_id = current_setting('app.tenant_id'::text, true))";
 
-/** Everything the server's user may do. Anything else it can do is a problem. */
+/** Everything the server's user may do. Anything else it can do is a problem. No table gets DELETE. */
 export const SERVER_MAY: Record<string, string> = {
-  "public.categories": "SELECT",
-  "public.customers": "SELECT",
-  "public.products": "SELECT",
-  "public.orders": "INSERT, SELECT",
-  "public.order_items": "INSERT, SELECT",
-  // Where a company's data lives. Read only: no tool may move a company.
-  "public.tenants": "SELECT",
-  // A company's own settings. An admin's tool call replaces the row.
+  // A company's own settings and playbook. A manager's tool call replaces the row.
   "public.company_settings": "INSERT, SELECT, UPDATE",
-  // A company's own playbook, which the server serves as that company's skill. An admin's tool call replaces the row.
   "public.company_playbooks": "INSERT, SELECT, UPDATE",
-  // Bulk imports (step 12). An admin's tool call records an import, and the
-  // background work stops it when its person may no longer import.
-  "public.imports": "INSERT, SELECT, UPDATE",
-  // A row of an import is noted once and never changed.
-  "public.import_rows": "INSERT, SELECT",
-  "public.sales_reports": "INSERT, SELECT, UPDATE",
-  // The company's event log (step 15). The head is moved on as events are
-  // added; an event is added once, never changed, and deleted after 7 days.
-  "public.company_event_heads": "INSERT, SELECT, UPDATE",
-  "public.company_events": "DELETE, INSERT, SELECT",
-  // Who did what (step 16). Only ever added to: the server can neither change
-  // nor delete a row, so nobody can make it cover its own tracks.
+  // Who did what. Only ever added to: the server can neither change nor
+  // delete a row, so nobody can make it cover its own tracks.
   "public.audit_log": "INSERT, SELECT",
-  // A company's policies and their passages. An admin's tool call loads a
-  // document, and loading it again replaces it: the old document is deleted,
-  // which takes its passages with it, and the new one is added. No UPDATE,
-  // so a rule cannot be edited and keep the embedding of its old text.
-  "public.policy_documents": "DELETE, INSERT, SELECT",
-  "public.policy_passages": "INSERT, SELECT",
-  // What each company pays for (step 20). Stripe's webhook sets a company's plan and notes its session as completed;
-  // an event is noted once and never changed; nothing is deleted.
+  // The catalogue. A category is added with the first product under it; a
+  // manager's tool call adds or changes a supplier or a product.
+  "public.categories": "INSERT, SELECT",
+  "public.suppliers": "INSERT, SELECT, UPDATE",
+  "public.products": "INSERT, SELECT, UPDATE",
+  // A purchase order is added, and later approved or cancelled: UPDATE is
+  // given on those fields only (see db/migrations/0002_inventory.sql). Its
+  // lines are added once and never changed.
+  "public.purchase_orders": "INSERT, SELECT, UPDATE",
+  "public.purchase_order_lines": "INSERT, SELECT",
+  // The stock ledger. Only ever added to: a mistake is put right by another movement.
+  "public.stock_movements": "INSERT, SELECT",
+  "public.stock_movement_lines": "INSERT, SELECT",
+  // What each company pays for. Stripe's webhook sets a company's plan and notes its session as completed;
+  // an event is noted once and never changed.
   "public.company_plans": "INSERT, SELECT, UPDATE",
   "public.checkout_sessions": "INSERT, SELECT, UPDATE",
   "public.stripe_events": "INSERT, SELECT",
 };
 
 /**
- * The only SECURITY DEFINER functions the server's user may run (step 20, see ARCHITECTURE.md rule 1).
+ * Where the server's user may change some columns of a table, and no others.
+ *
+ * A purchase order is added once. Afterwards the server writes who approved
+ * or cancelled it, and nothing else: not its supplier, its day or its number.
+ * SERVER_MAY cannot say that, because there a right on one column and a
+ * right on the whole table both read "UPDATE". So the columns are listed
+ * here, and each table's are read one by one.
+ */
+export const SERVER_MAY_CHANGE_ONLY: Record<string, readonly string[]> = {
+  "public.purchase_orders": ["approval_kind", "approval_limit", "approved_at", "approved_by", "cancel_reason", "cancelled_at", "cancelled_by"],
+};
+
+/**
+ * The only SECURITY DEFINER functions the server's user may run (see ARCHITECTURE.md rule 1).
  *
  * Stripe's webhook arrives with no signed-in company, so row-level security hides every row from it. Each of these
  * returns, for one Stripe id, the single company the server itself recorded it for, and nothing else: one text value,
@@ -137,6 +139,16 @@ const SERVER_REACH_SQL = `
              else has_table_privilege($1, c.oid, p.privilege) end
   group by 1, 2, 3
   order by 1`;
+
+// The columns of one table that the server's user may change, whether the
+// right was given on the column itself or on the whole table.
+const CHANGEABLE_COLUMNS_SQL = `
+  select coalesce(string_agg(a.attname, ', ' order by a.attname), '') as columns
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+  where n.nspname || '.' || c.relname = $2
+    and has_column_privilege($1, c.oid, a.attnum, 'UPDATE')`;
 
 const POLICIES_SQL = `
   select schemaname || '.' || tablename as table_name,
@@ -275,6 +287,13 @@ export async function checkRoles(db: CatalogDatabase): Promise<RoleCheck> {
   for (const [name, privileges] of Object.entries(SERVER_MAY)) {
     if (!reach.some((thing) => thing.name === name)) problems.push(`${SERVER_ROLE} has no rights on ${name}. It should have ${privileges}.`);
   }
+  //    And where it may change only some columns of a table, it may change exactly those.
+  for (const [name, columns] of Object.entries(SERVER_MAY_CHANGE_ONLY)) {
+    const [found] = await rows(CHANGEABLE_COLUMNS_SQL, [SERVER_ROLE, name]);
+    const may = String(found?.columns ?? "");
+    const should = [...columns].sort().join(", ");
+    if (may !== should) problems.push(`${SERVER_ROLE} may change these columns of ${name}: ${may || "(none)"}. It should be able to change only: ${should}.`);
+  }
 
   // 4. Every policy says the same thing, for the server's user only. Policies
   //    add up, so one loose policy opens the table whatever the others say.
@@ -313,7 +332,7 @@ export async function checkRoles(db: CatalogDatabase): Promise<RoleCheck> {
     }
   }
 
-  // 6. No way around the policies, but for the two narrow lookups of Stripe's webhook (step 20), each exactly as written
+  // 6. No way around the policies, but for the two narrow lookups of Stripe's webhook, each exactly as written
   //    in NARROW_LOOKUPS, which only the server's user may run.
   for (const fn of await rows(DEFINER_FUNCTIONS_SQL, [SERVER_ROLE])) {
     const name = text(fn.name);
