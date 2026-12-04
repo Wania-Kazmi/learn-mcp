@@ -317,3 +317,13 @@ Not changed: the reasons of failed rows are not grouped (20 at most are shown), 
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** A queue works for the task that takes too long; Cloudflare has a queue too, that works in the background. When there are many rows, it splits them into messages of up to 10 rows (because of the Free plan limit), and each message has an envelope (it carries the company, the person, the req, and no role), an importId, and rows. Cloudflare Queues promise to deliver a message at least once, so to avoid saving it twice we can take a few measures that we took in Step 11, e.g. check if it exists before, and only if not then add; each order has a key, and the DB takes one order per key, etc. When a bad row fails, the other rows carry on. The role is checked again and again before every row, because the person may be removed or demoted while the import is running (that's why the envelope has no role), and it is for safety too.
+
+**Hard:** Why the 50-row version failed on Cloudflare and not on the laptop; for this, the delivery van picture helped me.
+
+**Next on my own:** The Cloudflare Queues docs (developers.cloudflare.com/queues), and book lesson 20.14.
+
+The full version, and every lesson I studied for this step: [study-notes/step-12-queues.md](../study-notes/step-12-queues.md)
