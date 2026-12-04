@@ -48,7 +48,10 @@ describe("a company's settings", () => {
 
     expect(reply.result.isError, textOf(reply)).toBeFalsy();
     expect(dataOf<{ settings: Settings }>(reply).settings).toMatchObject({ currency: "PKR", approvalThreshold: 50_000 });
-    expect(textOf(reply)).toContain("- Approval: a purchase order worth 50,000 or more waits for a manager's approval; one worth less is approved at once");
+    // With a limit, the settings also say what is counted against it.
+    expect(textOf(reply)).toContain(
+      "- Approval: a purchase order worth 50,000 or more waits for a manager's approval; one worth less is approved at once. One person's orders to one supplier count together against the limit when they are dated the same day or were recorded on the same day\n",
+    );
     expect(await stored(manager.orgId)).toEqual([{ currency: "PKR", approval_threshold: 50_000, updated_by: manager.userId }]);
   });
 
@@ -70,7 +73,9 @@ describe("a company's settings", () => {
 
     const done = await set(manager, { currency: "USD", approval_threshold: null });
     expect(dataOf<{ settings: Settings }>(done).settings).toMatchObject({ currency: "USD", approvalThreshold: null });
-    expect(textOf(done)).toContain("- Approval: every purchase order waits for a manager's approval (no limit is set)");
+    expect(textOf(done)).toContain("- Approval: every purchase order waits for a manager's approval (no limit is set)\n");
+    // With no limit there is nothing to count against.
+    expect(textOf(done)).not.toContain("count together");
     // The same values again change nothing, and ask nobody.
     const again = await mcpClient(manager.accessToken, { elicitation: true, confirm: "ask" }).callTool("update_company_settings", { currency: "USD", approval_threshold: null });
     expect(again.result.resultType).not.toBe("input_required");
@@ -114,15 +119,20 @@ describe("a company's settings", () => {
 
   it("decides on the settings as they are now: a new limit counts from the very next order", async () => {
     const shop = await userWithSampleData("Settings Shop");
-    const order = async () => changedPurchaseOrderSchema.parse((await mcpClient(shop.accessToken).callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 10 }] })).result.structuredContent).order;
+    // Each order goes to another supplier: one person's orders to one supplier on one day count together, and this
+    // test is about the limit alone.
+    const order = async (supplier: string, product: string) =>
+      changedPurchaseOrderSchema.parse((await mcpClient(shop.accessToken).callTool("create_purchase_order", { supplier, lines: [{ product, quantity: 10 }] })).result.structuredContent).order;
 
     // 10 bags at 1,150 are worth 11,500: under the sample's limit of 100,000.
-    expect(await order()).toMatchObject({ worth: 11_500, status: "ordered", approval: { kind: "under_limit", limit: 100_000 } });
+    expect(await order("Clifton Household Supplies", "DET-3")).toMatchObject({ worth: 11_500, status: "ordered", approval: { kind: "under_limit", limit: 100_000 } });
     // Nothing is remembered between two calls: the limit is read in the order's own transaction.
-    await set(shop, { currency: "PKR", approval_threshold: 11_500 });
-    expect(await order()).toMatchObject({ worth: 11_500, status: "waiting", approval: null });
-    await set(shop, { currency: "PKR", approval_threshold: 11_500.01 });
-    expect(await order()).toMatchObject({ status: "ordered", approval: { kind: "under_limit", limit: 11_500.01 } });
+    // 10 tins at 1,400 are worth 14,000: exactly the new limit, so the order waits.
+    await set(shop, { currency: "PKR", approval_threshold: 14_000 });
+    expect(await order("Indus Oil Traders", "GHEE-2-5")).toMatchObject({ worth: 14_000, status: "waiting", approval: null });
+    // 10 packs at 355 are worth 3,550: one hundredth under the limit after that, so the order goes through.
+    await set(shop, { currency: "PKR", approval_threshold: 3_550.01 });
+    expect(await order("Khyber Spice House", "TURM-400")).toMatchObject({ worth: 3_550, status: "ordered", approval: { kind: "under_limit", limit: 3_550.01 } });
   });
 
   it("is a table the server's user may read and write for its own company, and never delete from", async () => {

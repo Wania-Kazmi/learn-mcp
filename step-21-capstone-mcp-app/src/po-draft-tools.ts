@@ -49,7 +49,7 @@ import { StateUnavailable, withMyState } from "./my-state";
 import { describeOrder, orderAsShown } from "./order-view";
 import { namesOfPeople } from "./people";
 import { asDay } from "./periods";
-import { type OrderOutcome, createPurchaseOrder, orderNumberOfDraft, poName } from "./purchase-orders";
+import { type OrderOutcome, createPurchaseOrder, orderNumberOfDraft, ordersOfTheDay, poName } from "./purchase-orders";
 import { afterCreating } from "./purchase-order-tools";
 import { ADDS_ONCE, CHANGES_WHAT_WAS_THERE, READS_ONLY, SETS_ON_A_DRAFT, errorResult, result, tableAsText } from "./results";
 import { type Settings, money, settingsFromDatabase } from "./settings";
@@ -59,7 +59,7 @@ import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { MOST_ORDER_NOTE_CHARACTERS, dayInput, onlyTakes, personsWords, plainTextInput, productInput, unitsInput } from "./tool-inputs";
 import { DRAFT_KEPT_MS, type Draft, type DraftAnswer, type DraftLine, type LastOrder, MOST_DRAFT_LINES, type Settled, type SubmitStart, secondsUnderWay } from "./user-state";
-import { MAY_OR_MAY_NOT_BE_RECORDED, changedPurchaseOrderSchema } from "./widget-contract";
+import { MAY_OR_MAY_NOT_BE_RECORDED, ORDERS_COUNT_TOGETHER, changedPurchaseOrderSchema } from "./widget-contract";
 
 // ---------------------------------------------------------------------------
 // What the model is told
@@ -116,7 +116,10 @@ const costedDraftShape = draftShape.extend({
     }),
   ),
   worth: z.number().nullable().describe("What the draft comes to at today's costs. Null when a product can no longer be found."),
-  wouldWait: z.boolean().nullable().describe("True when, at today's costs, the order would wait for a manager's approval. The server decides when the draft is submitted. Null when the draft cannot be costed."),
+  wouldWait: z
+    .boolean()
+    .nullable()
+    .describe("True when, at today's costs, and counted together with the user's other orders to this supplier from today, the order would wait for a manager's approval. The server decides when the draft is submitted. Null when the draft cannot be costed."),
   currency: z.string().nullable(),
 });
 
@@ -292,11 +295,18 @@ export function registerPoDraftTools(server: McpServer, tenant: TenantContext): 
           const lastWords = last ? [`The last draft you submitted was recorded as purchase order ${last.po_number}.`] : [];
           if (!draft) return result(["You have no draft purchase order. add_to_po_draft starts one.", ...lastWords].join("\n"), { draft: null, lastOrder: last });
 
-          // Today's costs and the company's limit, read from the caller's own company in one transaction.
-          const { costed, settings } = await forTenant(tenant, async (db) => ({ costed: await costDraft(db, tenant.orgId, draft), settings: await settingsFromDatabase(db, tenant.orgId) }));
+          // Today's costs, the company's limit, and what this person already asked this supplier for today, read from
+          // the caller's own company in one transaction. An order made from the draft today is counted with those.
+          const { costed, settings, beside } = await forTenant(tenant, async (db) => ({
+            costed: await costDraft(db, tenant.orgId, draft),
+            settings: await settingsFromDatabase(db, tenant.orgId),
+            beside: await ordersOfTheDay(db, tenant.orgId, tenant.userId, draft.supplier.name, draft.orderedOn ?? asDay(new Date())),
+          }));
           const { lines, worth } = costed;
           const limit = settings?.approvalThreshold ?? null;
-          const wouldWait = worth === null ? null : limit === null || worth >= limit;
+          const wouldWait = worth === null ? null : limit === null || worth + beside.worth >= limit;
+          // Under the limit by itself, and at or over it with today's other orders to this supplier.
+          const onlyTogether = worth !== null && limit !== null && worth < limit && worth + beside.worth >= limit;
 
           const running = secondsUnderWay(draft);
           const where =
@@ -310,7 +320,17 @@ export function registerPoDraftTools(server: McpServer, tenant: TenantContext): 
             ...tableAsText({ columns: ["sku", "name", "quantity", "unit", "unit_cost", "line_worth"], rows: lines }),
             ...("problem" in costed && costed.problem ? [`A product on it can no longer be costed. ${costed.problem} Take it off with clear_po_draft before you submit.`] : []),
             ...(worth !== null ? [`Worth ${money(worth, settings)} at today's costs. The order takes each product's cost on the day it is submitted.`] : []),
-            ...(wouldWait === null ? [] : [wouldWait ? `At today's costs it would wait for a manager's approval${limit === null ? ": your company has set no limit, so every order does" : `: it is worth ${money(limit, settings)} or more, your company's limit`}.` : `At today's costs it would be approved at once: it is worth less than your company's limit of ${money(limit ?? 0, settings)}.`]),
+            ...(wouldWait === null
+              ? []
+              : [
+                  !wouldWait
+                    ? `At today's costs it would be approved at once: it is worth less than your company's limit of ${money(limit ?? 0, settings)}${beside.orders > 0 ? `, also together with your other orders to ${draft.supplier.name} from today (${money(beside.worth, settings)})` : ""}.`
+                    : limit === null
+                      ? "At today's costs it would wait for a manager's approval: your company has set no limit, so every order does."
+                      : onlyTogether
+                        ? `Submitted today, it would wait for a manager's approval: together with your other orders to ${draft.supplier.name} from today (${money(beside.worth, settings)}), it reaches your company's limit of ${money(limit, settings)}. ${ORDERS_COUNT_TOGETHER}`
+                        : `At today's costs it would wait for a manager's approval: it is worth ${money(limit, settings)} or more, your company's limit.`,
+                ]),
             // A person's words, marked as such.
             ...(draft.note ? [personsWords("Note for the order", draft.note)] : []),
             where,
@@ -474,7 +494,7 @@ export function registerPoDraftTools(server: McpServer, tenant: TenantContext): 
           const text = [
             recordedBefore ? `Your draft had already been recorded, as purchase order ${number}. It was not recorded a second time.` : `Recorded your draft as purchase order ${number}.`,
             ...describeOrder(order, settings, recordedBefore),
-            ...(recordedBefore ? [] : [afterCreating(outcome.order, settings)]),
+            ...(recordedBefore ? [] : [afterCreating(outcome.order, settings, outcome.together)]),
             ...outcome.warnings.map((warning) => `Worth knowing: ${warning}`),
             "Your draft is now empty.",
           ];

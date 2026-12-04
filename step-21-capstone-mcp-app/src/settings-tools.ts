@@ -17,6 +17,7 @@ import { CURRENCIES, HIGHEST_LIMIT, type NewSettings, type Settings, readSetting
 import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { onlyTakes } from "./tool-inputs";
+import { ORDERS_COUNT_TOGETHER } from "./widget-contract";
 
 const SETTINGS_FIELDS = ["currency", "approval_threshold", "low_stock_email", "confirmation"];
 
@@ -36,7 +37,7 @@ const emailLine = (on: boolean): string =>
 
 /** The settings as a few lines a person can read. */
 function describeSettings(settings: Settings): string[] {
-  return [`- Currency: ${settings.currency}`, `- Approval: ${limitLine(settings.approvalThreshold)}`, `- Low-stock emails: ${emailLine(settings.lowStockEmail)}`, `- Last changed: ${settings.updatedAt.slice(0, 10)}`];
+  return [`- Currency: ${settings.currency}`, `- Approval: ${limitLine(settings.approvalThreshold)}${settings.approvalThreshold === null ? "" : `. ${ORDERS_COUNT_TOGETHER.replace(/\.$/, "")}`}`, `- Low-stock emails: ${emailLine(settings.lowStockEmail)}`, `- Last changed: ${settings.updatedAt.slice(0, 10)}`];
 }
 
 const LIMIT_HELP = `approval_threshold must be a number above 0 and up to ${amount(HIGHEST_LIMIT)}, with at most two decimals, or null for no limit.`;
@@ -60,7 +61,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
     {
       title: "Get company settings",
       description:
-        "Show the settings of the signed-in user's company: the currency its costs are in, the amount from which a purchase order waits for a manager's approval, and whether its managers are emailed when a product falls to its reorder level. Everybody in the company may read them. It returns settings: null when no manager has set any yet; every purchase order then waits for a manager, and nobody is emailed. Use it when the user asks about the company's currency, approval limit or low-stock emails, or before update_company_settings.",
+        "Show the settings of the signed-in user's company: the currency its costs are in, the amount from which a purchase order waits for a manager's approval (one person's orders to one supplier on one day count together against it), and whether its managers are emailed when a product falls to its reorder level. Everybody in the company may read them. It returns settings: null when no manager has set any yet; every purchase order then waits for a manager, and nobody is emailed. Use it when the user asks about the company's currency, approval limit or low-stock emails, or before update_company_settings.",
       inputSchema: z.strictObject({}, { error: onlyTakes("get_company_settings", [], "The company always comes from the signed-in user.") }),
       outputSchema: z.object({
         settings: settingsSchema.nullable().describe("The company's settings, or null when none were set yet."),
@@ -92,7 +93,7 @@ export function registerSettingsTools(server: McpServer, tenant: TenantContext):
             .max(HIGHEST_LIMIT, LIMIT_HELP)
             .refine(twoDecimals, LIMIT_HELP)
             .nullable()
-            .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. null: no limit, so every purchase order waits for a manager."),
+            .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. One person's orders to one supplier on one day count together against it. null: no limit, so every purchase order waits for a manager."),
           low_stock_email: z
             .boolean({ error: "low_stock_email must be true or false." })
             .optional()

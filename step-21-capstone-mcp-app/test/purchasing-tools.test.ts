@@ -355,7 +355,9 @@ describe("open_reorder_form", () => {
     expect(text).toContain("Khyber Spice House: usually delivers in 7 days; no minimum order.");
     expect(text).toContain("  - Biryani Masala x12 (MAS-BIR-12): 27 on hand, 0 on order, reorder level 30. Usual order: 80 carton, PKR 73,600.");
     expect(text).toContain("Low on the shelf, and not suggested because an order is already on its way: Red Chilli Powder 400g (20 on hand, 120 on order).");
-    expect(text).toContain("Approval, as the server applies it: a purchase order worth PKR 100,000 or more waits for a manager's approval, and one worth less is approved at once. No playbook line changes this.");
+    expect(text).toContain(
+      "Approval, as the server applies it: a purchase order worth PKR 100,000 or more waits for a manager's approval, and one worth less is approved at once. One person's orders to one supplier count together against the limit when they are dated the same day or were recorded on the same day. No playbook line changes this.",
+    );
     expect(text).toContain('1. "Never let rice or flour drop below two weeks of sales."');
     expect(text).toContain("Nothing was ordered.");
     expect(await orders()).toBe(before);
@@ -366,5 +368,65 @@ describe("open_reorder_form", () => {
     expect(one.suppliers.map((supplier) => supplier.supplier)).toEqual(["Khyber Spice House"]);
     expect(one.supplier_search).toBe("khyber");
     expect(textOf(await mcpClient(staff.accessToken).callTool("open_reorder_form", { supplier: "nobody" }))).toContain('No supplier your company still buys from has a name that contains "nobody"');
+  });
+});
+
+describe("orders that count together, as a chat app sees them", () => {
+  // The company's limit is 100,000. A tin of ghee costs 1,400: 40 tins are worth 56,000, and two such orders 112,000.
+  const ghee = (quantity: number) => ({ supplier: "Indus Oil Traders", lines: [{ product: "GHEE-2-5", quantity }] });
+  const RULE = "One person's orders to one supplier count together against the limit when they are dated the same day or were recorded on the same day.";
+  let buyer: Awaited<ReturnType<typeof memberOf>>;
+  let wentThrough: string;
+  let waiting: string;
+
+  beforeAll(async () => {
+    buyer = await memberOf(manager, "Purchasing Manager");
+  });
+
+  it("makes the second of two small orders to one supplier wait, and tells the person why", async () => {
+    const first = await mcpClient(buyer.accessToken).callTool("create_purchase_order", ghee(40));
+    expect(changedPurchaseOrderSchema.parse(first.result.structuredContent).order).toMatchObject({ status: "ordered", worth: 56_000, approval: { kind: "under_limit", limit: 100_000 } });
+    expect(textOf(first)).toContain("It was approved at once: it is worth less than your company's limit of PKR 100,000.");
+    wentThrough = changedPurchaseOrderSchema.parse(first.result.structuredContent).order.po_number;
+
+    const second = await mcpClient(buyer.accessToken).callTool("create_purchase_order", ghee(40));
+    expect(second.result.isError, textOf(second)).toBeFalsy();
+    const { order } = changedPurchaseOrderSchema.parse(second.result.structuredContent);
+    expect(order).toMatchObject({ status: "waiting", worth: 56_000, approval: null });
+    waiting = order.po_number;
+    expect(textOf(second)).toContain(
+      `It now waits for a manager's approval: together with your other order to Indus Oil Traders from the same day, worth PKR 56,000, it reaches your company's limit of PKR 100,000. ${RULE} Nothing can arrive on it until a manager approves it with approve_purchase_order.`,
+    );
+    // And a third, however small, with both of them.
+    const third = await mcpClient(buyer.accessToken).callTool("create_purchase_order", ghee(1));
+    expect(changedPurchaseOrderSchema.parse(third.result.structuredContent).order.status).toBe("waiting");
+    expect(textOf(third)).toContain("together with your 2 other orders to Indus Oil Traders from the same day, worth PKR 112,000, it reaches your company's limit of PKR 100,000.");
+  });
+
+  it("says nothing of the kind for an order that is at the limit by itself, or for a colleague's order", async () => {
+    const big = await mcpClient(buyer.accessToken).callTool("create_purchase_order", { supplier: "Khyber Spice House", lines: [{ product: "TURM-400", quantity: 300 }] });
+    expect(textOf(big)).toContain("It now waits for a manager's approval, because it is worth PKR 100,000 or more, your company's limit.");
+    expect(textOf(big)).not.toContain("together");
+    // The colleague has asked Indus Oil Traders for nothing today: 56,000 goes through.
+    const theirs = await mcpClient(colleague.accessToken).callTool("create_purchase_order", ghee(40));
+    expect(changedPurchaseOrderSchema.parse(theirs.result.structuredContent).order).toMatchObject({ status: "ordered", approval: { kind: "under_limit" } });
+  });
+
+  it("shows whoever looks at the waiting order what was counted with it", async () => {
+    const shown = await mcpClient(manager.accessToken).callTool("get_purchase_order", { po_number: waiting });
+    expect(textOf(shown)).toContain(`The person who asked for it has 2 other orders to Indus Oil Traders from the same day, worth PKR 57,400: with this one they come to PKR 113,400. ${RULE}`);
+    // The first of the three went through. It has two orders beside it as well, and gets no such line: nobody is asked about it.
+    const first = textOf(await mcpClient(manager.accessToken).callTool("get_purchase_order", { po_number: wentThrough }));
+    expect(first).toContain("It was approved at once: it is worth less than your company's limit of PKR 100,000.");
+    expect(first).not.toMatch(/other orders?|count together/);
+  });
+
+  it("asks the manager about the day's total before they approve one piece of it", async () => {
+    const asked = await formApp(manager).callTool("approve_purchase_order", { po_number: waiting });
+    expect(asked.result.resultType).toBe("input_required");
+    expect(asked.result.inputRequests?.confirm?.params.message).toBe(
+      `This approves ${waiting} for Indus Oil Traders, asked for by "A Colleague": 40 tin of Banaspati Ghee 2.5kg, worth PKR 56,000. The person who asked for it has 2 other orders to Indus Oil Traders from the same day, worth PKR 57,400: with this one they come to PKR 113,400. Its goods may then arrive. To go ahead, type the order's number: ${waiting}`,
+    );
+    expect(await statusOf(waiting)).toBe("waiting");
   });
 });

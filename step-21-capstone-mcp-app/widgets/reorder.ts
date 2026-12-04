@@ -59,7 +59,7 @@ export function whatToExpect(worth: number, supplier: Supplier, limit: number | 
     limit === null
       ? "Every order of your company waits for a manager's approval."
       : worth < limit
-        ? `It is worth less than your company's limit of ${money(limit, currency)}, so it would be approved at once.`
+        ? `It is worth less than your company's limit of ${money(limit, currency)}, so it would be approved at once, unless your other orders to this supplier from the same day take it to the limit.`
         : `It is worth ${money(limit, currency)} or more, your company's limit, so it would wait for a manager's approval.`;
   const underMinimum = supplier.minimum_order !== null && worth < supplier.minimum_order;
   return [approval, ...(underMinimum ? [`${supplier.supplier} takes no order below ${money(supplier.minimum_order ?? 0, currency)}: this one would be recorded with a warning.`] : [])];

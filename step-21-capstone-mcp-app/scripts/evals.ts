@@ -412,13 +412,26 @@ async function prepare(testCase: EvalCase): Promise<{ said?: string; testCase: E
   const fresh = testCase.before?.fresh_order;
   if (fresh !== undefined) {
     try {
-      // A new order, approved at once because it is under the eval company's limit: nothing has arrived on it yet,
-      // whatever earlier runs recorded. Its number, and a delivery note's number made for this run, then stand in
+      // A new order, under the eval company's limit by itself: nothing has arrived on it yet, whatever earlier runs
+      // recorded. Its number, and a delivery note's number made for this run, then stand in
       // for the ones the case names.
       const made = await runnerCall("create_purchase_order", { supplier: fresh.supplier, lines: fresh.lines, note: "Made by the eval, for a delivery to arrive on" });
       const order = made.structuredContent?.order as { po_number?: string; status?: string } | undefined;
       const number = /^PO-(\d+)$/.exec(order?.po_number ?? "")?.[1];
-      if (made.isError || number === undefined || order?.status !== "ordered") throw new Error(order?.status === "waiting" ? "the order waits for a manager: it must be worth less than the eval company's limit" : wordsOf(made.content).slice(0, 300));
+      let status = order?.status;
+      // One person's orders to one supplier on one day count together against the company's limit (release 1.2.0).
+      // So on a day with several runs, this order can wait though it is under the limit by itself. The eval user is
+      // the company's manager and approves it, as a manager would: approving asks first, and the runner, as that
+      // person, sends the sealed confirmation back in a second call.
+      if (!made.isError && number !== undefined && status === "waiting") {
+        const input = { po_number: `PO-${number}` };
+        const asked = await runnerCall("approve_purchase_order", input);
+        const confirmation = asked.structuredContent?.confirmation;
+        const done = typeof confirmation === "string" ? await runnerCall("approve_purchase_order", { ...input, confirmation }) : asked;
+        if (done.isError) throw new Error(`the order waits for a manager, and could not be approved: ${wordsOf(done.content).slice(0, 300)}`);
+        status = (done.structuredContent?.order as { status?: string } | undefined)?.status;
+      }
+      if (made.isError || number === undefined || status !== "ordered") throw new Error(status === "waiting" ? "the order waits for a manager, and stayed so after the eval user approved it" : wordsOf(made.content).slice(0, 300));
       // Six digits of the clock: no earlier run of this company used them for this supplier's notes.
       const note = String(Date.now() % 1_000_000).padStart(6, "0");
       return { said: `made PO-${number} for ${fresh.supplier}, for the delivery to arrive on, in the place of PO-${fresh.in_place_of_order} and its delivery note`, testCase: inPlaceOf(testCase, number, note) };

@@ -11,6 +11,7 @@
 // rules, the screens, the log, and what one company records. Removal and
 // demotion are in company-life.test.ts.
 
+import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { writeCursor } from "../../src/cursor";
 import { seal } from "../../src/seal";
@@ -531,6 +532,44 @@ describe("9. one company's rule is never applied to another company's data", () 
     const plain = await newUser("Plain Admin");
     await seedCompany(plain.orgId, { sample: "retailer", manager: plain.userId });
     expect(await order(plain, "Clifton Household Supplies", "MATCH-10")).toMatchObject({ worth: 2_600, status: "waiting", approval: null });
+  });
+
+  it("counts a person's orders together inside one company only, also for a person who belongs to both", async () => {
+    // One person, a member of both companies: the same person id on both sides. The supplier has the same number on
+    // both sides too (the sample's), so nothing but the company tells the two sets of orders apart.
+    const person = await newUser("Works For Both");
+    for (const company of [alpha, bravo]) {
+      await env.DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'member', ?)")
+        .bind(crypto.randomUUID().replace(/-/g, ""), company.orgId, person.userId, new Date().toISOString())
+        .run();
+    }
+    const inAlpha = await connect(person.browser, { company: "Alpha Admin's company" });
+    const inBravo = await connect(person.browser, { company: "Bravo Admin's company" });
+    expect([inAlpha.userId, inAlpha.orgId, inBravo.orgId]).toEqual([inBravo.userId, alpha.orgId, bravo.orgId]);
+    expect(await sql("select count(distinct supplier_id)::int as n from suppliers where org_id in ($1, $2) and name like 'Clifton Household Supplies%'", [alpha.orgId, bravo.orgId])).toEqual([{ n: 1 }]);
+
+    const order = async (who: { accessToken: string }, supplier: string, bags: number) => {
+      const reply = await mcpClient(who.accessToken).callTool("create_purchase_order", { supplier, lines: [{ product: "DET-3", quantity: bags }] });
+      return { ...dataOf<{ order: { worth: number; status: string } }>(reply).order, text: textOf(reply) };
+    };
+
+    // Alpha's limit is 20,000 and Bravo's is 2,000,000. A bag costs 1,150 in both.
+    expect(await order(inAlpha, "Clifton Household Supplies", 10)).toMatchObject({ worth: 11_500, status: "ordered" });
+    expect(await order(inBravo, "Clifton Household Supplies (bravo)", 1000)).toMatchObject({ worth: 1_150_000, status: "ordered" });
+
+    // In Alpha the person is at 11,500. Bravo's 1,150,000 is not theirs to count here: 5,750 more goes through.
+    expect(await order(inAlpha, "Clifton Household Supplies", 5)).toMatchObject({ worth: 5_750, status: "ordered" });
+    // The next order takes Alpha's day to 23,000. It waits, and what it was counted with is Alpha's two orders alone.
+    const waits = await order(inAlpha, "Clifton Household Supplies", 5);
+    expect(waits).toMatchObject({ worth: 5_750, status: "waiting" });
+    expect(waits.text).toContain("together with your 2 other orders to Clifton Household Supplies from the same day, worth PKR 17,250, it reaches your company's limit of PKR 20,000.");
+    expect(waits.text).not.toMatch(BRAVO_ONLY);
+
+    // And in Bravo the person is at 1,150,000, not a rupee more: 800,000 goes through, and the order after it waits.
+    expect(await order(inBravo, "Clifton Household Supplies (bravo)", 695)).toMatchObject({ worth: 799_250, status: "ordered" });
+    const theirs = await order(inBravo, "Clifton Household Supplies (bravo)", 50);
+    expect(theirs).toMatchObject({ worth: 57_500, status: "waiting" });
+    expect(theirs.text).toContain("together with your 2 other orders to Clifton Household Supplies (bravo) from the same day, worth USD 1,949,250, it reaches your company's limit of USD 2,000,000.");
   });
 
   it("serves each company its own playbook, and applies neither's lines to the other", async () => {

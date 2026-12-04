@@ -75,7 +75,8 @@ describe("what the form sends, and what it says to expect", () => {
 
   it("says who would approve it by the company's limit: under it at once, at it or over it a manager, and with no limit always a manager", () => {
     const first = (worth: number, limit: number | null) => whatToExpect(worth, { ...RAVI, minimum_order: null }, limit, "PKR")[0];
-    expect(first(99_999.99, 100_000)).toBe("It is worth less than your company's limit of PKR 100,000, so it would be approved at once.");
+    // The form does not know the person's other orders of the day, so it says what could still make this one wait.
+    expect(first(99_999.99, 100_000)).toBe("It is worth less than your company's limit of PKR 100,000, so it would be approved at once, unless your other orders to this supplier from the same day take it to the limit.");
     // Exactly the limit waits, as on the server.
     expect(first(100_000, 100_000)).toBe("It is worth PKR 100,000 or more, your company's limit, so it would wait for a manager's approval.");
     expect(first(1, null)).toBe("Every order of your company waits for a manager's approval.");
@@ -83,7 +84,7 @@ describe("what the form sends, and what it says to expect", () => {
 
   it("warns of an order under the supplier's minimum, and says nothing of a minimum the supplier does not have", () => {
     expect(whatToExpect(33_041.5, RAVI, 100_000, "PKR")).toEqual([
-      "It is worth less than your company's limit of PKR 100,000, so it would be approved at once.",
+      "It is worth less than your company's limit of PKR 100,000, so it would be approved at once, unless your other orders to this supplier from the same day take it to the limit.",
       "Ravi Rice Mills takes no order below PKR 100,000: this one would be recorded with a warning.",
     ]);
     expect(whatToExpect(100_000, RAVI, null, "PKR")).toHaveLength(1);

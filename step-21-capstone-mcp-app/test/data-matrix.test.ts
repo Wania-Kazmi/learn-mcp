@@ -639,6 +639,33 @@ describe("the queries on their own, with row-level security out of the way", () 
   });
 });
 
+describe("the day's orders that count together, with row-level security out of the way", () => {
+  it("still counts a person's orders together inside their own company only", async () => {
+    // Planted in the rival's company: an order under OUR person's id, to the supplier of the same number, recorded
+    // now and worth far more than our limit. Row-level security would hide it. Without it, a count that forgot the
+    // company would add it to our person's day: their first order would wait, and their second would be said to
+    // have been counted with five million.
+    const [supplier] = await sql("select supplier_id from suppliers where org_id = $1 and name = 'Khyber Spice House'", [ours.orgId]);
+    const [product] = await sql("select product_id from products where org_id = $1 and sku = 'TURM-400'", [ours.orgId]);
+    await sql("insert into purchase_orders (org_id, po_number, supplier_id, ordered_on, requested_by) values ($1, 8888, $2, current_date, $3)", [rival.orgId, supplier?.supplier_id, ours.userId]);
+    await sql("insert into purchase_order_lines (org_id, po_number, product_id, quantity, unit_cost) values ($1, 8888, $2, 1000, 5000)", [rival.orgId, product?.product_id]);
+    try {
+      type Recorded = { order: { worth: number; status: string } };
+      const turmeric = () => mcpClient(ours.accessToken).callTool("create_purchase_order", { supplier: "Khyber Spice House", lines: [{ product: "TURM-400", quantity: 150 }] });
+      const [first, second] = await withoutRowLevelSecurity(async () => [await turmeric(), await turmeric()]);
+
+      // 150 packs are worth 53,250, under our limit of 100,000: the first goes through. The second takes OUR day to
+      // 106,500 and waits, and its answer names our one other order and what it is worth, nothing of the rival's.
+      expect(dataOf<Recorded>(first as ToolReply).order).toMatchObject({ worth: 53_250, status: "ordered" });
+      expect(dataOf<Recorded>(second as ToolReply).order).toMatchObject({ worth: 53_250, status: "waiting" });
+      expect(textOf(second as ToolReply)).toContain("together with your other order to Khyber Spice House from the same day, worth PKR 53,250, it reaches your company's limit of PKR 100,000.");
+    } finally {
+      await sql("delete from purchase_order_lines where org_id = $1 and po_number = 8888", [rival.orgId]);
+      await sql("delete from purchase_orders where org_id = $1 and po_number = 8888", [rival.orgId]);
+    }
+  });
+});
+
 describe("every statement the server sends", () => {
   const CONTROL = [
     "begin isolation level read committed",

@@ -287,3 +287,47 @@ describe("one draft becomes one order, whatever goes wrong on the way", () => {
     expect(await inTheObject(buyer)).toBeNull();
   });
 });
+
+describe("a draft counts together with the person's orders of the day", () => {
+  // The company's limit is 100,000. A tin of ghee costs 1,400: 40 tins are worth 56,000.
+  const RULE = "One person's orders to one supplier count together against the limit when they are dated the same day or were recorded on the same day.";
+  let splitter: Who;
+
+  beforeAll(async () => {
+    splitter = await memberOf(manager, "Draft Manager");
+  });
+
+  it("says, before the draft is submitted, that it would wait because of what the person already ordered today", async () => {
+    const first = await call(splitter, "create_purchase_order", { supplier: "Indus Oil Traders", lines: [{ product: "GHEE-2-5", quantity: 40 }] });
+    expect(changedPurchaseOrderSchema.parse(first.result.structuredContent).order.status).toBe("ordered");
+
+    await add(splitter, [{ product: "GHEE-2-5", quantity: 40 }]);
+    const reply = await call(splitter, "view_po_draft");
+    expect(dataOf<Viewed>(reply).draft).toMatchObject({ worth: 56_000, wouldWait: true });
+    expect(textOf(reply)).toContain(`Submitted today, it would wait for a manager's approval: together with your other orders to Indus Oil Traders from today (PKR 56,000), it reaches your company's limit of PKR 100,000. ${RULE}`);
+
+    // A smaller draft stays under the limit together with today's order, and the draft says that it was counted.
+    await add(splitter, [{ product: "GHEE-2-5", quantity: 10 }]);
+    const smaller = await call(splitter, "view_po_draft");
+    expect(dataOf<Viewed>(smaller).draft).toMatchObject({ worth: 14_000, wouldWait: false });
+    expect(textOf(smaller)).toContain("At today's costs it would be approved at once: it is worth less than your company's limit of PKR 100,000, also together with your other orders to Indus Oil Traders from today (PKR 56,000).");
+  });
+
+  it("makes the order of such a draft wait when it is submitted, and says why", async () => {
+    await add(splitter, [{ product: "GHEE-2-5", quantity: 40 }]);
+    const reply = await call(splitter, "submit_po_draft");
+
+    expect(reply.result.isError, textOf(reply)).toBeFalsy();
+    expect(changedPurchaseOrderSchema.parse(reply.result.structuredContent).order).toMatchObject({ status: "waiting", worth: 56_000, approval: null });
+    expect(textOf(reply)).toContain(`It now waits for a manager's approval: together with your other order to Indus Oil Traders from the same day, worth PKR 56,000, it reaches your company's limit of PKR 100,000. ${RULE}`);
+    expect(await inTheObject(splitter)).toBeNull();
+  });
+
+  it("does not count a colleague's orders with a person's draft", async () => {
+    await add(colleague, [{ product: "GHEE-2-5", quantity: 40 }]);
+    const reply = await call(colleague, "view_po_draft");
+    expect(dataOf<Viewed>(reply).draft).toMatchObject({ worth: 56_000, wouldWait: false });
+    expect(textOf(reply)).toContain("At today's costs it would be approved at once: it is worth less than your company's limit of PKR 100,000.");
+    await noDraft(colleague);
+  });
+});

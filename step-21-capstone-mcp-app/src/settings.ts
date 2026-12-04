@@ -30,7 +30,7 @@ export const settingsSchema = z.object({
     .positive()
     .max(HIGHEST_LIMIT)
     .nullable()
-    .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. Null: there is no such limit, and every order waits for a manager."),
+    .describe("A purchase order worth this much or more waits for a manager's approval; one worth less is approved at once. One person's orders to one supplier on one day count together against it. Null: there is no such limit, and every order waits for a manager."),
   lowStockEmail: z.boolean().describe("Whether the server emails the company's managers when a product falls to its reorder level. Off until a manager turns it on."),
   updatedAt: z.string().describe("When the settings were last changed, in UTC (ISO 8601)."),
 });

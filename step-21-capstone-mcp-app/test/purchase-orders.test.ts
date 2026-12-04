@@ -12,6 +12,7 @@ import {
   cancelPurchaseOrder,
   createPurchaseOrder,
   listPurchaseOrders,
+  ordersOfTheDay,
   purchaseOrderByNumber,
   reorderSuggestions,
 } from "../src/purchase-orders";
@@ -26,6 +27,11 @@ const reader: TenantContext = tenantFor("po-test-reader");
 const shop: TenantContext = tenantFor("po-test-writer", { userId: "the-buyer" });
 /** The corner shop: it has set no limit, so every order waits. */
 const corner: TenantContext = tenantFor("po-test-retailer", { userId: "the-shop-keeper" });
+/** A company for the orders that count together, and another one where a person has the very same id. */
+const depot: TenantContext = tenantFor("po-test-together");
+const otherDepot: TenantContext = tenantFor("po-test-together-rival");
+/** The same company, as another of its people. Orders count together for one person at a time. */
+const as = (tenant: TenantContext, userId: string): TenantContext => ({ ...tenant, userId });
 
 const EVERY_ORDER: OrderFilters = { status: null, supplier: null, range: { from: null, to: null } };
 const ordersOf = async (orgId: string): Promise<number> => Number((await sql("select count(*)::int as n from purchase_orders where org_id = $1", [orgId]))[0]?.n);
@@ -36,6 +42,8 @@ beforeAll(async () => {
   await seedCompany(reader.orgId, { asOf: AS_OF });
   await seedCompany(shop.orgId, { asOf: AS_OF, manager: "the-manager", staff: "the-store-keeper" });
   await seedCompany(corner.orgId, { sample: "retailer", asOf: AS_OF });
+  await seedCompany(depot.orgId, { asOf: AS_OF, manager: "the-manager" });
+  await seedCompany(otherDepot.orgId, { asOf: AS_OF, manager: "the-manager" });
 });
 
 describe("listing orders", () => {
@@ -169,8 +177,9 @@ describe("making an order", () => {
   it("makes an order worth exactly the limit wait: the limit is 'this much or more'", async () => {
     await sql("update products set unit_cost = 1000 where org_id = $1 and sku = 'DET-3'", [shop.orgId]);
     try {
-      const exactly = await make(shop, { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 100 }] });
-      const oneLess = await make(shop, { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 99 }] });
+      // Two people, because one person's orders to one supplier on one day count together (see further down).
+      const exactly = await make(as(shop, "at-the-limit"), { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 100 }] });
+      const oneLess = await make(as(shop, "just-under-the-limit"), { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 99 }] });
       expect("order" in exactly && exactly.order).toMatchObject({ worth: 100_000, status: "waiting" });
       expect("order" in oneLess && oneLess.order).toMatchObject({ worth: 99_000, status: "ordered" });
     } finally {
@@ -287,6 +296,156 @@ describe("making an order", () => {
     // The same key in another company is another draft: it records an order there.
     const theirs = await make(corner, { supplier: "Clifton Household Supplies", lines: [{ product: "MATCH-10", quantity: 2 }] }, key);
     expect("order" in theirs && theirs.recordedBefore).toBeUndefined();
+  });
+});
+
+describe("orders that count together", () => {
+  // The depot's limit is 100,000. A tin of ghee costs 1,400, so 30 tins are worth 42,000: two such orders are under
+  // the limit together (84,000), and three are over it (126,000).
+  const GHEE = "Indus Oil Traders";
+  const tins = (quantity: number, day?: string) => ({ supplier: GHEE, lines: [{ product: "GHEE-2-5", quantity }], ...(day ? { day } : {}) });
+  const made = async (tenant: TenantContext, order: Parameters<typeof make>[1]) => {
+    const outcome = await make(tenant, order);
+    if ("problem" in outcome) throw new Error(outcome.problem);
+    return outcome;
+  };
+  const statusNow = async (tenant: TenantContext, poNumber: number) => (await forTenant(tenant, (db) => purchaseOrderByNumber(db, tenant.orgId, poNumber)))?.status;
+
+  it("makes the order wait that takes one person's orders to one supplier on one day to the limit, and every order after it", async () => {
+    const buyer = as(depot, "splits-in-three");
+    const first = await made(buyer, tins(30));
+    const second = await made(buyer, tins(30));
+    const third = await made(buyer, tins(30));
+    const fourth = await made(buyer, tins(1));
+
+    // Each is far under the limit by itself. The first two are under it together, and go through.
+    expect(first.order).toMatchObject({ worth: 42_000, status: "ordered", approval: { kind: "under_limit", limit: 100_000 } });
+    expect(second.order).toMatchObject({ worth: 42_000, status: "ordered", approval: { kind: "under_limit", limit: 100_000 } });
+    // The third takes the day to 126,000: it waits. So does the smallest order after it.
+    expect(third.order).toMatchObject({ worth: 42_000, status: "waiting", approval: null });
+    expect(fourth.order).toMatchObject({ worth: 1_400, status: "waiting", approval: null });
+    // What each was counted together with.
+    expect([first.together, second.together, third.together, fourth.together]).toEqual([
+      { orders: 0, worth: 0 },
+      { orders: 1, worth: 42_000 },
+      { orders: 2, worth: 84_000 },
+      { orders: 3, worth: 126_000 },
+    ]);
+    // The orders that went through stay as they were: an approval is never taken back.
+    expect([await statusNow(depot, first.order.po_number), await statusNow(depot, second.order.po_number)]).toEqual(["ordered", "ordered"]);
+  });
+
+  it("makes the day's orders wait from exactly the limit: 'this much or more' holds for the total too", async () => {
+    // A pack of matchboxes costs 125: 400 packs are worth 50,000, and two such orders exactly 100,000.
+    const packs = (quantity: number) => ({ supplier: "Clifton Household Supplies", lines: [{ product: "MATCH-10", quantity }] });
+    await made(as(depot, "reaches-the-limit"), packs(400));
+    const exactly = await made(as(depot, "reaches-the-limit"), packs(400));
+    await made(as(depot, "stays-under-it"), packs(400));
+    const oneLess = await made(as(depot, "stays-under-it"), packs(399));
+
+    expect(exactly.order).toMatchObject({ worth: 50_000, status: "waiting" });
+    expect(oneLess.order).toMatchObject({ worth: 49_875, status: "ordered" });
+  });
+
+  it("counts one person's orders only, and one supplier's only", async () => {
+    const buyer = as(depot, "orders-ghee");
+    await made(buyer, tins(60));
+    // 84,000 of ghee already. A colleague's ghee is the colleague's own: it goes through.
+    expect((await made(as(depot, "a-colleague-of-theirs"), tins(60))).order.status).toBe("ordered");
+    // And the same person's order to another supplier is not counted with the ghee: 100 packs of turmeric are worth 35,500.
+    const spices = await made(buyer, { supplier: "Khyber Spice House", lines: [{ product: "TURM-400", quantity: 100 }] });
+    expect(spices.order).toMatchObject({ worth: 35_500, status: "ordered" });
+    expect(spices.together).toEqual({ orders: 0, worth: 0 });
+    // More ghee from the same person is: 84,000 and 16,800 are over the limit.
+    expect((await made(buyer, tins(12))).order).toMatchObject({ worth: 16_800, status: "waiting" });
+  });
+
+  it("does not count an order that was cancelled", async () => {
+    const buyer = as(depot, "changes-their-mind");
+    const first = await made(buyer, tins(60));
+    await forTenant(depot, (db) => cancelPurchaseOrder(db, depot.orgId, { userId: "the-manager", manager: true }, first.order.po_number, "Ordered twice"), "write");
+
+    const second = await made(buyer, tins(60));
+    expect(second.order).toMatchObject({ worth: 84_000, status: "ordered" });
+    expect(second.together).toEqual({ orders: 0, worth: 0 });
+  });
+
+  it("counts an order that waits, and one a manager approved: the day's total is what it is", async () => {
+    const buyer = as(depot, "orders-big-first");
+    const big = await made(buyer, tins(72));
+    expect(big.order).toMatchObject({ worth: 100_800, status: "waiting" });
+    // One tin more is worth 1,400. With the order that waits, the day is over the limit.
+    expect((await made(buyer, tins(1))).order.status).toBe("waiting");
+
+    await forTenant(depot, (db) => approvePurchaseOrder(db, depot.orgId, "the-manager", big.order.po_number), "write");
+    // A manager's yes to the big order is not a yes to what comes after it.
+    expect((await made(buyer, tins(1))).order.status).toBe("waiting");
+  });
+
+  it("counts by the day an order was recorded, so dating an order back does not get it past the limit", async () => {
+    const buyer = as(depot, "dates-them-back");
+    const today = await made(buyer, tins(30, "2026-11-16"));
+    const lastWeek = await made(buyer, tins(30, "2026-11-09"));
+    const lastMonth = await made(buyer, tins(30, "2026-10-16"));
+
+    // Three days are written on them. All three were recorded today.
+    expect([today.order.ordered_on, lastWeek.order.ordered_on, lastMonth.order.ordered_on]).toEqual(["2026-11-16", "2026-11-09", "2026-10-16"]);
+    expect([today.order.status, lastWeek.order.status, lastMonth.order.status]).toEqual(["ordered", "ordered", "waiting"]);
+    expect(lastMonth.together).toEqual({ orders: 2, worth: 84_000 });
+  });
+
+  it("counts by the day an order is dated too, and leaves out an order that is of another day both ways", async () => {
+    const buyer = as(depot, "comes-back-later");
+    const earlier = await made(buyer, tins(60, "2026-11-16"));
+    // As if it had been recorded three days ago: only its date now ties it to an order made today.
+    await sql("update purchase_orders set created_at = created_at - interval '3 days' where org_id = $1 and po_number = $2", [depot.orgId, earlier.order.po_number]);
+
+    // Dated another day and recorded on another day: not counted with it. 42,000 goes through.
+    const anotherDay = await made(buyer, tins(30, "2026-11-17"));
+    expect(anotherDay.order.status).toBe("ordered");
+    expect(anotherDay.together).toEqual({ orders: 0, worth: 0 });
+    // Dated the same day as the earlier one: 84,000 and 42,000, with today's 42,000 as well.
+    const sameDate = await made(buyer, tins(30, "2026-11-16"));
+    expect(sameDate.order.status).toBe("waiting");
+    expect(sameDate.together).toEqual({ orders: 2, worth: 126_000 });
+  });
+
+  // Two orders that arrive at the same moment are not tested here: the test database has one connection, so they
+  // would take turns with or without the company's lock. "takes the company's lock before it looks at the supplier
+  // and the products, and writes after" (above) checks that the lock is taken, and four orders sent together to a
+  // deployed server were checked by hand for release 1.2.0 (NOTES.md, "How it was checked").
+
+  it("tells a draft what its order would be counted with: the person's own orders to that supplier, dated that day or recorded today", async () => {
+    const buyer = as(depot, "builds-a-draft");
+    const beside = (who: string, supplier: string, day: string) => forTenant(depot, (db) => ordersOfTheDay(db, depot.orgId, who, supplier, day));
+    expect(await beside("builds-a-draft", GHEE, "2026-11-16")).toEqual({ orders: 0, worth: 0 });
+
+    const dated = await made(buyer, tins(10, "2026-11-16"));
+    const cancelled = await made(buyer, tins(20, "2026-11-16"));
+    await forTenant(depot, (db) => cancelPurchaseOrder(db, depot.orgId, { userId: "the-manager", manager: true }, cancelled.order.po_number, "Not needed"), "write");
+    // Both were recorded today, so a draft sent today counts the one that stands, whatever day the draft is dated.
+    expect(await beside("builds-a-draft", GHEE, "2026-11-16")).toEqual({ orders: 1, worth: 14_000 });
+    expect(await beside("builds-a-draft", "indus oil traders", "2026-10-01")).toEqual({ orders: 1, worth: 14_000 });
+    // Nobody else's, and no other supplier's.
+    expect(await beside("somebody-else", GHEE, "2026-11-16")).toEqual({ orders: 0, worth: 0 });
+    expect(await beside("builds-a-draft", "Khyber Spice House", "2026-11-16")).toEqual({ orders: 0, worth: 0 });
+
+    // As if the order had been recorded three days ago: now only its date ties it to a draft.
+    await sql("update purchase_orders set created_at = created_at - interval '3 days' where org_id = $1 and po_number = $2", [depot.orgId, dated.order.po_number]);
+    expect(await beside("builds-a-draft", GHEE, "2026-11-16")).toEqual({ orders: 1, worth: 14_000 });
+    expect(await beside("builds-a-draft", GHEE, "2026-11-17")).toEqual({ orders: 0, worth: 0 });
+  });
+
+  it("never counts another company's orders, not even of a person with the same id to a supplier of the same name", async () => {
+    const here = as(depot, "works-for-both");
+    const there = as(otherDepot, "works-for-both");
+    await made(here, tins(60));
+    expect((await made(here, tins(60))).order.status).toBe("waiting");
+
+    // The other depot has the same supplier, the same product and the same limit. Its person starts from nothing.
+    const theirs = await made(there, tins(60));
+    expect(theirs.order).toMatchObject({ worth: 84_000, status: "ordered" });
+    expect(theirs.together).toEqual({ orders: 0, worth: 0 });
   });
 });
 

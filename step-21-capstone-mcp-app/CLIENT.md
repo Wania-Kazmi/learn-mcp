@@ -1,6 +1,6 @@
 # CLIENT.md: Stockroom Inventory, checked with a client
 
-**The interview is done (section 1); the demo and the client's own try are still to come (sections 4 and 5).** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 hold a draft from the brief, to be corrected from what the interview finds.
+**The interview is done (section 1); the demo and the client's own try are still to come (sections 4 and 5).** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 were drafted from the brief before the interview, and corrected from the interview on 2026-12-05.
 
 | | |
 |---|---|
@@ -112,37 +112,42 @@ These check what the first version keeps and what it leaves out.
 
 ## 2. Proposal (one page)
 
-> **A draft, written before the interview, from the bootcamp's brief for Stockroom Inventory.** After the interview: correct every line the client's answers change, say in `NOTES.md` what changed, and remove this note.
->
-> **Corrected so far (2026-12-05), from questions 20 and 21:** the lines about low-stock alerts, in the scope, in what it does not do, and in what the client must do. The rest is still the draft.
+> **Written before the interview, from the bootcamp's brief for Stockroom Inventory, and corrected from the interview on 2026-12-05.** What the interview changed in the product is in `NOTES.md` ("My decisions"). The demo may still change this page (section 4).
 
-- **The problem, in the client's words:** *(from the interview: questions 4 to 12)*
+- **The problem, in the client's words:**
+  - The stock lives in a "notebook and Excel sheet", which one boy brings up to date "by the end of the day". To know what is there right now, somebody must "check in storage room manually". *(Questions 4 to 6.)*
+  - The rule for reordering, "when 25% stock left we reorder it", is "not written anywhere but everyone knows this". *(Question 9.)*
+  - An order is put together "bit by bit" in a book, and told to the supplier "after 2 or 3 days", on WhatsApp. The goods come "5 to 10 days" later. *(Questions 10 and 12.)*
+  - When something runs out, customers leave: "So many customer came for it but I didn't have it, so obviously I lost those customer." That time the supplier was short, which no app can change. What this one does is make sure nothing runs out only because nobody noticed. *(Question 7.)*
+  - Money: "below 1 lac nobody ask", and at 1 lac or more "Zohan says yes". Three small orders to one supplier on one day count together: "3 order together below 1 lac". *(Question 11.)*
 - **What the first version does (scope):**
   - Your people ask Claude or ChatGPT about the stockroom in plain words, and the answer comes as a table, a form or a small dashboard in the chat.
-  - **Stock:** what is on hand, what is low, what is on order, and the history of every product.
-  - **Recording:** goods going out, a correction with its reason, a stock count, and a delivery against its purchase order. Nothing recorded can be deleted or changed later: a mistake is corrected by a new entry, so the history stays honest.
-  - **Purchase orders:** made in one go, from a form, or built bit by bit as a draft. An order worth your limit or more waits for a manager; a smaller one goes through at once.
-  - **Your own rules:** your reorder rules, your words for stock and your sign-off steps, which the assistant follows in the weekly reorder review.
-  - **People:** staff and managers. Staff record and ask; managers approve, keep the products and suppliers, and see who did what.
+  - **Stock:** what is on hand, what is low, what is on order, and the history of every product, without a walk to the storage room.
+  - **Recording:** goods going out, a correction with its reason, a stock count, and a delivery against its purchase order. A count takes only the products that were counted, so your boys' daily count of the low ones fits. A delivery says what arrived of each product: when a supplier sends less, the order shows what is still to come. Nothing recorded can be deleted or changed later: a mistake is corrected by a new entry, so the history stays honest. *(Questions 13 to 15, and your acceptance test 5.)*
+  - **Purchase orders:** made in one go, from a form, or built bit by bit as a draft, the way you write them in your book today. An order worth your limit or more waits for a manager; a smaller one goes through at once. One person's orders to one supplier on one day count together against the limit, as you said: three small orders cannot get past it, and neither can an order that is dated back. *(Questions 10 and 11.)*
+  - **Your own rules:** your reorder rules, your words for stock and your sign-off steps, which the assistant follows in the weekly reorder review. Your rule, "when 25% stock left we reorder it", is written down there once. What the app measures against is each product's reorder level, a number of units: a manager sets it to a quarter of what you usually keep of that product. *(Question 9.)*
+  - **People:** staff and managers. Staff record and ask; managers approve, keep the products and suppliers, and see who did what. Your boys can see buying prices, and only a manager can change one. *(Question 17.)*
   - **Low-stock alerts:** when goods going out, a correction or a count takes a product down to its reorder level or below, the app records it, and emails every manager, once a manager has turned the emails on. In the chat, anybody can ask what ran low lately. *(You asked to be sent a message: question 21, and your acceptance test 4.)*
 - **What it does not do (out of scope), and why:**
-  - It does not send the order to the supplier: you send it as you do today. *(Question 12 checks this.)*
-  - It does not read supplier price lists or contracts: a supplier's terms are a few fields you type once. *(Question 19.)*
+  - It does not send the order to the supplier: you send it on WhatsApp, as you do today. *(Question 12.)*
+  - It does not read a supplier's receipt, pay order, price list or contract: your boys check the goods against the receipt as they do today, and record what arrived. A supplier's terms are a few fields you type once. *(Question 19.)*
   - It does not send WhatsApp messages. You asked for WhatsApp, and the alert comes by email instead: a WhatsApp message that an app starts needs a business account with Meta, an approved message template and a fee for each message. That can come later, if email is not enough. *(Question 21.)*
-  - It does not tell you when an order is late, and it does not remind a supplier: you see what is still to come when you ask, and you remind the supplier as you do today. *(Question 20.)*
-  - It does not load a count from a file: a count is up to 100 products at a time, typed or pasted into the chat. *(Question 15.)*
-  - No sign-in through a company's own identity provider: people sign in with email and a password. *(Question 22.)*
+  - It does not tell you when an order is late, and it does not remind a supplier: you see what is still to come when you ask, and you or your boys remind the supplier as you do today. *(Question 20.)*
+  - It does not load your products or a count from the Excel sheet: products are added in the chat, one at a time, and a count is up to 100 products at a time, typed or pasted into the chat. *(Questions 2 and 15.)*
+  - No sign-in with Google, or through a company's own identity provider: each of your boys signs up with his own email address and a password. *(Question 22.)*
+  - It does not count two people's orders together, or orders of two different days: the limit is for what one person asks one supplier for on one day. *(Question 11.)*
   - No selling, invoices or accounts: that is Stockroom's sales assistant, a separate product.
 - **What the client must do:**
-  - One person signs up and is the first manager; they invite the others by email address, as staff or as managers.
-  - A manager adds the suppliers and the products (in the chat, one at a time), sets the approval limit, and writes the reorder rules.
+  - One person signs up and is the first manager; they invite the others by email address, as staff or as managers. Each of your 3 to 4 boys uses his own email address.
+  - A manager adds the suppliers (8 to 10) and the products (300 to 500) in the chat, one at a time, each product with its reorder level. This is the biggest piece of work at the start, because nothing is loaded from the Excel sheet. It can begin with the products that matter most, and the rest can follow.
+  - A manager sets the approval limit (1 lac), and writes the reorder rules.
   - One opening stock count puts in what is on the shelf today.
   - For the low-stock emails: a manager turns them on in the chat ("Send me a message when a product runs low"). In this bootcamp build, which runs on the hosting's free plan, I must also add each manager's email address once, and its owner clicks a link in a mail from Cloudflare.
 - **When:** *(agree after the demo)*
 
 ## 3. Price
 
-> **A draft too.** Question 24 asks what this is worth to the client; adjust after it. The costs behind the prices are worked out in `NOTES.md`.
+> **Checked against the interview on 2026-12-05.** You said that never running out of your ten best sellers would be worth about $100 a month to you ("$100 would be fine", question 24). The prices stay as they were: your shop fits Pro, at $29. The costs behind the prices are worked out in `NOTES.md` ("The price").
 
 | Plan | Price a month | For | What it costs to run |
 |---|---|---|---|
@@ -152,9 +157,10 @@ These check what the first version keeps and what it leaves out.
 
 - A **unit** is one question or one entry. A dashboard counts as 8, the reorder form as 2.
 - Every plan has every tool and screen. The plans differ only in how much they are used.
+- **For your shop:** you and your 3 to 4 boys, at about twenty questions or entries each a day, use some 3,000 units a month. That is inside Pro.
 - When a month's units run out, looking and asking stop until the next month or an upgrade. **Recording what happened never stops**: a delivery, goods out and a stock count are always taken, so your stock stays true.
 - Low-stock emails are part of every plan, and add nothing to its price.
-- You pay by card on Stripe's page, and can change or cancel there yourself. *(This bootcamp build is in Stripe's test mode: no real money moves.)*
+- You pay by card on Stripe's page, which you said works best for you (question 23), and can change or cancel there yourself. *(This bootcamp build is in Stripe's test mode: no real money moves.)*
 
 ## 4. Demo notes and feedback
 

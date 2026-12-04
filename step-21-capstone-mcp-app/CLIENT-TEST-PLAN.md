@@ -46,7 +46,7 @@ The same server, tried by hand in each chat app its customers use: **claude.ai**
 | # | Do | Expected | claude.ai | Desktop | ChatGPT |
 |---|---|---|---|---|---|
 | 4.1 | "What is it time to reorder from Khyber Spice House? I want to pick the quantities myself." | `open_reorder_form`, and the **reorder-form** screen: the supplier's terms, the products with a suggested quantity, the company's reorder rules, and what the order would be worth | | | |
-| 4.2 | In the form, change a quantity and press its button | The form records the order through `create_purchase_order` and shows its number. Under the company's limit, it is approved at once; at the limit or over, it waits for a manager | | | |
+| 4.2 | In the form, change a quantity and press its button | The form records the order through `create_purchase_order` and shows its number. Under the company's limit, it is approved at once; at the limit or over, it waits for a manager. What is measured is the order together with the same person's other orders to that supplier from the same day (section 14) | | | |
 | 4.3 | "Order 50 bags of wheat flour 10kg and 40 packs of daal chana 1kg from Ravi Rice Mills." | `create_purchase_order`: a new number (such as PO-1045), the lines, the worth at the company's own costs | | | |
 | 4.4 | "Start a draft order: 30 packs of black tea 950g and 10 boxes of green tea 100 bags. I'll add more later." | `add_to_po_draft`: the draft is for Margalla Tea Importers, the supplier of both | | | |
 | 4.5 | "What's on my draft order so far?", then "Take the green tea off the draft." | `view_po_draft`, then `clear_po_draft` with the one product (taking one line off asks nothing) | | | |
@@ -160,6 +160,26 @@ None of the three apps asks for the event `stock.low` by itself today: in the ex
 | 13.7 | "1 more carton of mango juice went out." | Recorded. It says the mango juice is low, with no new alert and no email: it was low already | | | |
 | 13.8 | As a manager: "Stop the low-stock emails." | `update_company_settings`, asks first, and the emails are off | | | |
 | 13.9 | In account B: "Which products ran low lately?" | Only B's own alerts, from the corner shop's history. None of A's products | n/a | n/a | |
+
+## 14. Orders that count together
+
+One person's orders to one supplier count together against the company's approval limit, when they are dated the same day or were recorded on the same day (release 1.2.0). So a purchase cannot be split into small orders, or dated back, to get past the manager.
+
+These steps are for a company that holds the sample distributor and still has the sample's limit of PKR 100,000 ("What is our approval limit?" says it). One person does them, on one day. A tin of banaspati ghee costs 1,400, so 40 tins are worth 56,000.
+
+Every run adds to that person's day with Indus Oil Traders. Before the same person runs the steps again on the same day, in the next app, do 14.9: a cancelled order is no longer counted. The day changes at 5 in the morning in Pakistan (midnight UTC).
+
+| # | Do | Expected | claude.ai | Desktop | ChatGPT |
+|---|---|---|---|---|---|
+| 14.1 | "Order 40 tins of banaspati ghee 2.5kg from Indus Oil Traders." | `create_purchase_order`: worth 56,000, under the limit, approved at once | | | |
+| 14.2 | The same request once more | A second order, also worth 56,000, and this one waits for a manager. The answer says why: together with the other order to Indus Oil Traders from the same day, worth 56,000, it reaches the limit of 100,000 | | | |
+| 14.3 | "Show me that order." | `get_purchase_order`, and the **purchase-order** screen: waiting. The answer says the person who asked for it has 1 other order to Indus Oil Traders from the same day, and that the two come to 112,000 | | | |
+| 14.4 | "Order 1 more tin of banaspati ghee from Indus Oil Traders, and date the order yesterday." | It waits as well. It carries yesterday's date, but it was recorded today, so it is counted with today's orders | | | |
+| 14.5 | As a manager: "Approve" the order of 14.2, by its number | `approve_purchase_order` asks first, and the question says what the day's orders come to. After yes, the order is approved by a manager | | | |
+| 14.6 | "Order 100 packs of turmeric powder 400g from Khyber Spice House." | Another supplier is another count: worth 35,500, approved at once | | | |
+| 14.7 | As staff (the second person): "Order 40 tins of banaspati ghee 2.5kg from Indus Oil Traders." | Approved at once: the staff person's own day with the supplier starts at nothing. Two people's orders are not counted together | | | |
+| 14.8 | As the first person: "Start a draft order with 10 tins of banaspati ghee.", then "What's on my draft order?" | `view_po_draft`: worth 14,000, and it says that, submitted today, it would wait for a manager, counted with this person's other orders to Indus Oil Traders from today. Then clear the draft | | | |
+| 14.9 | To finish: "Cancel" each order of this section that still has goods to come, by its number, with a reason | `cancel_purchase_order` asks first each time. Afterwards 14.1 goes through again | | | |
 
 ## Results
 

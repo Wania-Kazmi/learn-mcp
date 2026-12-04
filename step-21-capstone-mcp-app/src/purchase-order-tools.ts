@@ -36,6 +36,7 @@ import { type DateRange, PERIODS, addDays, asDay, describeRange, isRealDay, rang
 import {
   ORDER_STATUSES,
   type OrderStatus,
+  type OrdersTogether,
   type PurchaseOrder as StoredOrder,
   STATUS_MEANINGS,
   approvePurchaseOrder,
@@ -43,6 +44,7 @@ import {
   createPurchaseOrder,
   listPurchaseOrders,
   noSuchOrder,
+  ordersBeside,
   poName,
   purchaseOrderByNumber,
   whyNotApprove,
@@ -53,7 +55,7 @@ import { type Settings, money, settingsFromDatabase } from "./settings";
 import type { TenantContext } from "./tenant";
 import { runTool, runWriteTool } from "./tool-call";
 import { MOST_LINES, MOST_MOVEMENT_NOTE_CHARACTERS, MOST_ORDER_NOTE_CHARACTERS, choices, dayInput, limitInputWithoutUsual, onlyTakes, partOfName, personsWords, plainTextInput, poNumberInput, poNumberOf, productInput, unitsInput, whenInputs } from "./tool-inputs";
-import { MAY_OR_MAY_NOT_BE_RECORDED, changedPurchaseOrderSchema, foundPurchaseOrderSchema, ordersPageSchema } from "./widget-contract";
+import { MAY_OR_MAY_NOT_BE_RECORDED, ORDERS_COUNT_TOGETHER, changedPurchaseOrderSchema, foundPurchaseOrderSchema, ordersPageSchema } from "./widget-contract";
 import { screenUri } from "./widgets";
 
 const count = (value: number) => value.toLocaleString("en-US");
@@ -68,6 +70,23 @@ function whatTheyCan(order: StoredOrder, tenant: TenantContext) {
     cancel: whyNotCancel(order, { userId: tenant.userId, manager: isManager(tenant) }) === null,
     receive: order.status === "ordered" || order.status === "part_received",
   };
+}
+
+/** "1 other order", "3 other orders". */
+const othersInWords = (together: OrdersTogether): string => `${together.orders} other ${together.orders === 1 ? "order" : "orders"}`;
+
+/** Nothing beside an order: for an order that is not waiting, where the question does not come up. */
+const NOTHING_BESIDE: OrdersTogether = { orders: 0, worth: 0 };
+
+/**
+ * For an order that waits: what the person who asked for it has asked the
+ * same supplier for besides it on the same day, and what the day comes to.
+ * It is what the limit counted, so it is what a manager decides on. Null
+ * when there is nothing beside it.
+ */
+export function besideInWords(order: StoredOrder, together: OrdersTogether, settings: Settings | null): string | null {
+  if (order.status !== "waiting" || together.orders === 0) return null;
+  return `The person who asked for it has ${othersInWords(together)} to ${order.supplier} from the same day, worth ${money(together.worth, settings)}: with this one they come to ${money(order.worth + together.worth, settings)}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -185,7 +204,11 @@ function registerGetOrder(server: McpServer, tenant: TenantContext): void {
     (input) =>
       runTool("get_purchase_order", tenant, async () => {
         const poNumber = poNumberOf(input.po_number);
-        const { stored, settings } = await forTenant(tenant, async (db) => ({ stored: await purchaseOrderByNumber(db, tenant.orgId, poNumber), settings: await settingsFromDatabase(db, tenant.orgId) }));
+        // For an order that waits, also what was counted together with it: a manager decides on the day's total.
+        const { stored, settings, beside } = await forTenant(tenant, async (db) => {
+          const found = await purchaseOrderByNumber(db, tenant.orgId, poNumber);
+          return { stored: found, settings: await settingsFromDatabase(db, tenant.orgId), beside: found?.status === "waiting" ? await ordersBeside(db, tenant.orgId, poNumber) : NOTHING_BESIDE };
+        });
         const currency = settings?.currency ?? null;
         if (!stored) return result(noSuchOrder(poNumber), { order: null, currency, can: { approve: false, cancel: false, receive: false } });
 
@@ -196,7 +219,8 @@ function registerGetOrder(server: McpServer, tenant: TenantContext): void {
           ...(can.receive ? ["When its goods arrive, receive_delivery records them."] : []),
           ...(can.cancel ? ["You can cancel it with cancel_purchase_order."] : []),
         ];
-        return withAudit(result([...describeOrder(order, settings), ...next].join("\n"), { order, currency, can }), { target: order.po_number });
+        const counted = besideInWords(stored, beside, settings);
+        return withAudit(result([...describeOrder(order, settings), ...(counted ? [`${counted} ${ORDERS_COUNT_TOGETHER}`] : []), ...next].join("\n"), { order, currency, can }), { target: order.po_number });
       }),
   );
 }
@@ -212,13 +236,21 @@ export const ORDER_NOT_CONFIRMED = `The database did not confirm that the order 
 /** The order was saved, and the server then failed while writing its answer. It must never be said of a saved order that "nothing was saved". */
 export const orderRecordedButNotShown = (poNumber: number): string => `${poName(poNumber)} was recorded, but the server failed while writing its answer. Do not record it again. get_purchase_order shows it.`;
 
-/** The words that say how a new order stands, and what happens next. */
-export function afterCreating(order: StoredOrder, settings: Settings | null): string {
+/**
+ * The words that say how a new order stands, and what happens next. `together`
+ * is what the same person has asked the same supplier for besides it, on the
+ * same day: the limit counted the order with those.
+ */
+export function afterCreating(order: StoredOrder, settings: Settings | null, together: OrdersTogether = NOTHING_BESIDE): string {
   if (order.status === "waiting") {
     const limit = settings?.approvalThreshold ?? null;
-    return limit === null
-      ? "It now waits for a manager's approval: your company has set no limit, so every order does. Nothing can arrive on it until a manager approves it with approve_purchase_order."
-      : `It now waits for a manager's approval, because it is worth ${money(limit, settings)} or more, your company's limit. Nothing can arrive on it until a manager approves it with approve_purchase_order.`;
+    const next = "Nothing can arrive on it until a manager approves it with approve_purchase_order.";
+    if (limit === null) return `It now waits for a manager's approval: your company has set no limit, so every order does. ${next}`;
+    // Under the limit by itself, and at or over it with the person's other orders to this supplier of the same day.
+    if (order.worth < limit && together.orders > 0) {
+      return `It now waits for a manager's approval: together with your ${together.orders === 1 ? "other order" : othersInWords(together)} to ${order.supplier} from the same day, worth ${money(together.worth, settings)}, it reaches your company's limit of ${money(limit, settings)}. ${ORDERS_COUNT_TOGETHER} ${next}`;
+    }
+    return `It now waits for a manager's approval, because it is worth ${money(limit, settings)} or more, your company's limit. ${next}`;
   }
   return `It was approved at once: it is worth less than your company's limit of ${money(order.approval?.limit ?? 0, settings)}. When the goods arrive, receive_delivery records them.`;
 }
@@ -231,7 +263,7 @@ function registerCreateOrder(server: McpServer, tenant: TenantContext): void {
     {
       title: "Record a purchase order",
       description:
-        "Record one new purchase order of the signed-in user's company, for one supplier, with one line for each product. Name the supplier by its full name and each product by its code or its full name. The server gives the order the next number, copies each product's cost onto its line, and decides whether it needs a manager: an order worth less than the company's own limit is approved at once, and any other order waits for a manager's approval. Neither a cost nor an approval can be sent. One order holds one supplier's products: the server refuses a product that is bought from somebody else. Its answer warns when the order is under the supplier's minimum, or when some of the goods are already on their way. Use it only when the user asked for the order: open_reorder_form shows what it is time to order.",
+        "Record one new purchase order of the signed-in user's company, for one supplier, with one line for each product. Name the supplier by its full name and each product by its code or its full name. The server gives the order the next number, copies each product's cost onto its line, and decides whether it needs a manager: an order worth less than the company's own limit is approved at once, and any other order waits for a manager's approval. The same person's orders to the same supplier that are dated the same day, or were recorded on the same day, count together against that limit, so a purchase cannot be split into small orders or dated back to get under it. Neither a cost nor an approval can be sent. One order holds one supplier's products: the server refuses a product that is bought from somebody else. Its answer warns when the order is under the supplier's minimum, or when some of the goods are already on their way. Use it only when the user asked for the order: open_reorder_form shows what it is time to order.",
       inputSchema: z.strictObject(
         {
           supplier: plainTextInput("supplier", 80).describe("The supplier's full name exactly, such as Ravi Rice Mills. Capitals do not matter. list_suppliers shows them."),
@@ -278,7 +310,7 @@ function registerCreateOrder(server: McpServer, tenant: TenantContext): void {
 
           recordedAs = outcome.order.po_number;
           const order = orderAsShown(outcome.order, await namesOfPeople(tenant));
-          const text = [`Recorded purchase order ${order.po_number}.`, ...describeOrder(order, settings, false), afterCreating(outcome.order, settings), ...outcome.warnings.map((warning) => `Worth knowing: ${warning}`)];
+          const text = [`Recorded purchase order ${order.po_number}.`, ...describeOrder(order, settings, false), afterCreating(outcome.order, settings, outcome.together), ...outcome.warnings.map((warning) => `Worth knowing: ${warning}`)];
           return withAudit(result(text.join("\n"), { order, currency: settings?.currency ?? null, warnings: outcome.warnings }), { target: order.po_number });
         },
         (error) => (recordedAs !== null ? orderRecordedButNotShown(recordedAs) : error instanceof SaveNotConfirmed ? ORDER_NOT_CONFIRMED : didNotAnswer(error) ? ORDER_NOT_RECORDED_IN_TIME : ORDER_NOT_RECORDED),
@@ -323,11 +355,17 @@ function registerApproveOrder(server: McpServer, tenant: TenantContext): void {
           const refusal = refusalUnlessManager(tenant, "approve its purchase orders");
           if (refusal) return refusal;
 
-          const { stored, settings } = await forTenant(tenant, async (db) => ({ stored: await purchaseOrderByNumber(db, tenant.orgId, poNumber), settings: await settingsFromDatabase(db, tenant.orgId) }));
+          const { stored, settings, beside } = await forTenant(tenant, async (db) => {
+            const found = await purchaseOrderByNumber(db, tenant.orgId, poNumber);
+            return { stored: found, settings: await settingsFromDatabase(db, tenant.orgId), beside: found?.status === "waiting" ? await ordersBeside(db, tenant.orgId, poNumber) : NOTHING_BESIDE };
+          });
           if (!stored) return refused(noSuchOrder(poNumber), "changed");
           const why = whyNotApprove(stored);
           if (why) return errorResult(why);
           const nameOf = await namesOfPeople(tenant);
+          // What the limit counted together with this order: the manager says yes to the day's total, not to one piece of it.
+          const counted = besideInWords(stored, beside, settings);
+          const withIt = counted ? ` ${counted}` : "";
 
           const decision = await confirmFirst(
             ctx,
@@ -335,7 +373,7 @@ function registerApproveOrder(server: McpServer, tenant: TenantContext): void {
             {
               tool: "approve_purchase_order",
               args: input,
-              whatHappens: `This approves ${poName(poNumber)} for ${stored.supplier}, asked for by ${named(nameOf(stored.requested_by))}: ${linesInWords(stored)}, worth ${money(stored.worth, settings)}. Its goods may then arrive.`,
+              whatHappens: `This approves ${poName(poNumber)} for ${stored.supplier}, asked for by ${named(nameOf(stored.requested_by))}: ${linesInWords(stored)}, worth ${money(stored.worth, settings)}.${withIt} Its goods may then arrive.`,
               word: poName(poNumber),
               wordIs: "the order's number",
             },

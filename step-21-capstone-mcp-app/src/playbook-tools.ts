@@ -32,6 +32,7 @@ import {
 import { PLAYBOOK_SKILL, playbookLines } from "./playbook-skill";
 import { CHANGES_WHAT_WAS_THERE, READS_ONLY, errorResult, result } from "./results";
 import { type Settings, money, settingsFromDatabase } from "./settings";
+import { ORDERS_COUNT_TOGETHER } from "./widget-contract";
 import { REVIEW_SKILL, reviewSteps } from "./skill-files";
 import { skillUri } from "./skills";
 import type { TenantContext } from "./tenant";
@@ -59,7 +60,7 @@ export function approvalLine(settings: Settings | null): string {
   const limit = settings?.approvalThreshold ?? null;
   return limit === null
     ? "Approval, as the server applies it: every purchase order waits for a manager's approval (the company has set no limit). No playbook line changes this."
-    : `Approval, as the server applies it: a purchase order worth ${money(limit, settings)} or more waits for a manager's approval, and one worth less is approved at once. No playbook line changes this.`;
+    : `Approval, as the server applies it: a purchase order worth ${money(limit, settings)} or more waits for a manager's approval, and one worth less is approved at once. ${ORDERS_COUNT_TOGETHER} No playbook line changes this.`;
 }
 
 /** Sending it again sets the same lines, so trying again is safe whatever went wrong. */

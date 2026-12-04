@@ -2,6 +2,25 @@
 
 What changed in each release of Stockroom Inventory, newest first. The number is the one the server tells chat apps when they connect (`src/release.ts`). How a release goes out is in [RELEASES.md](RELEASES.md).
 
+## 1.2.0
+
+One person's orders to one supplier on one day now count together against the company's approval limit. In the interview the client was asked about one of his staff making three small orders to the same supplier on the same day, each under the limit and together over it, and said that together they must stay under it (`CLIENT.md`, question 11). Until this release the limit looked at one order at a time, so a purchase could be split into pieces that each went through.
+
+**What is new**
+
+- **The limit counts the day's orders together.** An order is approved at once only while it, together with the same person's other orders to the same supplier from the same day, is worth less than the company's limit. The order that takes the day's total to the limit waits for a manager, and so does every order after it. "The same day" is the day an order is dated or the day it was recorded, so dating an order back does not get it past the limit. A cancelled order is not counted. An order that waits is, and so is one a manager approved.
+- **The answer says why.** `create_purchase_order` and `submit_po_draft` say when an order waits because of the day's total, with how many other orders it was counted with and what they are worth. `view_po_draft` says, before the draft is submitted, whether it would wait once today's orders are counted.
+- **The manager sees the day's total.** For an order that waits, `get_purchase_order` shows what was counted with it, and `approve_purchase_order` puts it into the question it asks before it approves.
+
+**What else changed**
+
+- The rule is said in the description of `create_purchase_order`, in the settings as `get_company_settings` shows them, in the approval line of the playbook and of `open_reorder_form`, and in the hint on the reorder form.
+- Nothing is taken back: an order that was approved at once stays approved when a later order takes the day over the limit. Orders made before this release count like any others.
+- No new tool, input, table or migration. The rule is in the one statement that approves an order (`src/purchase-orders.ts`), in the order's own transaction, under the company's lock, so two orders sent at the same moment cannot both go through.
+- The eval's runner approves the order it makes for a delivery when the day's total makes that order wait, as the company's manager.
+
+**What it does not do:** orders by two different people, or on two different days, are not counted together.
+
 ## 1.1.1
 
 A fix to what the server says about low-stock emails while it has no sender address. It was found on staging right after 1.1.0 went out: with a company's emails turned on, the answer to a stock change said "The company's managers are being emailed", though the server could send none. The alert in `list_stock_alerts` already said so; the answer before it did not.

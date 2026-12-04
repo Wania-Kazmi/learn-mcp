@@ -346,6 +346,20 @@ export const INSERT_ORDER_LINES_SQL = `
   )
   select count(*)::int as lines from added`;
 
+/** The day (UTC) on which an order was recorded, whatever day it is dated. */
+const recordedOn = (order: string) => `(${order}.created_at at time zone 'UTC')::date`;
+
+/**
+ * OF ONE DAY. Two orders are of one day when they are DATED the same day, or
+ * were RECORDED on the same day (UTC). Both, because the day an order is
+ * dated is typed in (an order may be dated up to a year back): by the date
+ * alone, a second order dated yesterday would not count with the first. The
+ * day it was recorded is the database's own clock, which nobody types in.
+ * The two names are aliases written here in the code, never anything a tool
+ * was sent.
+ */
+const ofOneDay = (a: string, b: string) => `(${a}.ordered_on = ${b}.ordered_on or ${recordedOn(a)} = ${recordedOn(b)})`;
+
 /**
  * THE COMPANY'S OWN LIMIT, APPLIED BY THE DATABASE. Approves the order at
  * once when it is worth less than the amount in the company's settings, and
@@ -356,6 +370,15 @@ export const INSERT_ORDER_LINES_SQL = `
  *
  * A company with no settings, or with no limit in them, has no row that
  * fits, and the order waits for a manager.
+ *
+ * ORDERS COUNT TOGETHER (release 1.2.0). What is compared with the limit is
+ * not this order alone. It is everything the same person has asked the same
+ * supplier for on the same day, this order included, cancelled orders aside
+ * (see OF_ONE_DAY below for what "the same day" is). So a purchase cannot be
+ * split into small orders that each pass: the order that takes the day's
+ * total to the limit waits, and so does every one after it. The total is
+ * read under the company's lock, in the order's own transaction, so two
+ * orders made at the same moment cannot both slip under.
  */
 export const APPROVE_UNDER_LIMIT_SQL = `
   update purchase_orders o
@@ -363,8 +386,53 @@ export const APPROVE_UNDER_LIMIT_SQL = `
   from company_settings settings
   where o.org_id = $1 and o.po_number = $2::int and settings.org_id = o.org_id
     and o.approved_at is null and o.cancelled_at is null
-    and (select sum(l.quantity * l.unit_cost) from purchase_order_lines l where l.org_id = o.org_id and l.po_number = o.po_number) < settings.approval_threshold
+    and (select coalesce(sum(l.quantity * l.unit_cost), 0)
+           from purchase_orders same
+           join purchase_order_lines l on l.org_id = same.org_id and l.po_number = same.po_number
+          where same.org_id = o.org_id and same.requested_by = o.requested_by and same.supplier_id = o.supplier_id
+            and same.cancelled_at is null and ${ofOneDay("same", "o")}) < settings.approval_threshold
   returning o.po_number`;
+
+/**
+ * What else the person who asked for order $2 has asked the same supplier
+ * for on the same day, cancelled orders aside: how many orders, and what
+ * they are worth. For the words that say why an order waits.
+ */
+export const ORDERS_BESIDE_SQL = `
+  select count(distinct same.po_number)::int as orders, coalesce(sum(l.quantity * l.unit_cost), 0)::float8 as worth
+  from purchase_orders o
+  join purchase_orders same on same.org_id = o.org_id and same.requested_by = o.requested_by and same.supplier_id = o.supplier_id
+                           and same.cancelled_at is null and same.po_number <> o.po_number and ${ofOneDay("same", "o")}
+  join purchase_order_lines l on l.org_id = same.org_id and l.po_number = same.po_number
+  where o.org_id = $1 and o.po_number = $2::int`;
+
+/**
+ * What one person ($2) has asked one supplier (by its name, $3) for that an
+ * order dated $4 and recorded now would be counted together with, cancelled
+ * orders aside. For a draft, which is no order yet.
+ */
+export const ORDERS_OF_THE_DAY_SQL = `
+  select count(distinct o.po_number)::int as orders, coalesce(sum(l.quantity * l.unit_cost), 0)::float8 as worth
+  from purchase_orders o
+  join suppliers s on s.org_id = o.org_id and s.supplier_id = o.supplier_id
+  join purchase_order_lines l on l.org_id = o.org_id and l.po_number = o.po_number
+  where o.org_id = $1 and o.requested_by = $2::text and lower(s.name) = lower($3::text) and o.cancelled_at is null
+    and (o.ordered_on = $4::date or ${recordedOn("o")} = (now() at time zone 'UTC')::date)`;
+
+/** A person's other orders to one supplier on one day: how many, and what they are worth. */
+export type OrdersTogether = { orders: number; worth: number };
+
+const togetherOf = (row: Record<string, unknown> | undefined): OrdersTogether => ({ orders: Number(row?.orders ?? 0), worth: Number(row?.worth ?? 0) });
+
+/** What the person who asked for an order has asked the same supplier for besides it, on the same day. */
+export async function ordersBeside(db: Database, orgId: string, poNumber: number): Promise<OrdersTogether> {
+  return togetherOf((await db(ORDERS_BESIDE_SQL, [orgId, poNumber])).rows[0]);
+}
+
+/** What a person has asked a supplier for on a day, for a draft that would be counted together with it. */
+export async function ordersOfTheDay(db: Database, orgId: string, userId: string, supplier: string, day: string): Promise<OrdersTogether> {
+  return togetherOf((await db(ORDERS_OF_THE_DAY_SQL, [orgId, userId, supplier, day])).rows[0]);
+}
 
 /** The other orders that still have units to come of the products on one order ($2), for a warning. */
 export const ALSO_ON_ORDER_SQL = `
@@ -405,7 +473,15 @@ export type NewPurchaseOrder = {
  * `recordedBefore` is true when the order was not written by this call: the
  * same draft had been recorded already, by an earlier try.
  */
-export type OrderOutcome = { order: PurchaseOrder; warnings: string[]; recordedBefore?: true } | { problem: string };
+export type OrderOutcome =
+  | {
+      order: PurchaseOrder;
+      warnings: string[];
+      /** The same person's other orders to this supplier on this day, which the limit counted together with this one. */
+      together: OrdersTogether;
+      recordedBefore?: true;
+    }
+  | { problem: string };
 
 const amount = (value: number): string => value.toLocaleString("en-US");
 
@@ -444,7 +520,7 @@ export async function createPurchaseOrder(db: Database, orgId: string, userId: s
     const earlier = (await db(ORDER_OF_DRAFT_SQL, [orgId, submissionKey])).rows[0];
     if (!earlier) return null;
     const found = await orderInside(db, orgId, Number(earlier.po_number));
-    return found ? { order: shown(found), warnings: [], recordedBefore: true } : null;
+    return found ? { order: shown(found), warnings: [], together: await ordersBeside(db, orgId, found.po_number), recordedBefore: true } : null;
   };
   const before = await recordedFromDraft();
   if (before) return before;
@@ -490,12 +566,13 @@ export async function createPurchaseOrder(db: Database, orgId: string, userId: s
   // Every line must have found its product. If one did not, stop: throwing here undoes the order as well.
   if (!Number.isInteger(poNumber) || Number(written?.lines) !== lines.length) throw new ServerFault("A purchase order could not be written whole.");
 
-  // 4. The company's own limit, applied by the database.
+  // 4. The company's own limit, applied by the database, to this order together with the person's other orders
+  //    to this supplier on this day.
   await db(APPROVE_UNDER_LIMIT_SQL, [orgId, poNumber]);
 
   const made = await orderInside(db, orgId, poNumber);
   if (!made) throw new ServerFault("A purchase order that was written could not be read back.");
-  return { order: shown(made), warnings: await warningsFor(db, orgId, made) };
+  return { order: shown(made), warnings: await warningsFor(db, orgId, made), together: await ordersBeside(db, orgId, poNumber) };
 }
 
 // ---------------------------------------------------------------------------
@@ -689,6 +766,8 @@ export const PURCHASE_ORDER_QUERIES = {
   ORDER_OF_DRAFT_SQL,
   INSERT_ORDER_SQL,
   INSERT_ORDER_LINES_SQL,
+  ORDERS_BESIDE_SQL,
+  ORDERS_OF_THE_DAY_SQL,
   APPROVE_UNDER_LIMIT_SQL,
   ALSO_ON_ORDER_SQL,
   APPROVE_ORDER_SQL,

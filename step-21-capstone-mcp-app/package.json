@@ -1,6 +1,6 @@
 {
   "name": "learn-mcp-step-21",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Stockroom Inventory: stock and purchasing for small distributors and shops, run from Claude or ChatGPT. A remote MCP server on Cloudflare Workers with Neon Postgres, row-level security for every company, five screens, each company's own reorder rules as a skill, and self-serve plans.",

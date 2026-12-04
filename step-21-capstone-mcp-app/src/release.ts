@@ -10,4 +10,4 @@
 // tool renamed or removed, an answer's shape changed); the second with
 // something new that breaks nothing (a new tool, a new screen); the third
 // with a fix only.
-export const RELEASE = "1.1.1";
+export const RELEASE = "1.2.0";

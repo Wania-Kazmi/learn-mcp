@@ -8,6 +8,8 @@
 
 **Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. **Both servers were on 1.1.0 on 2026-12-05, and answer as 1.1.1 since later that day:** after I told Claude to complete everything, it deployed staging, ran the checks there (all passed, the eval 27 of 27), and then deployed production. **No email is sent yet:** the server has no sender address, because my Cloudflare account has no domain onboarded for sending. Until it has, alerts are recorded and listed, and each says that email is not set up. **Release 1.1.1** is a fix to the words around that (below): I committed it, and Claude deployed it to staging, checked it there, and then deployed it to production.
 
+**Release 1.2.0 (2026-12-05): orders that count together.** My classmate said in the interview that three small orders to one supplier on one day must stay under the approval limit together (question 11). The server looked at one order at a time. I decided to fix that, and Claude built it: one person's orders to one supplier count together against the limit, when they are dated the same day or were recorded on the same day. The order that takes the day's total to the limit waits for a manager, and its answer says why. **It is built and checked on my computer, and not live yet:** it goes to staging, and then to production, after I commit it.
+
 ## Screenshots
 
 On 5 December 2026, on the production server (release 1.0.0), with requests from [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md), in a company that holds the sample distributor.
@@ -78,12 +80,17 @@ Each was asked with options in the design interview, in plan mode.
   - **An alert is recorded when a product becomes low,** not while it stays low: one event for each product, and one email for each stock change.
   - **The email is off until a manager turns it on,** and the question before it names who will be mailed.
   - **The email is tried once, after the stock change is saved,** and at most 20 of a company's stock changes are mailed in a day. The alert itself is never lost.
+- **Changed after the interview: orders that count together.** I asked my client about one of his boys making three small orders to the same supplier on the same day, each under the limit and together over it. He said they must stay under the limit together (`CLIENT.md`, question 11). The server looked at one order at a time, so it disagreed with him: it was the question the review had left for me (below). My decision: fix it, so that the server counts them together, as he said. Built on 2026-12-05 as release 1.2.0. These are Claude's choices in it, which I still have to look at:
+  - **Whose orders count together:** one person's, to one supplier. Two people's orders to the same supplier are not counted together.
+  - **Which day:** orders dated the same day, and also orders recorded on the same day. Both, because the date of an order can be typed in: by the date alone, a second order dated yesterday would go through.
+  - **What is counted:** every order that was not cancelled, also one that waits and one a manager approved. So once a person's day with a supplier reaches the limit, every further order needs a manager's yes.
+  - **Nothing is taken back.** An order that went through stays approved when a later one takes the day over the limit. The later one waits, and the manager sees the day's total before approving it.
 
 My classmate's interview checks these choices. If it disagrees with one, I change the choice and say so here.
 
 ### Choices Claude made while I was away
 
-On 2026-12-04 I told Claude to go on with the recommended option wherever it would have asked me. These are the choices it made. I still have to look at each, and change what I disagree with.
+On 2026-12-04 I told Claude to go on with the recommended option wherever it would have asked me. These are the choices it made. I looked at each on 2026-12-05 and kept all 14.
 
 1. **Pushing the CI file deploys nothing.** The two deploy jobs run only when I set the repository variable `STEP_21_DEPLOYS` to `on`, after the GitHub environments and their secrets exist.
 2. **One Stripe sandbox for staging and production,** each with its own webhook endpoint and signing secret. A real launch would give production its own Stripe account.
@@ -110,9 +117,9 @@ On 2026-12-04 I told Claude to go on with the recommended option wherever it wou
     - **`npm run plan -- use-up` now asks for views this server has** (it still asked for the sales server's, and could spend nothing).
     - An unused package (`@modelcontextprotocol/ext-tasks`) is gone, and comments that still named the sales server's files are corrected.
 13. **The eval gives the same answer however often it ran before.** Run a second time on the same company, the delivery case failed: the model looked at the order first, saw the delivery was recorded already, and rightly recorded nothing. So before the four cases that would find an earlier run's traces, the runner now puts the company right through the server's own tools (a new order for the delivery, the lead time set back, the rule taken out, the tins put in). The manual sheet is unchanged.
-14. **What the review found and Claude did not change,** because each is a decision about the product: see "Known limits" (the limit is per order; a repeated call; what a count shows) and the question for me below.
+14. **What the review found and Claude did not change,** because each is a decision about the product: see "Known limits" (a repeated call; what a count shows) and the question for me below (the limit looked at one order at a time, until release 1.2.0).
 
-**One question the review leaves for me.** The approval limit looks at one order. A person can split a purchase into several orders, each under the limit, and each is approved at once. Should an order also wait when it, together with the same person's other orders from the same supplier on the same day that needed no approval, reaches the limit? Claude recommends yes, as the next release, after I ask my classmate how they would want it (question 11 of the interview).
+**One question the review left for me, now answered.** The approval limit looked at one order. A person could split a purchase into several orders, each under the limit, and each was approved at once. Should an order also wait when it reaches the limit together with the same person's other orders to the same supplier on the same day? Claude recommended yes, after I ask my classmate how he would want it. I asked him (question 11 of the interview), he said the orders must stay under the limit together, and release 1.2.0 does it (see "My decisions").
 
 ## The extras, and why
 
@@ -193,7 +200,7 @@ Roles are Better Auth's: owner and admin are the **manager**, member is **staff*
 - **Nothing recorded is deleted or changed.** The server's database user has no right to delete anywhere, and can only add movements and their lines. A mistake is corrected by a new movement, so the history stays honest.
 - **A company's stock changes one at a time.** One lock per company opens every stock and purchase-order write. So stock cannot go below zero, a delivery cannot exceed what is still open, and of two approvals at once only one wins.
 - **A delivery is recorded once,** by the supplier's delivery note on its order.
-- **The approval limit cannot be talked around.** The cost of an order is copied from the product, never taken as input. An order worth the company's limit or more waits for a manager. Below it, it is approved at once and marked as under the limit. With no limit set, every order waits.
+- **The approval limit cannot be talked around.** The cost of an order is copied from the product, never taken as input. An order worth the company's limit or more waits for a manager. Below it, it is approved at once and marked as under the limit. With no limit set, every order waits. Since release 1.2.0, what is measured is not the order alone: it is the order together with the same person's other orders to the same supplier from the same day (dated that day, or recorded that day), so a purchase cannot be split into small orders, or dated back, to get under the limit. The sum is made by the database, in the statement that approves the order, under the company's lock.
 - **Each company numbers its own rows** (orders from PO-1001), so a number says nothing about another company.
 - **An alert is the record of a moment,** written in the stock change's own transaction, so it exists exactly when its change does. Only what became of its email is ever changed, and the server's database user may change nothing else of it.
 
@@ -248,8 +255,8 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 ## Tenant isolation
 
 - **Two sample companies:** a grocery distributor (15 products, 5 suppliers, 26 weeks of history) and a corner shop (10 products, 3 suppliers, 8 weeks). `npm run db:seed -- <company id> --sample distributor|retailer` gives a company one of them.
-- **The cross-tenant suite** (`tests/tenancy/`, 128 tests) runs two companies that hold the same numbers in the same tables, and tries every route from one to the other: every tool, guessed names and numbers, a company sent as input, a changed token, a cursor made for somebody else, the screens, the skills, the drafts, the plans, the audit log, and, since release 1.1.0, the low-stock alerts, their event and their email.
-- **`test/data-matrix.test.ts`** (39 tests) checks every statement the server sends for the company as its first value, and that the queries are right by themselves, with row-level security out of the way.
+- **The cross-tenant suite** (`tests/tenancy/`, 129 tests) runs two companies that hold the same numbers in the same tables, and tries every route from one to the other: every tool, guessed names and numbers, a company sent as input, a changed token, a cursor made for somebody else, the screens, the skills, the drafts, the plans, the audit log, since release 1.1.0 the low-stock alerts, their event and their email, and since release 1.2.0 one person who belongs to both companies and orders in each: each company counts only its own orders against its own limit.
+- **`test/data-matrix.test.ts`** (40 tests) checks every statement the server sends for the company as its first value, and that the queries are right by themselves, with row-level security out of the way.
 - **On a real server:** `npm run check:isolation` passed against the Worker on my computer and the Neon branch `step-21-dev`, and then against staging (2026-12-04), 61 of 61 each time. It runs against staging before every production release.
 
 How each place gets its company is in `TENANCY.md`; the threat model, with a test for each of its 16 risks, is in `SECURITY.md`.
@@ -318,6 +325,14 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 
 Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a domain; the alerts in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13); and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
 
+**Release 1.2.0, orders that count together, on my computer (2026-12-05, by Claude):**
+
+- **Tests:** 890 pass, in 62 files, 18 more than before: the order that takes a person's day with a supplier to the limit waits, and so does every order after it; a day's total of exactly the limit; one person and one supplier only; a cancelled order; an order that waits and one a manager approved; an order dated back; an order dated like an earlier one; what a draft would be counted with; what the answer, the manager's question and the draft say; one person who belongs to two companies; and the count with row-level security out of the way.
+- **The architecture check:** all 6 rules hold. **The type check** and **both bundles** pass.
+- **Planted bugs:** 33, one at a time in a copy. All 33 were caught by a test. Among them: the limit looking at one order again, a colleague's orders counted, another company's orders counted (which shows only without row-level security), only the date counting (so that dating an order back gets it through), a cancelled order counted, and the manager asked without the day's total. Reading the catches showed one new test that could not fail for its own reason: two orders made at the same moment, in a test database that has one connection. It was taken out, and the check below does that job.
+- **End to end, the real bundled Worker** (`wrangler dev`) against `step-21-dev`: 19 checks, all passing. A new person and company with the sample; two orders of 56,000 to one supplier, the second waiting, with the reason in its answer; the manager's question holding the day's total; one more tin that waits after the manager's yes; a tin dated a week back that waits too; another supplier's order going through; a draft that says it would wait; and four orders of 50,000 sent at the same moment, of which exactly one went through.
+- **One thing it found that is not about this release.** Right after a company is given the sample (26 weeks of history at once), the database's statistics do not know the company yet, and it plans the stock queries badly. On my computer, far from the database, `list_stock` and `open_reorder_form` were then refused as too slow ("the database did not answer in time"). After the database refreshed its statistics (`ANALYZE`, which changes no data) they answered. The seed script could do that refresh itself; it has not been changed.
+
 ## Evaluation results
 
 The eval set is 27 requests a stockroom worker or a manager might type (`evals/tool-selection.json`), each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. The release floor is 25 of 27, and a single confirmation that the model sends by itself fails the whole run.
@@ -330,7 +345,7 @@ Until release 1.1.0 the set had 25 cases and a floor of 23: the runs in the tabl
 | Automated, through Claude Code, 2026-12-04, by Claude | staging, Neon branch `step-21-staging` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging.md`), about 1.18 dollars of plan usage at API prices |
 | Automated, through Claude Code, in CI ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269)), 2026-12-04 | staging | `claude-opus-5-5` | **24 of 25**, above the floor of 23, about 1.15 dollars of plan usage. "Order from one supplier" failed, for the eval's own reason (below). Its results are the run's artifact `eval-results-staging` |
 | Automated, through Claude Code, 2026-12-05, by Claude, release 1.1.0 | staging | `claude-opus-5-5` | **27 of 27**, the two new cases among them (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging-1.1.0.md`; its name carries the day in UTC), about 1.26 dollars of plan usage at API prices |
-| By hand in claude.ai | production | | not run yet (mine): `evals/manual-pass.md` |
+| By hand in claude.ai, 2026-12-05, by me | production, a test company with the sample reset first | | **15 of 18**: cases 1 to 18, one new chat each; 1, 11 and 15 failed (`evals/manual-pass.md`). Cases 19 to 27 not run yet |
 | By hand in Claude Desktop | production | | not run yet (mine) |
 | By hand in ChatGPT | production | | not run yet (mine) |
 
@@ -347,7 +362,7 @@ The automated run is not the Claude API's MCP connector that the step names: I h
 1. Add the server's address as a connector in Claude or ChatGPT, and sign up. The first person is the company's manager.
 2. In the chat, add the suppliers and then the products ("Add a supplier ...", "Add a new product ..."): `save_supplier` and `save_product`.
 3. Count the shelf once and say what is there: `record_stock_count` is how opening stock goes in, up to 100 products at a time.
-4. Set the currency and the approval limit: `update_company_settings`. Until a limit is set, every order waits for a manager.
+4. Set the currency and the approval limit: `update_company_settings`. Until a limit is set, every order waits for a manager. One person's orders to one supplier on one day count together against the limit.
 5. Write the company's reorder rules, its words for stock and its sign-off steps: `update_company_playbook`.
 6. Invite the others by email address, as staff or as managers: `invite_member` gives a link to send them.
 7. To be told when stock runs low: a manager says "Send me a message when a product runs low", and `update_company_settings` turns the low-stock emails on, after naming who will be mailed.
@@ -372,7 +387,10 @@ The automated run is not the Claude API's MCP connector that the step names: I h
 - **On Cloudflare's Free plan the email reaches only addresses I have added** to the Cloudflare account, each confirmed by its owner. A manager whose address is not there gets no email, and the alert says the addresses are not verified yet. And until the server has a sender address (`ALERT_EMAIL_FROM`, on a domain of mine), it sends no email at all.
 - **The alert goes by email, not by WhatsApp,** which my client asked for. And nothing tells anybody that an order is late.
 - **The event `stock.low` is delivered by poll only.** Neither Claude nor ChatGPT polls it today, so in both the alerts are read with `list_stock_alerts`.
-- **The approval limit is per order.** Several orders, each under the limit, are each approved at once. The order list and the audit log show who asked for what, but nothing stops it yet (see the question for me above).
+- **Orders count together for one person, one supplier and one day only** (release 1.2.0). Two people who each order from the same supplier on the same day are not counted together, and neither is an order of today with one of tomorrow. The order list and the audit log show who asked for what.
+- **An order that went through stays approved** when a later order takes that person's day over the limit. Only the later order waits.
+- **The day is counted in UTC.** For a shop in Pakistan a new day starts at 5 in the morning.
+- **The reorder form does not know the person's other orders of the day.** For an order under the limit its hint says it would be approved at once "unless your other orders to this supplier from the same day take it to the limit". The server decides when the order is recorded, and the answer says how it stands.
 - **Goods out, a correction and an order made in one call can be recorded twice** when the answer to the call is lost and the model sends it again. A delivery (by its delivery note) and an order made from a draft (by the draft's key) are recorded once. A doubled entry shows in the movement list, and a correction puts it right.
 - **A company past its month's units still sees the books' figures of the products it counts,** because recording never stops and a count shows the differences before it asks.
 - **The two-call confirmation cannot see the person.** In a chat app without forms, the server cannot tell whether the model asked before it sent the confirmation back. The audit log records how each yes came.
@@ -420,7 +438,9 @@ A **unit** is one call: 1 for most, 2 for the reorder form, 8 for a dashboard. E
 - **Email:** the low-stock emails go through Cloudflare Email Service. On the Free plan they cost nothing, and reach only addresses verified in the Cloudflare account. On Workers Paid, which the $5 above already is, 3,000 emails a month are included, and more cost $0.35 per 1,000. A shop with a handful of products running low in a day sends far fewer, so email adds nothing to a plan's price.
 - So **one Pro customer covers the hosting**, and each one after that is margin. Free stays inside the free plans' allowances for many companies at once.
 
-For a client who wants a server of their own instead of a seat on Stockroom's, the hosting is theirs (about $20 a month), and my work is a one-time setup and a monthly fee for looking after it. I will set those after the interview, from what the client says a stock-out costs them (question 24 in `CLIENT.md`).
+**After the interview: the prices stay.** My client said that never running out of his ten best sellers would be worth about $100 a month to him ("$100 would be fine", `CLIENT.md`, question 24). His shop is himself and 3 to 4 boys. At about twenty questions or entries each a day that is some 3,000 units a month, inside Pro. So Pro, at $29, costs him less than a third of what he named, and Team's $99 is about what he named, for a business several times the size of his. Nothing he said asks for a lower price, and a higher one would leave less room for the work I would sell on top of the software. My decision (2026-12-05): keep $29 and $99.
+
+The plans are the price of the software. The work I would sell first, and its price, is in "Required reading" below. For a client who wants a server of their own instead of a seat on Stockroom's, the hosting is theirs (about $20 a month), and my work is a one-time setup and a monthly fee for looking after it. I have not set those two prices yet.
 
 Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Neon pricing](https://neon.com/pricing), [Stripe pricing](https://stripe.com/pricing), [Cloudflare Email Service pricing](https://developers.cloudflare.com/email-service/platform/pricing/) (read 2026-12-04).
 
@@ -447,31 +467,27 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 1. **My classmate:** the interview is done (2026-12-04). Still to come: the demo, and his five acceptance tests (`CLIENT.md`). Test 4, a message when stock is low, needs release 1.1.0 live, and him to agree that the message is an email.
 2. **Low-stock alerts (releases 1.1.0 and 1.1.1):** live on staging and production since 2026-12-05. Still mine:
-   - commit what Claude wrote down about the 1.1.1 release (the changelog and these notes);
    - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM` for both environments, my address and my classmate's added as destination addresses, and a new deploy. Until then no email is sent, and each alert says so;
    - try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13). My own company on production got its sample before this release, so it has no alerts from the sample's history: its list starts with the first product I make low.
-3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
-4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-5. The two video links below, the tag `step-21-done`, and the form. (The required-reading paragraph and the reflection are written.)
-
-## Videos
-
-- **Demo video (up to three minutes):** *(mine: the link goes here)*
-- **Project defence (up to ten minutes):** *(mine: the link goes here)*
+3. **Orders that count together (release 1.2.0):** commit it, so that Claude can deploy it to staging, check it there, and then deploy it to production. Then look at Claude's four choices in it ("My decisions"), try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 14), and show my classmate his own rule at the demo: two orders to one supplier that pass 1 lac together, and the second one waiting for him.
+4. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+5. **The demo video** (three minutes) and **the project defence** (ten minutes).
+6. The video links, the tag `step-21-done`, and the form. (The required-reading paragraph and the reflection are written.)
 
 ## Required reading: what I would sell first
 
 From [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/) and the three pages after it.
 
-I would sell a **weekly reorder pack** to **small grocery shops** like my client's: 300 to 500 products, 8 to 10 suppliers, and the stock kept in a notebook and an Excel sheet. Each week the shop gets one finished piece of work: a checked list of what to order, from whom and how much, with the purchase orders written and waiting for the owner's yes. An AI Worker does the review with this server's tools and the shop's own reorder rules, and I check the pack and answer for it before it goes to the owner. **The price is $25 for each pack**, about $100 a month for one shop, which is the amount my client said would be fine (`CLIENT.md`, question 24). I would not charge by the hour or by the seat. The shop pays for an order list it can trust, and compares the price with what running out costs it. My client's words for that cost: "So many customer came for it but I didn't have it, so obviously I lost those customer."
+The first service I would sell is a full shelf, not an app. I would sell it to small marts like Zohan's: 300 to 500 products, 8 to 10 suppliers, and the stock kept in a notebook and an Excel sheet. The result they pay for is simple: their ten best sellers never run out just because nobody noticed. Whenever they ask, Claude or ChatGPT shows what to reorder from each supplier, from the stock on the shelf and each product's reorder level. I would check that list myself every week, and answer for it. The price is Rs 15,000 a month, about Rs 500 a day for a shelf that stays full. That is about half of the $100 a month Zohan said it would be worth to him. If a best seller runs out because the list missed it (not because the supplier had none, as with Epival), that month is free. The first month is a free trial. After it the shop pays month to month, or Rs 40,000 for three months paid up front.
 
 | | |
 |---|---|
-| **The service** | A weekly reorder pack: what to order, from whom and how much, with the purchase orders ready to approve |
-| **To whom** | Small grocery shops in Pakistan, the owner who decides what to buy |
-| **Price per result** | $25 for each pack, about $100 a month for one shop |
-| **Who does the work** | An AI Worker, on this server. I check each pack and answer for it |
-| **What it costs me** | The hosting, about $20 a month for all shops together (see "The price"), and my time to check each pack |
+| **The service** | A full shelf: the shop's ten best sellers never run out just because nobody noticed |
+| **To whom** | Small marts like Zohan's: 300 to 500 products, 8 to 10 suppliers, the stock in a notebook and an Excel sheet |
+| **Price per result** | Rs 15,000 for a month of a full shelf. A month in which a best seller runs out because the list missed it is free |
+| **Terms** | The first month is a free trial. After it, month to month, or Rs 40,000 for three months paid up front |
+| **Who does the work** | Claude or ChatGPT, with this server's tools, the stock on the shelf and each product's reorder level. I check the list every week and answer for it |
+| **What it costs me** | The hosting, about $20 a month for all shops together (see "The price"), and my time to check each shop's list |
 
 ## Reflection
 
