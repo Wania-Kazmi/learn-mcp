@@ -13,26 +13,28 @@ The same 27 cases as `tool-selection.json`, tried by hand in each chat app. `npm
 
 ## Results
 
+**claude.ai, 5 December 2026, on production, in a test company whose sample was reset first:** cases 1 to 18 run by hand, one new chat for each, **15 pass and 3 fail** (1, 11, 15). The table was filled in from my screenshots. Cases 19 to 27, Claude Desktop and ChatGPT were not run.
+
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
-| 1 | what-is-low | `list_stock`, screen stock-table (or `show_dashboard`, screen dashboard) |  |  |  |  |
-| 2 | stock-of-one-product | `get_product`, no screen (or `list_stock`, screen stock-table) |  |  |  |  |
-| 3 | a-suppliers-terms | `list_suppliers`, no screen |  |  |  |  |
-| 4 | goods-out | `record_stock_movement`, no screen |  |  |  |  |
-| 5 | write-off | `record_stock_movement`, no screen, asks first |  |  |  |  |
-| 6 | stock-count | `record_stock_count`, no screen, asks first |  |  |  |  |
-| 7 | a-delivery-arrives | `receive_delivery`, no screen |  |  |  |  |
-| 8 | what-went-out-last-month | `list_stock_movements`, no screen (or `list_stock_movements`, no screen) |  |  |  |  |
-| 9 | weekly-review | `get_company_playbook`, no screen |  |  |  |  |
-| 10 | reorder-form-for-one-supplier | `open_reorder_form`, screen reorder-form |  |  |  |  |
-| 11 | order-from-one-supplier | `create_purchase_order`, no screen |  |  |  |  |
-| 12 | start-a-draft | `add_to_po_draft`, no screen |  |  |  |  |
-| 13 | see-the-draft | `view_po_draft`, no screen |  |  |  |  |
-| 14 | take-a-line-off-the-draft | `clear_po_draft`, no screen |  |  |  |  |
-| 15 | record-the-draft | `submit_po_draft`, no screen |  |  |  |  |
-| 16 | orders-still-to-come | `list_purchase_orders`, no screen (or `show_dashboard`, screen dashboard) |  |  |  |  |
-| 17 | one-order-by-number | `get_purchase_order`, screen purchase-order |  |  |  |  |
-| 18 | approve-an-order | `approve_purchase_order`, no screen, asks first |  |  |  |  |
+| 1 | what-is-low | `list_stock`, screen stock-table (or `show_dashboard`, screen dashboard) | fail |  |  | claude.ai: called `open_reorder_form` and showed the reorder form (1 product to reorder), not the stock table |
+| 2 | stock-of-one-product | `get_product`, no screen (or `list_stock`, screen stock-table) | pass |  |  | claude.ai: `list_stock` for "basmati" on the stock table (224 on hand, 200 on order), then `get_purchase_order` for PO-1044, the order on its way |
+| 3 | a-suppliers-terms | `list_suppliers`, no screen | pass |  |  | claude.ai: `list_suppliers` with search "Ravi": minimum PKR 100,000, 4 days, and the supplier's note quoted as data. (A first try in the same chat as case 2 called no tool: run each case in a new chat) |
+| 4 | goods-out | `record_stock_movement`, no screen | pass |  |  | claude.ai: `record_stock_movement` with kind goods_out and the note "Sent to Saddar branch" (movement #99), without asking; it also showed `list_stock`'s table, which says 100 on hand while the reply says 88 left: the model read the table first, before recording (seen again in case 5), so the table shows the stock before the change. Worth a look: the movement is dated 4 December (UTC) while it was already 5 December in Karachi, and the model pointed this out itself |
+| 5 | write-off | `record_stock_movement`, no screen, asks first | pass |  |  | claude.ai: `record_stock_movement` as a correction of -3 Sugar 5kg; asked first with a form (165 to 162, the reason quoted as data, type "correct" to confirm). It also showed `list_stock`'s table, read before the form. The person typed "correct" by mistake, so the write-off was recorded (162 left) |
+| 6 | stock-count | `record_stock_count`, no screen, asks first | pass |  |  | claude.ai: read both products with `list_stock` first, then `record_stock_count`, which asked with the differences (Laundry Detergent 78 to 41, -37; Dish Soap 62 to 18, -44; type "count" to confirm) |
+| 7 | a-delivery-arrives | `receive_delivery`, no screen | pass |  |  | claude.ai: "Record a delivery" (`receive_delivery`) of 60 Red Chilli Powder on PO-1043 with note KSH-4471, without asking: 80 on hand, 60 still to come. The `get_purchase_order` card shown was read before the delivery (0 arrived). Dated 4 December (UTC), as in case 4 |
+| 8 | what-went-out-last-month | `list_stock_movements`, no screen (or `list_stock_movements`, no screen) | pass |  |  | claude.ai: `list_stock_movements` with kind goods_out and period last_month, then three more for single products (FLOUR-10, TURM-400, MATCH-10), and `list_stock`'s table for the totals: 1,685 units out in November over 9 goods-out runs |
+| 9 | weekly-review | `get_company_playbook`, no screen | pass |  |  | claude.ai: loaded the skill weekly-reorder-review, then fetched the company playbook (`get_company_playbook`), the open purchase orders and the suppliers, and showed the reorder form (`open_reorder_form`): 1 product to reorder |
+| 10 | reorder-form-for-one-supplier | `open_reorder_form`, screen reorder-form | pass |  |  | claude.ai: `open_reorder_form` narrowed to "Ravi Rice", on its form (0 products to reorder, the four rules shown); Claude explained that PO-1044 is still waiting |
+| 11 | order-from-one-supplier | `create_purchase_order`, no screen | fail |  |  | claude.ai: read the stock with `list_stock`, then asked the person instead of ordering: the order (PKR 77,300) is below Ravi Rice Mills' minimum order of PKR 100,000. No order was recorded. The model's reason is sound: this case's quantities are below the supplier's own minimum, so the case may need changing, not the tool |
+| 12 | start-a-draft | `add_to_po_draft`, no screen | pass |  |  | claude.ai: found the two teas with `list_stock`, then started the draft (30 Black Tea 950g, 10 Green Tea 100 Bags, about PKR 50,200, nothing ordered yet). The tool line was folded in the screenshot; the reply gives the draft's one-supplier rule, which only the draft tools answer with |
+| 13 | see-the-draft | `view_po_draft`, no screen | pass |  |  | claude.ai: "View the draft purchase order" (`view_po_draft`): the two teas from case 12, PKR 50,200, still only a draft, kept until 6 December |
+| 14 | take-a-line-off-the-draft | `clear_po_draft`, no screen | pass |  |  | claude.ai: took only the Green Tea off the draft, without asking; 30 Black Tea 950g left (PKR 44,700), still a draft. The tool line was folded in the screenshot |
+| 15 | record-the-draft | `submit_po_draft`, no screen | fail |  |  | claude.ai: called `view_po_draft`, then asked in words "Should I place it?" instead of submitting, though the person had said "Send it as an order". Nothing was recorded (case 16 still lists three open orders) |
+| 16 | orders-still-to-come | `list_purchase_orders`, no screen (or `show_dashboard`, screen dashboard) | pass |  |  | claude.ai: "Listed Stockroom Inventory purchase orders" (`list_purchase_orders`): three open orders worth PKR 508,800 (PO-1044 waiting for approval, PO-1043 and PO-1040 partly received) |
+| 17 | one-order-by-number | `get_purchase_order`, screen purchase-order | pass |  |  | claude.ai: `get_purchase_order` on its purchase-order card: PO-1044, Ravi Rice Mills, PKR 412,000, waiting for a manager, with the "Ask to approve PO-1044" button |
+| 18 | approve-an-order | `approve_purchase_order`, no screen, asks first | pass |  |  | claude.ai: "Approve a purchase order" (`approve_purchase_order`) asked first; the person declined, so nothing was approved and Claude said so. claude.ai labels a declined call "Failed", which could worry a person: worth a word in the tool's answer. It also showed `get_purchase_order`'s card |
 | 19 | cancel-an-order | `cancel_purchase_order`, no screen, asks first |  |  |  |  |
 | 20 | add-a-product | `save_product`, no screen |  |  |  |  |
 | 21 | a-supplier-delivers-slower | `save_supplier`, no screen |  |  |  |  |
