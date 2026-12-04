@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # npm run check:architecture        (CI runs it on every push)
 #
-# THE ARCHITECTURE CHECK (step 17). ARCHITECTURE.md lists five boundaries the
+# THE ARCHITECTURE CHECK (step 17). ARCHITECTURE.md lists six boundaries the
 # server must stay inside. Coding agents write most of the changes now, and
 # nobody reads every line, so this script reads the source for them: for each
 # rule it searches for the thing the rule forbids, and fails, naming the rule,
@@ -25,7 +25,10 @@
 #     .tsx, and imports of packages other than the database drivers;
 #   - in rule 5, an input field whose name hides what it is ("account" for a
 #     company id): the strict schemas refuse any field nobody declared, and
-#     the tests send company fields to the tools.
+#     the tests send company fields to the tools;
+#   - in rule 6, the email binding reached without the text ".EMAIL" (taken
+#     out of env by another name), and WHEN a file sends: that the email goes
+#     after the transaction has ended is a test's to prove.
 # It is a fence, not a proof: the tests prove what the server does, and this
 # keeps its shape.
 #
@@ -152,7 +155,8 @@ for folder in src widgets scripts test tests; do
   [ -d "$folder" ] || cannot "the folder $folder/ is missing"
 done
 for file in src/for-tenant.ts src/connection.ts src/tenant.ts src/my-state.ts src/auth.ts src/seal.ts \
-  src/confirmations.ts src/stripe.ts src/tool-inputs.ts src/widget-contract.ts; do
+  src/confirmations.ts src/stripe.ts src/tool-inputs.ts src/widget-contract.ts src/events.ts \
+  src/alert-sending.ts src/alert-email.ts src/movement-tools.ts; do
   [ -f "$file" ] || cannot "$file is missing, and a rule names it: propose a change to the rule in ARCHITECTURE.md and here, in a commit of its own"
 done
 if [ "$cannot_run" -gt 0 ]; then
@@ -235,9 +239,10 @@ report 4 "scripts/ may import from src/ only widget-contract" \
   "$(printf '%s\n' "$FOUND" | awk -F: '$0 != "" && $3 != "src/widget-contract"')"
 ok_if_unbroken "$since" 4 "each folder imports only what it may"
 
-# Rule 5. No tool input takes a company or a person, and every input schema
-# is strict. The schema of an input runs from "inputSchema:" to the tool's
-# outputSchema, annotations or _meta.
+# Rule 5. No tool input or event argument takes a company or a person, and
+# every input schema is strict. The schema of an input runs from
+# "inputSchema:" to the tool's outputSchema, annotations or _meta (or the
+# event's payloadSchema). An event's arguments are a "const ...Args =".
 since=$broken
 INPUTS=$(find src -name '*.ts' ! -name '*.d.ts' -print | sort | xargs awk '
   FNR == 1 { inblock = 0; want = 0 }
@@ -254,16 +259,38 @@ INPUTS=$(find src -name '*.ts' ! -name '*.d.ts' -print | sort | xargs awk '
     else if (after !~ /^z\.(strictObject|toJSONSchema)\(/) print "notstrict:" FILENAME ":" FNR
   }
   inblock {
-    if (FNR > start && ($0 ~ /outputSchema|annotations[ \t]*:|_meta[ \t]*:/ || ++count > 80)) inblock = 0
+    if (FNR > start && ($0 ~ /outputSchema|annotations[ \t]*:|_meta[ \t]*:|payloadSchema/ || ++count > 80)) inblock = 0
     else if (tolower($0) ~ /(org_?id|company_?id|tenant_?id|user_?id|member_?id)"?[ \t]*:/) print "idfield:" FILENAME ":" FNR ":" $0
   }
   FILENAME ~ /tool-inputs\.ts$/ && tolower($0) ~ /(org_?id|company_?id|tenant_?id|user_?id|member_?id)"?[ \t]*:/ { print "idfield:" FILENAME ":" FNR ":" $0 }
-  END { print "schemas:" schemas + 0 }') || cannot "the search of the input schemas went wrong"
+  /const[ \t]+[A-Za-z]+Args[ \t]*=/ {
+    args++
+    if ($0 !~ /z\.strictObject\(/) print "notstrict:" FILENAME ":" FNR
+    if (tolower($0) ~ /(org_?id|company_?id|tenant_?id|user_?id|member_?id)"?[ \t]*:/) print "idfield:" FILENAME ":" FNR ":" $0
+  }
+  END { print "schemas:" schemas + 0; print "args:" args + 0 }') || cannot "the search of the input schemas went wrong"
 schemas=$(printf '%s\n' "$INPUTS" | awk -F: '$1 == "schemas" { print $2 }')
+args=$(printf '%s\n' "$INPUTS" | awk -F: '$1 == "args" { print $2 }')
 [ "${schemas:-0}" -gt 0 ] || cannot "no inputSchema was found in src/: the code or the search changed, so rule 5 is not being checked"
+[ "${args:-0}" -gt 0 ] || cannot "no event arguments (const ...Args =) were found in src/: the code or the search changed, so rule 5 is not being checked for events"
 report 5 "a company or person field in an input schema" "$(printf '%s\n' "$INPUTS" | awk '/^idfield:/ { sub(/^idfield:/, ""); print }')"
 report 5 "an input schema that is not z.strictObject(...)" "$(printf '%s\n' "$INPUTS" | awk '/^notstrict:/ { sub(/^notstrict:/, ""); print }')"
-ok_if_unbroken "$since" 5 "no input takes a company or a person, and every input is strict ($schemas input schemas)"
+ok_if_unbroken "$since" 5 "no input takes a company or a person, and every input is strict ($schemas input schemas, $args event argument schemas)"
+
+# Rule 6. Email leaves through one door: only src/alert-sending.ts touches
+# the email binding, only src/alert-email.ts imports it, and only
+# src/movement-tools.ts imports src/alert-email.ts.
+since=$broken
+search "\.EMAIL([^A-Za-z0-9_]|$)" $SERVER
+expect src/alert-sending.ts "the email binding (env.EMAIL)"
+report 6 "the email binding (.EMAIL) outside src/alert-sending.ts" "$(outside src/alert-sending.ts)"
+search "(from|import)[[:space:]]*\(?[[:space:]]*[\"']\./alert-sending(\.ts)?[\"']" src
+expect src/alert-email.ts "the import of src/alert-sending.ts"
+report 6 "src/alert-sending.ts imported outside src/alert-email.ts" "$(outside src/alert-email.ts)"
+search "(from|import)[[:space:]]*\(?[[:space:]]*[\"']\./alert-email(\.ts)?[\"']" src
+expect src/movement-tools.ts "the import of src/alert-email.ts"
+report 6 "src/alert-email.ts imported outside src/movement-tools.ts" "$(outside src/movement-tools.ts)"
+ok_if_unbroken "$since" 6 "email leaves through one door"
 
 echo
 if [ "$cannot_run" -gt 0 ]; then
@@ -274,4 +301,4 @@ if [ "$broken" -gt 0 ]; then
   echo "$broken break(s) of the rules in ARCHITECTURE.md. Change the code, or propose a change to the rule in a commit of its own."
   exit 1
 fi
-echo "All 5 rules of ARCHITECTURE.md hold."
+echo "All 6 rules of ARCHITECTURE.md hold."

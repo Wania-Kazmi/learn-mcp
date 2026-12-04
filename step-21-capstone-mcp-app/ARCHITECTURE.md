@@ -10,7 +10,12 @@ In step 21 the same code becomes a new product, Stockroom Inventory, and I appro
 - **Rule 4** lets `scripts/` import one file of `src/`, `widget-contract`. The other four it named belonged to search by meaning, which the product does not have.
 - **Rule 5** covers tool inputs only. The product has no events, so there are no event inputs.
 
-`npm run check:architecture` says whether the code keeps all five.
+Release 1.1.0 adds low-stock alerts: a `stock.low` event and an email to a company's managers. I approved two changes for it on 2026-12-04, again before the code they govern:
+
+- **Rule 5** covers an event's arguments again, as it did until step 20. The product has an event now.
+- **Rule 6** is new: email leaves through one door.
+
+`npm run check:architecture` says whether the code keeps all six.
 
 ## The shape
 
@@ -27,6 +32,7 @@ chat app ──/mcp──▶ src/index.ts             the front door: the token,
                    src/connection.ts         the database driver (pg) ──▶ Hyperdrive ──▶ Neon
 
    Durable Object:  src/my-state.ts          names from tenantObjectName (src/tenant.ts)
+   Email:           src/alert-email.ts       after a stock change is saved ──▶ src/alert-sending.ts ──▶ Cloudflare Email Service
    Screens:         widgets/   (they share only src/widget-contract.ts with the server)
    My computer:     scripts/   (the owner's database access lives here, never in src/)
 ```
@@ -80,14 +86,25 @@ No secret goes into a log, a tool result or a screen.
 
 **The check fails on:** any other relative import across these folders, naming the file and line.
 
-### 5. No tool input takes a company or a person
+### 5. No tool input or event argument takes a company or a person
 
 - No `inputSchema` in `src/` has a field named like `orgId`, `org_id`, `companyId`, `company_id`, `tenantId`, `userId`, `user_id` or `memberId`, and neither do the shared input pieces in `src/tool-inputs.ts`.
 - Every `inputSchema` is `z.strictObject(...)`: a field nobody declared is refused, not ignored.
+- The same holds for what a subscription to an event may ask for: each event's arguments are a `const ...Args = z.strictObject(...)` in `src/events.ts`, with no such field.
 
-**Why:** the company and the person come only from the verified token, through the tenant context (step 7). A model cannot send a company it was never given.
+**Why:** the company and the person come only from the verified token, through the tenant context (step 7). A model cannot send a company it was never given, and a chat app cannot subscribe to another company's events.
 
-**The check fails on:** such a field in an input schema; an input schema that is not strict.
+**The check fails on:** such a field in an input schema or in an event's arguments; an input schema or an event's arguments that are not strict.
+
+### 6. Email leaves through one door
+
+- Only `src/alert-sending.ts` touches the email binding (`env.EMAIL`).
+- Only `src/alert-email.ts` imports `src/alert-sending.ts`. It decides what an email says and who gets it: the company's managers at that moment, read from the sign-in database, never an address from a tool's input.
+- Only `src/movement-tools.ts` imports `src/alert-email.ts`, and it sends after its transaction has ended. The files that run inside a transaction (`src/alerts.ts`, `src/movements.ts` and the rest) never send.
+
+**Why:** an email reaches people outside the chat, and it cannot be taken back. One file that sends means one place decides what may be sent, to whom and how often. And a send inside a transaction would hold the company's lock while a mail server answers.
+
+**The check fails on:** `.EMAIL` outside `src/alert-sending.ts`; an import of `./alert-sending` outside `src/alert-email.ts`; an import of `./alert-email` outside `src/movement-tools.ts`.
 
 ## What the check cannot catch
 
