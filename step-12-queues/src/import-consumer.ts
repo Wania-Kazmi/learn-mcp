@@ -1,7 +1,7 @@
 // The background work of a bulk import: taking its messages off the queue.
 //
 // Cloudflare hands this Worker's queue() handler (see index.ts) a batch of
-// messages. Each message holds up to 50 rows of one import, and the tenant
+// messages. Each message holds up to 10 rows of one import, and the tenant
 // envelope of the request that started it (see import-queue.ts).
 //
 // FOR EACH MESSAGE:

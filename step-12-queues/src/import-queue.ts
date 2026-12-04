@@ -30,7 +30,8 @@ export const IMPORT_DEAD_LETTER_QUEUE = "learn-mcp-step-12-order-imports-dlq";
 export const IMPORT_RETRIES = 3;
 
 /**
- * One message: the envelope, the import, and up to 50 rows of its file.
+ * One message: the envelope, the import, and up to 10 rows of its file
+ * (ROWS_IN_A_MESSAGE in csv.ts).
  *
  * It is checked in full when it comes off the queue. A message with anything
  * more in it, or anything missing, is not acted on: nothing outside this

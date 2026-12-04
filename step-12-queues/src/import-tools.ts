@@ -2,7 +2,7 @@
 //
 //   bulk_import_orders   takes a CSV file of orders, checks it as a whole,
 //                        records the import, puts its rows on the queue in
-//                        messages of 50, and answers at once with the
+//                        messages of 10, and answers at once with the
 //                        import's id. The rows are imported in the
 //                        background (see import-consumer.ts).
 //   get_import_status    how far one of the caller's imports has got: rows
