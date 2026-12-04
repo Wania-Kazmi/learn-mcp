@@ -26,6 +26,7 @@ Each step's notes have the same parts:
 | 11 | [Per-user State with Durable Objects](step-11-durable-objects.md) | Explain what a Durable Object is and where state belongs, naming each object from verified ids, one draft becoming one order through a key, the exact per-person limit, and the alarm that cleans up |
 | 12 | [Background Imports with Queues](step-12-queues.md) | Explain why a queue, what a message carries and the Free plan's per-run budget, saving each row once under at-least-once delivery, bad rows and retries and the dead-letter queue, and checking the person's role again before every row |
 | 13 | [Durable Jobs with Cloudflare Workflows](step-13-cloudflare-workflows.md) | Explain when to use a Workflow instead of a queue, saved steps and retries, steps that only move a report forward, waiting for approval and checking rights again before publishing, and why the report is kept in Neon |
+| 14 | [Long-running Work with Tasks](step-14-tasks.md) | Explain the standard Tasks ticket vs our own status tool, a task as a Workflow run, asking first with `input_required`, who may check, answer and cancel, and what happens when a person is removed while their task waits |
 
 ## Study log
 
@@ -44,6 +45,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 11 | 5 lessons, decision cards 33–36, my reflection | Explained why a draft can't live in KV; traced a person's two drafts in two companies; explained how a second press after a lost answer finds the first order; explained why Cloudflare's built-in limiter isn't exact enough |
 | 4 Dec 2026 | 12 | 6 lessons, decision cards 37–40, my reflection | Explained why an import answers at once; worked out why a 50-row message breaks the Free plan's budget but passed locally; traced a message delivered twice; traced one bad row among 300; traced a removed admin's import being refused |
 | 4 Dec 2026 | 13 | 5 lessons, decision cards 41–45, my reflection | Explained why the report is a Workflow, not a queue; worked out which months are read again after a crash; explained why publishing twice is safe; traced a demoted approver's report being refused |
+| 4 Dec 2026 | 14 | 5 lessons, decision cards 46–49, my reflection | Compared our own status tool with the standard `tasks/get`; traced where a task's progress comes from; traced a colleague trying to answer for the asker; worked out who may cancel a report |
 
 ## Decision cards so far
 
@@ -94,3 +96,7 @@ Each step's notes have the same parts:
 | 43 | Every step only moves a report forward | 13 |
 | 44 | Both people's rights checked again before publishing | 13 |
 | 45 | The report saved in Neon | 13 |
+| 46 | The standard Tasks extension, with Step 13's tools as the fallback | 14 |
+| 47 | A task id is the Workflow run's id | 14 |
+| 48 | Ask first for more than 12 months; only the asker may answer | 14 |
+| 49 | Cancel stops the run; 50 reports a company a day | 14 |

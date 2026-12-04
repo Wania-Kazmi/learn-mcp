@@ -272,3 +272,13 @@ An independent review by another Claude model, in a separate session that could 
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** MCP Tasks are the standard ticket for long tasks. `tasks/get` is known by any Tasks app, while `get_report_status` is only known through its description. As of 1 December, the support matrix marks Claude web and Claude Code. One task is one workflow run, because the task id is the id of the workflow run, so the status comes from Neon + Cloudflare, not from memory. A bigger report of more than 12 months confirms first, and its task becomes `input_required`: a form, then `tasks/update`. Everyone in the same company can check (another company gets "Task not found"); only the person who initiated the task can answer; the person who initiated the task or an admin can cancel. If you remove a person while the task waits for their answer, the task will get cancelled immediately; a report that is already being made stops at its next step.
+
+**Hard:** Why are Tasks needed if Step 13 works? I understand that in Step 13 we had custom tools, and the model has to remember them to keep calling them, i.e. `get_report_status`. In Tasks we just track its progress once started, like a courier tracking number, and follow it until it's completed its task.
+
+**Next on my own:** The MCP Tasks docs (modelcontextprotocol.io/extensions/tasks).
+
+The full version, and every lesson I studied for this step: [study-notes/step-14-tasks.md](../study-notes/step-14-tasks.md)
