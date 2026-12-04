@@ -74,7 +74,9 @@
 // case's "before" (evals/tool-selection.json) puts the eval company right
 // first, through the server, as the eval user would (see prepare): it takes
 // the rule out again, makes a new order for the delivery to arrive on, puts
-// back the tins that "goods out" takes, or sets a lead time back. So a run
+// back the tins that "goods out" takes, sets a lead time back, or cancels the
+// order an earlier run of "order from one supplier" made, which a model that
+// looks first would rightly not make twice. So a run
 // gives the same answer however often it ran before. And Claude Code sometimes
 // begins a case before its link to the server is up: the model then has no
 // tools and calls nothing, so the case is started again, up to three times
@@ -90,7 +92,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callMcp, connect, environmentName, readDevVars, registerApp, serverOrStop } from "./staging.ts";
-import { CONNECT_TRIES, type EvalCase, type EvalSet, type PlaybookLines, type ToolCall, type Verdict, askAgain, grade, inPlaceOf, screenOf, withoutReorderRule } from "./tool-selection.ts";
+import { CONNECT_TRIES, type EvalCase, type EvalSet, MOST_ORDERS_CANCELLED_BEFORE_A_CASE, type PlaybookLines, type ToolCall, type Verdict, askAgain, grade, inPlaceOf, sameLines, screenOf, withoutReorderRule } from "./tool-selection.ts";
 
 /** Room for the model's thinking, its tool calls and the start of its answer. A case only needs the calls. */
 const MAX_TOKENS = 4000;
@@ -422,6 +424,36 @@ async function prepare(testCase: EvalCase): Promise<{ said?: string; testCase: E
       return { said: `made PO-${number} for ${fresh.supplier}, for the delivery to arrive on, in the place of PO-${fresh.in_place_of_order} and its delivery note`, testCase: inPlaceOf(testCase, number, note) };
     } catch (error) {
       throw new Error(`before the case, an order for the delivery could not be made: ${hide(error instanceof Error ? error.message : String(error))}`);
+    }
+  }
+  const same = testCase.before?.cancel_same_order;
+  if (same !== undefined) {
+    try {
+      // The orders an earlier run of this very case made are still open: this supplier, exactly these lines, nothing
+      // arrived. A model that looks before it orders finds one, and rightly does not order the same goods twice. So
+      // they are cancelled first. The list says how many products and units an order holds, which leaves few to open.
+      const units = same.lines.reduce((sum, line) => sum + line.quantity, 0);
+      const listed = await runnerCall("list_purchase_orders", { supplier: same.supplier, status: "open", limit: 50 });
+      if (listed.isError) throw new Error(wordsOf(listed.content).slice(0, 300));
+      const open = (listed.structuredContent?.orders ?? []) as { po_number: string; products: number; units: number; arrived: number }[];
+      const cancelled: string[] = [];
+      for (const candidate of open.filter((order) => order.arrived === 0 && order.products === same.lines.length && order.units === units)) {
+        if (cancelled.length === MOST_ORDERS_CANCELLED_BEFORE_A_CASE) break;
+        const found = await runnerCall("get_purchase_order", { po_number: candidate.po_number });
+        const order = found.structuredContent?.order as { lines?: { sku: string; ordered: number }[] } | null | undefined;
+        if (!order?.lines || !sameLines(order.lines, same.lines)) continue;
+        // Cancelling asks first. This client cannot show a form, so the server answers with a sealed confirmation,
+        // which the runner, as the eval user, sends back in a second call.
+        const input = { po_number: candidate.po_number, reason: "Made by an earlier run of the eval" };
+        const asked = await runnerCall("cancel_purchase_order", input);
+        const confirmation = asked.structuredContent?.confirmation;
+        const done = typeof confirmation === "string" ? await runnerCall("cancel_purchase_order", { ...input, confirmation }) : asked;
+        if (done.isError) throw new Error(wordsOf(done.content).slice(0, 300));
+        cancelled.push(candidate.po_number);
+      }
+      return cancelled.length === 0 ? { testCase } : { said: `cancelled ${cancelled.join(", ")}, the same order made by an earlier run of this case`, testCase };
+    } catch (error) {
+      throw new Error(`before the case, an earlier run's order could not be cancelled: ${hide(error instanceof Error ? error.message : String(error))}`);
     }
   }
   const putBack = testCase.before?.put_back;

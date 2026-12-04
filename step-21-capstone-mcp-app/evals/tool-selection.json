@@ -361,6 +361,21 @@
           ]
         },
         "widget": null
+      },
+      "before": {
+        "cancel_same_order": {
+          "supplier": "Ravi Rice Mills",
+          "lines": [
+            {
+              "sku": "FLOUR-10",
+              "quantity": 50
+            },
+            {
+              "sku": "DAAL-CH-1",
+              "quantity": 40
+            }
+          ]
+        }
       }
     },
     {

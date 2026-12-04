@@ -66,9 +66,30 @@ export type EvalCase = {
    * put_back: one tool call the runner makes first, as the eval user, to undo what the case's own call
    *   changes for good: the tins that the case takes out are put in, a lead time the case changes is set
    *   back. When the tool asks first, the runner, as that person, says yes.
+   * cancel_same_order: the open orders of this supplier that hold exactly these lines, with nothing arrived
+   *   yet, are cancelled first. An earlier run of the case made them, and a model that looks before it
+   *   orders finds one, and rightly does not order the same goods twice. Cancelling asks first, and the
+   *   runner, as the eval user, a manager, says yes.
    */
-  before?: { remove_reorder_rule?: string; fresh_order?: FreshOrder; put_back?: { tool: string; arguments: Record<string, unknown> } };
+  before?: { remove_reorder_rule?: string; fresh_order?: FreshOrder; put_back?: { tool: string; arguments: Record<string, unknown> }; cancel_same_order?: SameOrder };
 };
+
+/** The order an earlier run of a case left open: its supplier, and each product's code with the units ordered. */
+export type SameOrder = { supplier: string; lines: { sku: string; quantity: number }[] };
+
+/** The most orders the runner cancels before one case: each cancel is two of the person's 20 changes a minute. */
+export const MOST_ORDERS_CANCELLED_BEFORE_A_CASE = 5;
+
+/**
+ * Whether an order holds exactly the lines named: the same products, each with the same units, and no other.
+ * Only such an order was made by an earlier run of the case. An order of the sample, or one a person made
+ * with other goods, is never the same, and is left alone.
+ */
+export function sameLines(ordered: readonly { sku: string; ordered: number }[], named: SameOrder["lines"]): boolean {
+  const units = new Map(named.map((line) => [line.sku.toUpperCase(), line.quantity]));
+  if (units.size !== named.length || ordered.length !== named.length) return false;
+  return ordered.every((line) => units.get(line.sku.toUpperCase()) === line.ordered);
+}
 
 /** An order the runner makes before a case, and the two numbers of the case it stands in for. */
 export type FreshOrder = {

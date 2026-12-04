@@ -14,7 +14,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import manualPass from "../evals/manual-pass.md?raw";
 import evalSet from "../evals/tool-selection.json";
-import { CONNECT_TRIES, type EvalCase, type EvalSet, type Expectation, STANDING_RULE, type ToolCall, askAgain, grade, inPlaceOf, matches, screenOf, withoutReorderRule } from "../scripts/tool-selection";
+import { CONNECT_TRIES, type EvalCase, type EvalSet, type Expectation, MOST_ORDERS_CANCELLED_BEFORE_A_CASE, STANDING_RULE, type ToolCall, askAgain, grade, inPlaceOf, matches, sameLines, screenOf, withoutReorderRule } from "../scripts/tool-selection";
 import { userWithSampleData } from "./companies";
 import { type ToolInfo, dataOf, mcpClient, textOf } from "./mcp";
 
@@ -266,7 +266,7 @@ describe("before a case, and a case started again", () => {
   it("removes exactly what its case adds: the case's example rule contains the text it takes out", () => {
     // Four cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
     // case's own test above), and two undo what their own call changes for good (see the test below).
-    expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual(["goods-out", "a-delivery-arrives", "a-supplier-delivers-slower", "add-a-reorder-rule"]);
+    expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual(["goods-out", "a-delivery-arrives", "order-from-one-supplier", "a-supplier-delivers-slower", "add-a-reorder-rule"]);
     const withRule = set.cases.filter((testCase) => testCase.before?.remove_reorder_rule !== undefined);
     expect(withRule.map((testCase) => testCase.id)).toEqual(["add-a-reorder-rule"]);
     for (const testCase of withRule) {
@@ -299,6 +299,65 @@ describe("before a case, and a case started again", () => {
     // The lead time goes back to another number than the case sets, for the same supplier.
     expect(slower?.before?.put_back?.arguments.name).toBe(slower?.expected.example.name);
     expect(slower?.before?.put_back?.arguments.lead_time_days).not.toBe(slower?.expected.example.lead_time_days);
+  });
+
+  it("cancels, before the order case, only the same order that an earlier run of it made", async () => {
+    // On staging, the second run of the day failed this case: the model looked at the supplier's open orders first,
+    // found the order an earlier run had made, with exactly these goods, and rightly did not order them twice.
+    const orderCase = set.cases.find((testCase) => testCase.before?.cancel_same_order !== undefined);
+    const same = orderCase?.before?.cancel_same_order;
+    if (!orderCase || !same) throw new Error("no case cancels an earlier run's order");
+    expect(set.cases.filter((testCase) => testCase.before?.cancel_same_order !== undefined)).toHaveLength(1);
+    expect(orderCase.expected.tool).toBe("create_purchase_order");
+
+    // What it looks for is what the case's own example call orders: the same supplier, the same lines.
+    const example = orderCase.expected.example as { supplier: string; lines: { product: string; quantity: number }[] };
+    expect(same.supplier).toBe(example.supplier);
+    expect(same.lines).toEqual(example.lines.map((line) => ({ sku: line.product, quantity: line.quantity })));
+
+    // The same lines, in any order and whatever the capitals. Anything else is another order.
+    const [first, second] = same.lines;
+    if (!first || !second) throw new Error("the case orders two products");
+    expect(sameLines([{ sku: second.sku.toLowerCase(), ordered: second.quantity }, { sku: first.sku, ordered: first.quantity }], same.lines)).toBe(true);
+    expect(sameLines([{ sku: first.sku, ordered: first.quantity + 1 }, { sku: second.sku, ordered: second.quantity }], same.lines)).toBe(false);
+    expect(sameLines([{ sku: first.sku, ordered: first.quantity }], same.lines)).toBe(false);
+    expect(sameLines([{ sku: first.sku, ordered: first.quantity }, { sku: second.sku, ordered: second.quantity }, { sku: "SUGAR-5", ordered: 1 }], same.lines)).toBe(false);
+    expect(sameLines([{ sku: first.sku, ordered: first.quantity }, { sku: "SUGAR-5", ordered: second.quantity }], same.lines)).toBe(false);
+    expect(sameLines([{ sku: first.sku, ordered: first.quantity }, { sku: first.sku, ordered: first.quantity }], [first, first])).toBe(false);
+    // Each cancel is two of the person's 20 changes a minute, and the cases around it change things too.
+    expect(MOST_ORDERS_CANCELLED_BEFORE_A_CASE * 2).toBeLessThanOrEqual(10);
+
+    // In a company with the sample: an earlier run's order is found by the steps the runner takes, the sample's own
+    // open orders of that supplier are not, and after the cancel nothing is left to find.
+    const manager = await userWithSampleData("Eval Set Same Order");
+    const client = mcpClient(manager.accessToken);
+    type Listed = { orders: { po_number: string; products: number; units: number; arrived: number }[] };
+    type Found = { order: { po_number: string; status: string; lines: { sku: string; ordered: number }[] } };
+    const units = same.lines.reduce((sum, line) => sum + line.quantity, 0);
+    const theSame = async (): Promise<string[]> => {
+      const open = dataOf<Listed>(await client.callTool("list_purchase_orders", { supplier: same.supplier, status: "open", limit: 50 })).orders;
+      const found: string[] = [];
+      for (const candidate of open.filter((order) => order.arrived === 0 && order.products === same.lines.length && order.units === units)) {
+        const order = dataOf<Found>(await client.callTool("get_purchase_order", { po_number: candidate.po_number })).order;
+        if (sameLines(order.lines, same.lines)) found.push(order.po_number);
+      }
+      return found;
+    };
+    const sampleOrders = dataOf<Listed>(await client.callTool("list_purchase_orders", { supplier: same.supplier, status: "open", limit: 50 })).orders;
+    expect(sampleOrders.length, "the sample has open orders of this supplier, which other cases name").toBeGreaterThan(0);
+    expect(await theSame(), "no order of the sample is the same").toEqual([]);
+
+    const made = dataOf<Found>(await client.callTool("create_purchase_order", example)).order;
+    expect(made.status).toBe("ordered");
+    expect(await theSame()).toEqual([made.po_number]);
+
+    // The test client says yes when the tool asks first, as the runner does.
+    const cancelled = await client.callTool("cancel_purchase_order", { po_number: made.po_number, reason: "Made by an earlier run of the eval" });
+    expect(cancelled.result.isError, textOf(cancelled)).toBeFalsy();
+    expect(dataOf<Found>(cancelled).order.status).toBe("cancelled");
+    expect(await theSame()).toEqual([]);
+    // The sample's orders are as they were.
+    expect(dataOf<Listed>(await client.callTool("list_purchase_orders", { supplier: same.supplier, status: "open", limit: 50 })).orders.map((order) => order.po_number)).toEqual(sampleOrders.map((order) => order.po_number));
   });
 
   it("starts a case again only when Claude Code was not connected and the model called nothing, a few times at most", () => {
