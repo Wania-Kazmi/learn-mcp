@@ -29,6 +29,7 @@ Each step's notes have the same parts:
 | 14 | [Long-running Work with Tasks](step-14-tasks.md) | Explain the standard Tasks ticket vs our own status tool, a task as a Workflow run, asking first with `input_required`, who may check, answer and cancel, and what happens when a person is removed while their task waits |
 | 15 | [Events](step-15-events.md) | Explain events vs tools, the per-company event log, polling with a sealed cursor, webhooks with a challenge and signature, who may subscribe, and why an event is no permission to act |
 | 16 | [Security Hardening](step-16-security-hardening.md) | Explain a threat model (what's protected, who attacks, the ways in, ranked risks, each with a fix and a test), scopes vs roles, confirmations by a typed word with a sealed, once-only state, prompt injection through data and keeping a note inside its quotes, an add-only audit log, a weighted call limit, closed doors for batches and huge bodies, and why tests must state their own numbers |
+| 17 | [Testing, Evals and Observability](step-17-testing-and-observability.md) | Explain the five kinds of test and what each catches, one log line per tool call with ids only, the log line vs the audit log, traces and my own spans, the 30-case eval and its four checks, the architecture rules and their check, and the order of CI |
 
 ## Study log
 
@@ -50,6 +51,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 14 | 5 lessons, decision cards 46–49, my reflection | Compared our own status tool with the standard `tasks/get`; traced where a task's progress comes from; traced a colleague trying to answer for the asker; worked out who may cancel a report |
 | 4 Dec 2026 | 15 | 5 lessons, decision cards 50–53, my reflection | Compared a tool with an event; explained per-company line numbers; explained the webhook challenge; traced a member of another company trying to subscribe |
 | 4 Dec 2026 | 16 | 6 lessons, decision cards 54–58, my reflection | Explained why each risk needs a test, not only a fix; traced a member's app with admin scope being refused by the role; explained why the two-call yes is weaker than a form; traced a confirmation moved to another email; showed how a note breaks out of plain quotes; explained why the audit log is add-only; traced a batch sneaking a second call past the door; explained why a planted limit of 1,200 passed a test that read the code |
+| 4 Dec 2026 | 17 | 6 lessons, decision cards 59–63, my reflection | Chose the eval for a description gone wrong; told the log line's reader from the audit log's; explained why KV needs no span of its own; failed an eval case where the model says yes itself; explained why a rule and its code are committed apart; explained why the architecture check runs first |
 
 ## Decision cards so far
 
@@ -113,3 +115,8 @@ Each step's notes have the same parts:
 | 56 | The confirmation sealed to company, person, app, tool and arguments; 5 minutes, once | 16 |
 | 57 | An order note as the injection test case, marked as data and kept in its quotes | 16 |
 | 58 | An add-only audit log, a weighted call limit, batches and huge bodies refused | 16 |
+| 59 | Five kinds of test, mapped in `TESTING.md`; the cross-tenant suite as its own CI step | 17 |
+| 60 | One JSON log line per tool call, ids only; the door writes the SDK-answered calls | 17 |
+| 61 | Traces on for every request, own spans for Postgres, Workflow, Workers AI; no `recordException` | 17 |
+| 62 | 30 eval cases with an asks-first check, run through Claude Code; a CI check of the set | 17 |
+| 63 | Five architecture rules I decided, checked first in CI; a rule and its code never in one commit | 17 |
