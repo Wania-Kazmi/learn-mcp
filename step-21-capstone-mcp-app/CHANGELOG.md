@@ -21,6 +21,12 @@ One person's orders to one supplier on one day now count together against the co
 
 **What it does not do:** orders by two different people, or on two different days, are not counted together.
 
+**Staging, 2026-12-05:** deployed from commit `796d92d` as version `2dfd7762-799f-4d25-aa33-b2712542056d` (before it: `c50f50f1-5b4b-4161-91d6-e55cee0efc07`, release 1.1.1), and checked there: the smoke check, the cross-company check (74 of 74), the burst check (24 changes sent together answered in 1.0 seconds: 18 written, 6 over the limit, none waited), the eval (26 of 27, with a floor of 25), and the rule itself, end to end as a new company, in 19 checks. Among them: two orders of 56,000 to one supplier, of which the second waited and said why; the manager's question with the day's total in it; an order dated a week back, which waited too; and four orders of 50,000 sent at the same moment, of which exactly one went through.
+
+**Production, 2026-12-05:** deployed from the same commit as version `03b26393-41c6-437e-b475-f8239958c29a` (before it: `8b1b5a9d-1a49-4387-a348-a98708f26f04`, release 1.1.1). The smoke check passed there, signed in, and the server says release 1.2.0, with 32 tools and 5 screens.
+
+**The eval's one miss was the eval's own.** "Raise our approval limit to 150,000" was asked of a company whose limit was already 150,000: a step the runner takes before a later case had left it there since release 1.1.0. The model looked first and rightly changed nothing. The runner now sets the sample's limit of 100,000 before that case (`evals/tool-selection.json`), and the two settings cases, run again alone on staging, both passed. Nothing in the server changed for it.
+
 ## 1.1.1
 
 A fix to what the server says about low-stock emails while it has no sender address. It was found on staging right after 1.1.0 went out: with a company's emails turned on, the answer to a stock change said "The company's managers are being emailed", though the server could send none. The alert in `list_stock_alerts` already said so; the answer before it did not.

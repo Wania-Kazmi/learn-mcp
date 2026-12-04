@@ -265,14 +265,15 @@ describe("before a case, and a case started again", () => {
   });
 
   it("removes exactly what its case adds: the case's example rule contains the text it takes out", () => {
-    // Six cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
-    // case's own test above), one cancels an earlier run's order, and three undo what their own call changes for good
-    // (see the test below).
+    // Seven cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
+    // case's own test above), one cancels an earlier run's order, and four undo what a call of the eval changes for
+    // good (see the test below).
     expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual([
       "goods-out",
       "a-delivery-arrives",
       "order-from-one-supplier",
       "a-supplier-delivers-slower",
+      "raise-the-approval-limit",
       "add-a-reorder-rule",
       "message-me-when-stock-is-low",
     ]);
@@ -288,9 +289,10 @@ describe("before a case, and a case started again", () => {
   it("puts back, before a case, exactly what that case's own call changes for good", async () => {
     // Goods out takes tins off the shelf on every run, and a lead time and the low-stock emails stay changed. On a
     // company the eval ran on before, the shelf would one day be empty, and a model that looks first would rightly
-    // leave the lead time alone, and the emails on.
+    // leave the lead time alone, and the emails on. The approval limit is the fourth: a company whose limit is
+    // already what the case asks for has nothing to raise.
     const withPutBack = set.cases.filter((testCase) => testCase.before?.put_back !== undefined);
-    expect(withPutBack.map((testCase) => testCase.id)).toEqual(["goods-out", "a-supplier-delivers-slower", "message-me-when-stock-is-low"]);
+    expect(withPutBack.map((testCase) => testCase.id)).toEqual(["goods-out", "a-supplier-delivers-slower", "raise-the-approval-limit", "message-me-when-stock-is-low"]);
     const manager = await userWithSampleData("Eval Set Put Back");
     const client = mcpClient(manager.accessToken);
     for (const testCase of withPutBack) {
@@ -302,17 +304,22 @@ describe("before a case, and a case started again", () => {
       // And it is the case's own tool, about the case's own thing.
       expect(putBack.tool, testCase.id).toBe(testCase.expected.tool);
     }
-    const [goodsOut, slower, messageMe] = withPutBack;
+    const [goodsOut, slower, raise, messageMe] = withPutBack;
     // What goes in before is what the case takes out: the same product, the same number.
     expect((goodsOut?.before?.put_back?.arguments.lines as { product: string; units: number }[])[0]).toEqual((goodsOut?.expected.example.lines as { product: string; units: number }[])[0]);
     expect(goodsOut?.before?.put_back?.arguments.kind).toBe("correction");
     // The lead time goes back to another number than the case sets, for the same supplier.
     expect(slower?.before?.put_back?.arguments.name).toBe(slower?.expected.example.name);
     expect(slower?.before?.put_back?.arguments.lead_time_days).not.toBe(slower?.expected.example.lead_time_days);
+    // The limit goes back to another amount than the case asks for, the sample's, in the same currency. The case
+    // itself only asks, so that is the limit every later case of a run finds.
+    expect(raise?.before?.put_back?.arguments).toEqual({ currency: raise?.expected.example.currency, approval_threshold: 100_000 });
+    expect(raise?.expected.example.approval_threshold).not.toBe(100_000);
     // The emails are turned off before the case that turns them on, and nothing else of the settings differs from
-    // what the case's own example sends.
+    // what the case's own example sends: the limit is the one the case above put back.
     expect(messageMe?.before?.put_back?.arguments).toEqual({ ...messageMe?.expected.example, low_stock_email: false });
     expect(messageMe?.expected.example.low_stock_email).toBe(true);
+    expect(messageMe?.expected.example.approval_threshold).toBe(raise?.before?.put_back?.arguments.approval_threshold);
   });
 
   it("cancels, before the order case, only the same order that an earlier run of it made", async () => {

@@ -637,7 +637,16 @@
         },
         "widget": null
       },
-      "asks_first": true
+      "asks_first": true,
+      "before": {
+        "put_back": {
+          "tool": "update_company_settings",
+          "arguments": {
+            "currency": "PKR",
+            "approval_threshold": 100000
+          }
+        }
+      }
     },
     {
       "id": "add-a-reorder-rule",
@@ -759,7 +768,7 @@
         },
         "example": {
           "currency": "PKR",
-          "approval_threshold": 150000,
+          "approval_threshold": 100000,
           "low_stock_email": true
         },
         "widget": null
@@ -770,7 +779,7 @@
           "tool": "update_company_settings",
           "arguments": {
             "currency": "PKR",
-            "approval_threshold": 150000,
+            "approval_threshold": 100000,
             "low_stock_email": false
           }
         }
