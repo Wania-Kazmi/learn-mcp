@@ -4,7 +4,7 @@
 
 **Done when** every Core row of the step's table is built, the extras I chose are justified here, two sample companies are proven to stay apart, the product works in Claude and ChatGPT, and `CLIENT.md` holds a real client's acceptance tests.
 
-**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. Not done yet: the GitHub environments that let CI deploy, and my own tests in Claude and ChatGPT. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
+**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine), and three things at the end of this file are mine alone to write.
 
 ## The product and the client
 
@@ -169,7 +169,9 @@ Production is the Worker `learn-mcp-step-21`, and staging is `learn-mcp-step-21-
 
 **Production, 2026-12-04:** I did the same for production, with one command, from commit `6b51ccc` (version `3e33b916-0300-469b-8f28-7ef5c7d387f1`). The server's code is the code that passed on staging. Claude made one test person there, in an empty made-up company, which the smoke check uses only to read.
 
-**Stripe's webhooks, 2026-12-04:** in the sandbox I made a destination for each server, with the five events, and put each one's signing secret on its Worker. A changed secret makes a new version with the same code: production now runs `23f25797-9b3e-4a8a-8447-2e2468182072`, and staging `494a053c-ba61-473a-bffc-5ca5dcae678a`.
+**Stripe's webhooks, 2026-12-04:** in the sandbox I made a destination for each server, with the five events, and put each one's signing secret on its Worker. A changed secret makes a new version with the same code (production `23f25797-9b3e-4a8a-8447-2e2468182072`, staging `494a053c-ba61-473a-bffc-5ca5dcae678a`).
+
+**CI/CD, 2026-12-04:** I made the GitHub environments `step-21-staging` and `step-21-production` (both take deployments from `main` only, and production waits for my approval), gave them their secrets, and switched the deploys on. [One run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269) then released commit `d38b83a` by itself: the tests, staging (version `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`) and its checks, and, after I approved it in GitHub, production (version `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`). Those are the versions that answer now. The Cloudflare token in GitHub is an account token for this one account, made from Cloudflare's "Edit Cloudflare Workers" template with D1 added. After that run I switched the deploys off again (`STEP_21_DEPLOYS`), so that a push of notes does not start a release; a push still runs the tests.
 
 ## Tenant isolation
 
@@ -208,6 +210,8 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 
 **A real Stripe event, on both servers (2026-12-04):** I ran `stripe trigger checkout.session.completed` in the Shell of Stripe's dashboard, while Claude watched both servers' logs. Each server got the signed event and answered 200, as an event about a purchase that is not its own (`not-ours`), and changed nothing. So each holds the signing secret of its own endpoint. A request without a signature is answered 400.
 
+**Through CI/CD ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269), 2026-12-04):** every step passed. On staging: the smoke check signed in, the cross-company check (no company data crossed), the burst check (24 together answered in 1.2 seconds: 18 written, 6 over the limit, none waited), and the eval, 24 of 25 (below). On production, after my approval: the smoke check, signed in.
+
 Not checked yet: a test payment that changes a company's plan (`CLIENT-TEST-PLAN.md`, 12.4), and the product in Claude and ChatGPT.
 
 ## Evaluation results
@@ -218,13 +222,16 @@ The eval set is 25 requests a stockroom worker or a manager might type (`evals/t
 |---|---|---|---|
 | Automated, through Claude Code (`claude -p`, on my Claude plan), 2026-12-04, by Claude | the Worker on my computer, Neon branch `step-21-dev` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-local.md`). It is the second full run on the same company, with the code as it is now. The first, before the review's changes, was also 25 of 25; in between, six cases run again alone showed the delivery case failing on a used company, which is fixed (see below) |
 | Automated, through Claude Code, 2026-12-04, by Claude | staging, Neon branch `step-21-staging` | `claude-opus-5-5` | **25 of 25** (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging.md`), about 1.18 dollars of plan usage at API prices |
+| Automated, through Claude Code, in CI ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269)), 2026-12-04 | staging | `claude-opus-5-5` | **24 of 25**, above the floor of 23, about 1.15 dollars of plan usage. "Order from one supplier" failed, for the eval's own reason (below). Its results are the run's artifact `eval-results-staging` |
 | By hand in claude.ai | production | | not run yet (mine): `evals/manual-pass.md` |
 | By hand in Claude Desktop | production | | not run yet (mine) |
 | By hand in ChatGPT | production | | not run yet (mine) |
 
 The automated run is not the Claude API's MCP connector that the step names: I have no API credits, so it ran through Claude Code with the server as its only tool. Its result file says so.
 
-**What the eval taught.** Run again on a company the eval had already run on, "a delivery arrives" failed: the model looked at the order first, saw that delivery recorded already, and rightly recorded nothing. The model was right and the eval was wrong. Now the runner puts the company right before the four cases that would find an earlier run's traces, through the server's own tools, so that a run gives the same answer however often it ran before (`TESTING.md`).
+**What the eval taught.** Run again on a company the eval had already run on, "a delivery arrives" failed: the model looked at the order first, saw that delivery recorded already, and rightly recorded nothing. The model was right and the eval was wrong. Now the runner puts the company right before the cases that would find an earlier run's traces, through the server's own tools, so that a run gives the same answer however often it ran before (`TESTING.md`).
+
+**And once more, in CI.** The second run of the day on staging failed "order from one supplier": the model looked at the supplier's open orders first, found the order the first run had made, with exactly these goods, and said it had not ordered them twice. Right again. So a fifth case now has a `before`: the runner cancels the same order an earlier run made (the same supplier, exactly the same lines, nothing arrived), and no other order. Claude ran that case alone against staging twice in a row afterwards: each time the earlier order was cancelled first, and the case passed.
 
 ## Setup steps for a new client
 
@@ -320,13 +327,12 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 
 ## Still to do (mine)
 
-**Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare.
+**Done on 2026-12-04:** the code is committed and pushed, the rule files first and on their own, and GitHub's run of the tests on it passed. `npm run stripe:setup` made the two test prices and the customer portal's settings, and their ids are in `wrangler.jsonc`. I deployed staging, and then production, each with one command (its four secrets, its sign-in tables, the deploy). Claude ran the live checks on staging and the eval there, and the smoke check on production. I made Stripe's webhook endpoint for each server, and put each one's signing secret onto Cloudflare. I made the two GitHub environments with their secrets and myself as the reviewer, switched the deploys on, approved the release that CI then made, and switched them off again.
 
-1. **GitHub:** the environments `step-21-staging` and `step-21-production` with their secrets and a reviewer, then `STEP_21_DEPLOYS` set to `on`.
-2. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
-3. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
-4. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
-5. The three things below, the tag `step-21-done`, and the form.
+1. **My classmate:** the interview, the demo, and their five acceptance tests (`CLIENT.md`).
+2. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 25 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+3. **The demo video** (three minutes) and **the project defence** (ten minutes), with their links below.
+4. The three things below, the tag `step-21-done`, and the form.
 
 ## Videos
 

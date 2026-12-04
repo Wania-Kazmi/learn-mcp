@@ -29,4 +29,6 @@ The first release of Stockroom Inventory: stock and purchasing for small distrib
 
 **The webhooks' signing secrets, 2026-12-04:** set on both servers, which made a new version of each with the same code: production `23f25797-9b3e-4a8a-8447-2e2468182072`, staging `494a053c-ba61-473a-bffc-5ca5dcae678a`. A real test event from Stripe was then accepted by both.
 
+**Released through CI/CD, 2026-12-04:** [one run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269) took commit `d38b83a` through the tests, deployed it to staging as version `a45f23ba-0d8b-4acc-9e40-f48e03c4bcca`, checked it there, and, after approval, deployed it to production as version `b0d658c7-9aa2-489a-a4f3-cdb602bcb6fa`. These are the versions that answer now, with the same server code as before.
+
 Both environments use the two test-mode prices and the customer portal's settings that `npm run stripe:setup` made at Stripe on 2026-12-04. How a release goes out is in [PRODUCTION.md](PRODUCTION.md) and [RELEASES.md](RELEASES.md).
