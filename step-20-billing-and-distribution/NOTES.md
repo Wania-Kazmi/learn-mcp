@@ -30,7 +30,17 @@ On 5 December 2026, on the live server. Two accounts, two companies: one in Clau
 
 ![ChatGPT asked what plan we are on now: still the Free plan, 7 of 300 units used, 293 left](chatgpt-3.png)
 
-In both apps the company stayed on the Free plan: I did not make the test purchase by hand here, so the upgrade on Stripe's page is not in these pictures (see "Still to do").
+**The test purchase in Claude, on 5 December 2026.** Claude itself would not type the card into Stripe's form: payment happens only on Stripe's page, outside the chat. So I opened the checkout link and paid on Stripe's page myself, in test mode, with Stripe's test card `4242 4242 4242 4242`.
+
+**Claude: back from Stripe** (`claude-3.png`)
+
+![The server's own page after Stripe's checkout: Stockroom, Thank you. Your plan changes as soon as Stripe confirms the payment, usually within a minute. Go back to the chat and ask about your plan](claude-3.png)
+
+**Claude: get_my_plan after the test-mode upgrade** (`claude-4.png`)
+
+![Claude asked "I've paid. Show my plan". The screen of get_my_plan opens: Pro plan, paid and active, 10 of 5,000 units used, 4,990 left, bulk imports and sales reports included, and a button to upgrade to Team on Stripe](claude-4.png)
+
+The plan changed to Pro only after Stripe's signed event reached the webhook, not because the chat said so.
 
 ## Set up from step 19 (instruction 1)
 
@@ -119,7 +129,7 @@ Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pr
   - the smoke check passes;
   - the cross-company check: 50 of 50, including the rival's `get_my_plan`, which shows only its own company;
   - the tool-selection eval: 33 of 33; the dashboard eval: 20 of 20 (results in `evals/results/`, named `-20.0.0`).
-- **Not seen live yet:** a real Stripe event through the webhook. My test purchase (11.4) is the first.
+- **A real Stripe event through the webhook,** first seen on 2026-12-05: my test purchase in Claude (11.4) moved the company from Free to Pro (see "Screenshots").
 
 ## Tenant isolation
 
@@ -136,7 +146,7 @@ Tests: `tests/tenancy/billing.test.ts`, and `test/data-matrix.test.ts`, which ch
 2. ~~**Deploy**, with my one command.~~ Done (see "Live").
 3. ~~**In Stripe's dashboard**~~ Done (test mode, Developers, Webhooks): the endpoint `https://learn-mcp-step-20.translator4.workers.dev/stripe/webhook` with its five events (`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`); then I put its signing secret with `wrangler secret put STRIPE_WEBHOOK_SECRET`.
 4. ~~**The live checks of RELEASES.md.**~~ Done (see "Live").
-5. **The test purchase in Claude and ChatGPT** (`CLIENT-TEST-PLAN.md`, section 11): a limit reached, an upgrade with Stripe's test card, `get_my_plan` after it, and Pro to Team in the customer portal (11.8). Then the screenshots `claude.png` and `chatgpt.png`.
+5. **The rest of the test plan** (`CLIENT-TEST-PLAN.md`, section 11). Done: the upgrade with Stripe's test card in Claude, and `get_my_plan` after it (11.4, 11.5). Still to do: a usage limit reached (11.3, then 11.7 in ChatGPT), and Pro to Team in the customer portal (11.8).
 6. The commits (the rules first, then the code), the tag `step-20-done` and the form.
 
 ## Reflection
