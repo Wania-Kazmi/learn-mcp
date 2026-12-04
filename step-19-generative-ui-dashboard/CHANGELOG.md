@@ -4,7 +4,7 @@ What changed in each release of the Stockroom sales server, newest first. The nu
 
 ## 19.0.1
 
-**Production:** version `81f250f6-e3ff-4435-86eb-b578c8919957`, deployed 2026-12-03 (18:41 PKT), from the working copy before its first commit (every test, the type check and the architecture check passed on it; CI runs when it is pushed). The version before it, for a rollback: `e793f0b7-3b7e-47cc-86f4-156b912699b0`.
+**Production:** version `81f250f6-e3ff-4435-86eb-b578c8919957`, deployed 2026-12-03 (18:41 PKT), from the working copy before its first commit (every test, the type check and the architecture check passed on it). Its Worker code is the code of commit `0242171`, on which CI passed (run 47136519868). The version before it, for a rollback: `e793f0b7-3b7e-47cc-86f4-156b912699b0`.
 
 What the first live run of the dashboard eval found: 16 of 20, below its floor of 18 (the 31 cases of the tool-selection set all passed).
 
