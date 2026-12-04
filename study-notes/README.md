@@ -31,6 +31,7 @@ Each step's notes have the same parts:
 | 16 | [Security Hardening](step-16-security-hardening.md) | Explain a threat model (what's protected, who attacks, the ways in, ranked risks, each with a fix and a test), scopes vs roles, confirmations by a typed word with a sealed, once-only state, prompt injection through data and keeping a note inside its quotes, an add-only audit log, a weighted call limit, closed doors for batches and huge bodies, and why tests must state their own numbers |
 | 17 | [Testing, Evals and Observability](step-17-testing-and-observability.md) | Explain the five kinds of test and what each catches, one log line per tool call with ids only, the log line vs the audit log, traces and my own spans, the 30-case eval and its four checks, the architecture rules and their check, and the order of CI |
 | 18 | [Deploying and Testing Across Clients](step-18-deploy-and-test.md) | Explain three environments that share nothing, why every script names its environment, the path from a push to production with a person's approval, release numbers, gradual releases and rollbacks, the live cross-company check with its control, and the cross-client test plan |
+| 19 | [Generative UI: an Intent-Driven Sales Dashboard](step-19-generative-ui-dashboard.md) | Explain approved-parts generative UI (the model chooses, the server fills), `show_dashboard` and its catalog of views, the period before and the forecast, my words-or-screen rule and the dashboard evals, what keeps the screen safe and companies apart, and when a fixed screen or words are better |
 
 ## Study log
 
@@ -54,6 +55,7 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 16 | 6 lessons, decision cards 54–58, my reflection | Explained why each risk needs a test, not only a fix; traced a member's app with admin scope being refused by the role; explained why the two-call yes is weaker than a form; traced a confirmation moved to another email; showed how a note breaks out of plain quotes; explained why the audit log is add-only; traced a batch sneaking a second call past the door; explained why a planted limit of 1,200 passed a test that read the code |
 | 4 Dec 2026 | 17 | 6 lessons, decision cards 59–63, my reflection | Chose the eval for a description gone wrong; told the log line's reader from the audit log's; explained why KV needs no span of its own; failed an eval case where the model says yes itself; explained why a rule and its code are committed apart; explained why the architecture check runs first |
 | 4 Dec 2026 | 18 | 6 lessons, decision cards 64–68, my reflection | Explained why staging is never reset from production; traced a misread `--env` to production; explained why GitHub's protections come before the workflow; explained why a migration must only add; explained why the snapshot check needs a control; explained why one owner password for every branch is dangerous |
+| 4 Dec 2026 | 19 | 6 lessons, decision cards 69–74, my reflection | Explained why the server fills every figure; why the dashboard uses one transaction; why 3 days are compared with 3 days; applied my words-or-screen rule to two requests; predicted how a name with markup is shown; explained why the order form stays fixed |
 
 ## Decision cards so far
 
@@ -127,3 +129,9 @@ Each step's notes have the same parts:
 | 66 | Tests, staging with its checks, a person's approval, then production; Neon migrations by hand | 18 |
 | 67 | One release number, gradual releases, rollback in one command, migrations that only add | 18 |
 | 68 | The live cross-company check by snapshot, with a control | 18 |
+| 69 | An approved-parts screen: the model chooses views, the server fills, five known parts | 19 |
+| 70 | One read-only `show_dashboard`: 1 to 4 views from a catalog of 13, in one transaction | 19 |
+| 71 | The server does the maths: the period before like for like, a straight-line forecast called an estimate | 19 |
+| 72 | My rule: a question may be answered in words; a request to see gets a screen | 19 |
+| 73 | Fix the eval runner, not the server, when a miss isn't the release's | 19 |
+| 74 | Production only, for the Free plan's 10 Hyperdrive configurations | 19 |

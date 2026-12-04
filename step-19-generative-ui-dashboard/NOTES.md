@@ -136,7 +136,16 @@ From the eval runs (two live runs of the dashboard set, one local), the browser 
 ## Still to do
 
 - **The manual pass** in claude.ai, Claude Desktop and ChatGPT (`evals/dashboard-manual.md`), and the screenshots `claude.png` and `chatgpt.png`, showing two intents giving two different dashboards in each app.
-- **The three reflection lines** at the very end of these notes, in my own words: what I learned, what was hard and how I got past it, and what I will learn next on my own.
 - The commit, the `step-19-done` tag and the submission form.
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** Since step 9 we had 1 fixed screen for each tool which showed a table or a chart but what if we asked something that the person who builds the screens can't plan in advance, fixed screen will fail there so Generative UI is what the model decides at runtime that what to show. Model fills the description, title, time etc but never numbers because model can make mistakes in case of numbers. The screen is built from the approved parts and every value is shown as text, because a customer's name could contain code. It does not run any code. The company is taken from the sign-in token. A form does something, the dashboard is only for looking.
+
+**Hard:** At first I didn't understand evals: why the first run passed only 16 of 20 even though the model's answers were correct. The waiter picture and my words-or-screen rule helped me understand it.
+
+**Next on my own:** Trying the dashboard myself in claude.ai and ChatGPT to see whether two different requests really give two different dashboards.
+
+The full version, and every lesson I studied for this step: [study-notes/step-19-generative-ui-dashboard.md](../study-notes/step-19-generative-ui-dashboard.md)
