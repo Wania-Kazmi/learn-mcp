@@ -27,6 +27,8 @@ Each step's notes have the same parts:
 | 12 | [Background Imports with Queues](step-12-queues.md) | Explain why a queue, what a message carries and the Free plan's per-run budget, saving each row once under at-least-once delivery, bad rows and retries and the dead-letter queue, and checking the person's role again before every row |
 | 13 | [Durable Jobs with Cloudflare Workflows](step-13-cloudflare-workflows.md) | Explain when to use a Workflow instead of a queue, saved steps and retries, steps that only move a report forward, waiting for approval and checking rights again before publishing, and why the report is kept in Neon |
 | 14 | [Long-running Work with Tasks](step-14-tasks.md) | Explain the standard Tasks ticket vs our own status tool, a task as a Workflow run, asking first with `input_required`, who may check, answer and cancel, and what happens when a person is removed while their task waits |
+| 15 | [Events](step-15-events.md) | Explain events vs tools, the per-company event log, polling with a sealed cursor, webhooks with a challenge and signature, who may subscribe, and why an event is no permission to act |
+| 16 | [Security Hardening](step-16-security-hardening.md) | Explain a threat model (what's protected, who attacks, the ways in, ranked risks, each with a fix and a test), scopes vs roles, confirmations by a typed word with a sealed, once-only state, prompt injection through data and keeping a note inside its quotes, an add-only audit log, a weighted call limit, closed doors for batches and huge bodies, and why tests must state their own numbers |
 
 ## Study log
 
@@ -46,6 +48,8 @@ Each step's notes have the same parts:
 | 4 Dec 2026 | 12 | 6 lessons, decision cards 37–40, my reflection | Explained why an import answers at once; worked out why a 50-row message breaks the Free plan's budget but passed locally; traced a message delivered twice; traced one bad row among 300; traced a removed admin's import being refused |
 | 4 Dec 2026 | 13 | 5 lessons, decision cards 41–45, my reflection | Explained why the report is a Workflow, not a queue; worked out which months are read again after a crash; explained why publishing twice is safe; traced a demoted approver's report being refused |
 | 4 Dec 2026 | 14 | 5 lessons, decision cards 46–49, my reflection | Compared our own status tool with the standard `tasks/get`; traced where a task's progress comes from; traced a colleague trying to answer for the asker; worked out who may cancel a report |
+| 4 Dec 2026 | 15 | 5 lessons, decision cards 50–53, my reflection | Compared a tool with an event; explained per-company line numbers; explained the webhook challenge; traced a member of another company trying to subscribe |
+| 4 Dec 2026 | 16 | 6 lessons, decision cards 54–58, my reflection | Explained why each risk needs a test, not only a fix; traced a member's app with admin scope being refused by the role; explained why the two-call yes is weaker than a form; traced a confirmation moved to another email; showed how a note breaks out of plain quotes; explained why the audit log is add-only; traced a batch sneaking a second call past the door; explained why a planted limit of 1,200 passed a test that read the code |
 
 ## Decision cards so far
 
@@ -100,3 +104,12 @@ Each step's notes have the same parts:
 | 47 | A task id is the Workflow run's id | 14 |
 | 48 | Ask first for more than 12 months; only the asker may answer | 14 |
 | 49 | Cancel stops the run; 50 reports a company a day | 14 |
+| 50 | Two small events, saved in the same transaction as the order | 15 |
+| 51 | Polling with a sealed cursor, and signed webhooks through a queue; no push | 15 |
+| 52 | Per-company line numbers; subscriptions in each person's own object | 15 |
+| 53 | A removed member gets nothing more; `list_recent_events` as the fallback | 15 |
+| 54 | Two guards: the app's scope and the person's role; 403 `insufficient_scope` at the door | 16 |
+| 55 | Eight risky tools ask first by a typed word; form first, two calls otherwise; orders ask nothing | 16 |
+| 56 | The confirmation sealed to company, person, app, tool and arguments; 5 minutes, once | 16 |
+| 57 | An order note as the injection test case, marked as data and kept in its quotes | 16 |
+| 58 | An add-only audit log, a weighted call limit, batches and huge bodies refused | 16 |

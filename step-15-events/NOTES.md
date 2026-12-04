@@ -295,3 +295,13 @@ Step 15 is a milestone. DEFENCE_HERE
 ## End-of-step check
 
 END_OF_STEP_HERE
+
+## Reflection
+
+**Learned:** Till now we learned about the tool, model call a tool and it give answer and end. An event is server keep telling you that something just happened. All event types are listed in `events/list`. It has per-company line numbers so the gaps don't give away other companies order. Every company comes from the sign-in token so other only gets its event. Polling vs webhook: In polling the chat app asks the server whereas in webhook server call the app address. Polling ask for is anything new since my bookmark (sealed cursor) whereas webhook sends the event as soon as it happened.
+
+**Hard:** realising that anyone can type any address, so server goes wherever someone tell it to so it can cause several risk so to get secure from that the server first sends a challenge to the address, and for receiver every event is signed to make sure that it is sent by our server. The picture of the shop phoning my number first, to check it's really mine, helped me understand it.
+
+**Next on my own:** MCP Events docs (modelcontextprotocol.io/extensions/events), Book 20.1, 20.14
+
+The full version, and every lesson I studied for this step: [study-notes/step-15-events.md](../study-notes/step-15-events.md)

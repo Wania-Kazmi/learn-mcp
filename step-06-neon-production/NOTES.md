@@ -472,7 +472,7 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 
 ## Reflection
 
-**Learned:** The company from the pass is set for the transaction only; row-level security refuses any change to another company's rows. The server writes the company on the sticky note, and every rule shows only the rows that match it. Companies share connections through Hyperdrive, so the note must be wiped, using `set_config(…, true)`.
+**Learned:** The company from the sign-in token is set for the transaction only; row-level security refuses any change to another company's rows. The server writes the company on the sticky note, and every rule shows only the rows that match it. Companies share connections through Hyperdrive, so the note must be wiped, using `set_config(…, true)`.
 
 **Hard:** I got confused about what a transaction is. The example of a receipt helped me to understand the concept that each tool call is one transaction, and when to roll it back and when we will consider that it has completed its order.
 
