@@ -1,4 +1,4 @@
-// Billing (step 20), across companies: can one company's payment, plan or
+// Billing, across companies: can one company's payment, plan or
 // units ever reach another's?
 //
 // Two companies, A and B. Stripe's webhook has no signed-in person, so it
@@ -64,7 +64,7 @@ describe("billing across companies", () => {
 
   it("counts each company's units in its own object, so one company's calls never count against another", async () => {
     const before = await units(b.orgId);
-    for (let call = 0; call < 3; call++) await mcpClient(a.accessToken).callTool("get_sales_summary", { group_by: "month" });
+    for (let call = 0; call < 3; call++) await mcpClient(a.accessToken).callTool("list_stock", {});
     expect(await units(b.orgId)).toBe(before);
     const shown = dataOf<{ plan: { name: string }; units: { used: number } }>(await mcpClient(b.accessToken).callTool("get_my_plan", {}));
     expect(shown.plan.name).toBe("free");

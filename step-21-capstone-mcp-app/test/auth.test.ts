@@ -93,10 +93,10 @@ describe("signing in", () => {
     expect(user.orgId).toBeTruthy();
 
     const tools = await mcpClient(user.accessToken).listTools();
-    expect(tools.map((tool) => tool.name)).toContain("describe_schema");
+    expect(tools.map((tool) => tool.name)).toContain("list_stock");
   });
 
-  it("gives a new user a personal company, with the user as its admin", async () => {
+  it("gives a new user a personal company, with the user as its manager", async () => {
     const user = await newUser("Sara Malik");
 
     const reply = await mcpClient(user.accessToken).callTool("list_company_members");

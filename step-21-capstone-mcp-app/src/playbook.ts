@@ -1,10 +1,15 @@
-// A company's own playbook: its sales targets, its product terms and its
-// sign-off steps.
+// A company's own playbook: its reorder rules, its own words for stock and
+// its sign-off steps.
 //
-// It lives in the sales database, in the table company_playbooks, one row
-// for each company that has one, under the same row-level security as every
-// other table (see db/migrations/0015_company_playbooks.sql). An admin of the
+// It lives in the database, in the table company_playbooks, one row for each
+// company that has one, under the same row-level security as every other
+// table (see db/migrations/0003_company_playbooks.sql). A manager of the
 // company sets it with update_company_playbook.
+//
+// A LINE NEVER CHANGES A RULE THE SERVER ENFORCES. The amount from which a
+// purchase order waits for a manager is a setting, applied by the database
+// (see settings.ts). A playbook line that says otherwise is still only a
+// line: the model may read it out, and the server does not obey it.
 //
 // THE LINES ARE DATA. They are stored as they were typed, and nothing here
 // reads meaning into them. The server shows them in two places, both times
@@ -16,7 +21,7 @@
 // page as "not what was announced". Reading the one row from the database
 // each time keeps the two in step, and it is one small query.
 //
-// NO CHANGE IS LOST. Setting the playbook replaces all of it. Two admins who
+// NO CHANGE IS LOST. Setting the playbook replaces all of it. Two managers who
 // each read version 3, each change something and each save would otherwise
 // undo one another, and both would be told "saved". So a save names the
 // version it is based on, and is refused when the playbook has moved on.
@@ -26,8 +31,8 @@ import type { Database } from "./db";
 import { ServerFault } from "./failures";
 
 /** How many lines each list may hold, and how long a line may be. */
-export const MOST_SALES_TARGETS = 5;
-export const MOST_PRODUCT_TERMS = 10;
+export const MOST_REORDER_RULES = 8;
+export const MOST_STOCK_TERMS = 10;
 export const MOST_SIGN_OFF_STEPS = 6;
 export const SHORTEST_LINE = 3;
 export const LONGEST_LINE = 160;
@@ -74,22 +79,22 @@ export const isPlainLine = (line: string): boolean => line.length >= SHORTEST_LI
 export const LINE_NOT_SHOWN = "(This line is not shown: it holds something that a playbook line may not hold.)";
 
 export const playbookSchema = z.object({
-  salesTargets: z.array(z.string()).describe("The company's sales targets, one to a line."),
-  productTerms: z.array(z.string()).describe("The company's terms for its products, one to a line."),
+  reorderRules: z.array(z.string()).describe("The company's own rules for reordering, one to a line."),
+  stockTerms: z.array(z.string()).describe("The company's own words for its stock and what they mean, one to a line."),
   signOffSteps: z.array(z.string()).describe("The company's sign-off steps, in order."),
   version: z.number().int().describe("Counts up by one each time the lines change."),
   updatedAt: z.string().describe("When the playbook was last changed, in UTC (ISO 8601)."),
 });
 export type Playbook = z.infer<typeof playbookSchema>;
 
-/** What an admin sends to set it. */
-export type NewPlaybook = Pick<Playbook, "salesTargets" | "productTerms" | "signOffSteps">;
+/** What a manager sends to set it. */
+export type NewPlaybook = Pick<Playbook, "reorderRules" | "stockTerms" | "signOffSteps">;
 
 // A list is stored as a Postgres array of text. It is read as JSON text, so
 // that every row this server reads holds only text and numbers (see db.ts).
 const PLAYBOOK_COLUMNS = `
-         array_to_json(sales_targets)::text  as sales_targets,
-         array_to_json(product_terms)::text  as product_terms,
+         array_to_json(reorder_rules)::text  as reorder_rules,
+         array_to_json(stock_terms)::text  as stock_terms,
          array_to_json(sign_off_steps)::text as sign_off_steps,
          version,
          to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as updated_at`;
@@ -115,11 +120,11 @@ const asArray = (parameter: string) => `array(select line from jsonb_array_eleme
  * it" one step that nobody can get in between.
  */
 export const WRITE_PLAYBOOK_SQL = `
-  insert into company_playbooks (org_id, sales_targets, product_terms, sign_off_steps, updated_by)
+  insert into company_playbooks (org_id, reorder_rules, stock_terms, sign_off_steps, updated_by)
   values ($1, ${asArray("$2")}, ${asArray("$3")}, ${asArray("$4")}, $5)
   on conflict (org_id) do update
-    set sales_targets  = excluded.sales_targets,
-        product_terms  = excluded.product_terms,
+    set reorder_rules  = excluded.reorder_rules,
+        stock_terms  = excluded.stock_terms,
         sign_off_steps = excluded.sign_off_steps,
         version        = company_playbooks.version + 1,
         updated_by     = excluded.updated_by,
@@ -127,7 +132,7 @@ export const WRITE_PLAYBOOK_SQL = `
     where company_playbooks.version = $6::int
   returning ${PLAYBOOK_COLUMNS}`;
 
-/** Every query in this file, by name (see ORDER_QUERIES in orders.ts). */
+/** Every query in this file, by name (see STOCK_QUERIES in stock.ts). */
 export const PLAYBOOK_QUERIES = { READ_PLAYBOOK_SQL, WRITE_PLAYBOOK_SQL };
 
 const linesSchema = z.array(z.string());
@@ -143,8 +148,8 @@ function fromRow(row: Record<string, unknown> | undefined): Playbook | null {
     }
   };
   const playbook = playbookSchema.safeParse({
-    salesTargets: list(row.sales_targets),
-    productTerms: list(row.product_terms),
+    reorderRules: list(row.reorder_rules),
+    stockTerms: list(row.stock_terms),
     signOffSteps: list(row.sign_off_steps),
     version: row.version,
     updatedAt: row.updated_at,
@@ -156,7 +161,7 @@ function fromRow(row: Record<string, unknown> | undefined): Playbook | null {
 /** The playbook as it may be shown: every line is one the tool would have taken, or the notice that stands in for it. */
 function shown(playbook: Playbook): Playbook {
   const safe = (lines: string[]): string[] => lines.map((line) => (isPlainLine(line) ? line : LINE_NOT_SHOWN));
-  return { ...playbook, salesTargets: safe(playbook.salesTargets), productTerms: safe(playbook.productTerms), signOffSteps: safe(playbook.signOffSteps) };
+  return { ...playbook, reorderRules: safe(playbook.reorderRules), stockTerms: safe(playbook.stockTerms), signOffSteps: safe(playbook.signOffSteps) };
 }
 
 /** The row as it is stored. Only this file sees it: everything else gets the playbook through readPlaybook. */
@@ -164,7 +169,7 @@ async function readStored(db: Database, orgId: string): Promise<Playbook | null>
   return fromRow((await db(READ_PLAYBOOK_SQL, [orgId])).rows[0]);
 }
 
-/** The company's playbook as it may be shown, or null when no admin has set one yet. */
+/** The company's playbook as it may be shown, or null when no manager has set one yet. */
 export async function readPlaybook(db: Database, orgId: string): Promise<Playbook | null> {
   const stored = await readStored(db, orgId);
   return stored ? shown(stored) : null;
@@ -174,7 +179,7 @@ const sameList = (one: readonly string[], other: readonly string[]): boolean => 
 
 /** True when two playbooks hold the same lines in the same order. */
 export const sameLines = (one: NewPlaybook, other: NewPlaybook): boolean =>
-  sameList(one.salesTargets, other.salesTargets) && sameList(one.productTerms, other.productTerms) && sameList(one.signOffSteps, other.signOffSteps);
+  sameList(one.reorderRules, other.reorderRules) && sameList(one.stockTerms, other.stockTerms) && sameList(one.signOffSteps, other.signOffSteps);
 
 /** How a save ended. */
 export type Written =
@@ -202,7 +207,7 @@ export async function writePlaybook(db: Database, orgId: string, userId: string,
   if ((before?.version ?? 0) !== basedOn) return { kind: "changed-meanwhile", current: before ? shown(before) : null };
 
   const written = fromRow(
-    (await db(WRITE_PLAYBOOK_SQL, [orgId, JSON.stringify(lines.salesTargets), JSON.stringify(lines.productTerms), JSON.stringify(lines.signOffSteps), userId, basedOn])).rows[0],
+    (await db(WRITE_PLAYBOOK_SQL, [orgId, JSON.stringify(lines.reorderRules), JSON.stringify(lines.stockTerms), JSON.stringify(lines.signOffSteps), userId, basedOn])).rows[0],
   );
   if (written) return { kind: "changed", playbook: shown(written) };
 

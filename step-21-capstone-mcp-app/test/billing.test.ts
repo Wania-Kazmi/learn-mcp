@@ -1,4 +1,4 @@
-// Billing (step 20): the plan check on every call, Stripe's webhook, paying
+// Billing: the plan check on every call, Stripe's webhook, paying
 // outside the chat, and the attacks the step asks to prove impossible.
 //
 // The plan check is real in this file (see test/plan-check.ts). Stripe is the
@@ -13,24 +13,27 @@
 //   - the same event delivered twice changes the plan once;
 //   - an older event arriving after a newer one does not undo it;
 //   - twenty tool calls at once cannot go past the month's units.
-// (Step 20 also stopped queued work when a plan ended. This product has no
-// work in the background: a plan that ends counts from the next call.)
+// (This product has no work in the background, so there is nothing to stop
+// when a plan ends: the plan counts from the next call.)
 
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as billing from "../src/billing";
 import { checkoutLink, offersUpgrades } from "../src/billing-links";
-import { nextPlanAfter } from "../src/plan-check";
+import { PLAN_NOT_CHECKED, nextPlanAfter } from "../src/plan-check";
 import { PLANS, monthOf, resetDayOf } from "../src/plans";
 import { isTestModeKey, verifiedEvent } from "../src/stripe";
 import { tenantObjectName } from "../src/tenant";
+import { DASHBOARD_VIEWS, MAY_OR_MAY_NOT_BE_RECORDED, NOTHING_WAS_RECORDED } from "../src/widget-contract";
 import { type User, memberOf, userWithSampleData } from "./companies";
 import { Browser } from "./connect";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { withTheRealPlanCheck } from "./plan-check";
+import { DISTRIBUTOR } from "./sample";
 import { asOwnerAlone, sql } from "./sales-db";
 import { checkoutCompleted, fakeStripe, sendStripeEvent, signatureHeader, stripeEvent, subscriptionEvent } from "./stripe-fake";
 import stripeSetup from "../scripts/stripe-setup.ts?raw";
+import planScript from "../scripts/plan.ts?raw";
 
 withTheRealPlanCheck();
 
@@ -108,9 +111,9 @@ describe("the plan check on every call", () => {
   it("lets a call go ahead and spends its units in the company's own object", async () => {
     const admin = await userWithSampleData("Plan Spends Units");
     const client = mcpClient(admin.accessToken);
-    expect((await client.callTool("get_sales_summary", { group_by: "month" })).result.isError).toBeFalsy();
-    expect((await client.callTool("describe_schema", {})).result.isError).toBeFalsy();
-    // A summary is 2 units and the schema 1.
+    expect((await client.callTool("open_reorder_form", {})).result.isError).toBeFalsy();
+    expect((await client.callTool("list_stock", {})).result.isError).toBeFalsy();
+    // The reorder form is 2 units and a list of stock 1.
     expect(await unitsUsed(admin.orgId)).toBe(3);
   });
 
@@ -128,10 +131,10 @@ describe("the plan check on every call", () => {
     expect(await unitsUsed(admin.orgId)).toBe(120);
   });
 
-  it("refuses a call past the month's units, saying when they start again, with the link for an admin", async () => {
+  it("refuses a call past the month's units, saying when they start again, with the link for a manager", async () => {
     const admin = await userWithSampleData("Plan Used Up");
     await spendDirectly(admin.orgId, 300);
-    const reply = await mcpClient(admin.accessToken).callTool("describe_schema", {});
+    const reply = await mcpClient(admin.accessToken).callTool("list_stock", {});
     expect(reply.result.isError).toBe(true);
     const words = textOf(reply);
     expect(words).toContain("used 300 of the 300 units of its Free plan");
@@ -142,20 +145,71 @@ describe("the plan check on every call", () => {
     expect(await unitsUsed(admin.orgId)).toBe(300);
   });
 
-  it("tells a member that an admin can change the plan, with no link", async () => {
+  it("says in words the reorder form understands that nothing was done, also when the form's own button is refused", async () => {
+    // The form presses "Record" again only after an answer that says nothing was saved (see widgets/reorder.ts). A
+    // refusal it did not understand would leave the person with "it may or may not have been recorded".
+    const admin = await userWithSampleData("Plan Used Up Form");
+    await spendDirectly(admin.orgId, 300);
+    const refused = await mcpClient(admin.accessToken).callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] });
+    expect(refused.result.isError).toBe(true);
+    for (const words of [textOf(refused), PLAN_NOT_CHECKED]) {
+      expect(NOTHING_WAS_RECORDED.some((marker) => words.includes(marker)), words).toBe(true);
+      expect(words).not.toContain(MAY_OR_MAY_NOT_BE_RECORDED);
+    }
+    expect(await sql("select count(*)::int as n from purchase_orders where org_id = $1 and po_number > $2", [admin.orgId, DISTRIBUTOR.waitingOrder])).toEqual([{ n: 0 }]);
+  });
+
+  it("is used up by the operator's script with a dashboard this server really has", () => {
+    // npm run plan -- use-up spends a test company's units with dashboards. A view the server does not have is refused
+    // for its arguments, which spends nothing: the script would then wait for hours and use nothing up.
+    const views = [...planScript.matchAll(/show: "([a-z_]+)"/g)].map((match) => match[1]);
+    expect(views.length).toBeGreaterThan(0);
+    for (const view of views) expect(DASHBOARD_VIEWS as readonly string[], view).toContain(view);
+    // And it stops at any refusal that is not the plan's own.
+    expect(planScript).toContain("not for the plan");
+  });
+
+  it("tells one of the staff that a manager can change the plan, with no link", async () => {
     const admin = await userWithSampleData("Plan Member Used Up");
     const member = await memberOf(admin, "Plan Member Used Up");
     await spendDirectly(admin.orgId, 300);
-    const words = textOf(await mcpClient(member.accessToken).callTool("describe_schema", {}));
-    expect(words).toContain("An admin of your company can change its plan.");
+    const words = textOf(await mcpClient(member.accessToken).callTool("list_stock", {}));
+    expect(words).toContain("A manager of your company can change its plan.");
     expect(words).not.toContain("/billing/checkout");
+  });
+
+  it("never refuses recording what happened, even past the month's units: the stock stays true, and the calls are still counted", async () => {
+    const admin = await userWithSampleData("Plan Records Anyway");
+    await spendDirectly(admin.orgId, 300);
+    const client = mcpClient(admin.accessToken);
+    // Looking something up is refused, as any call past the units is.
+    expect(textOf(await client.callTool("list_stock", {}))).toContain("used 300 of the 300 units of its Free plan");
+
+    // Goods out, a count and a delivery are recorded all the same: what happened in the stockroom happened.
+    const out = await client.callTool("record_stock_movement", { kind: "goods_out", lines: [{ product: "DET-3", units: 1 }] });
+    expect(out.result.isError, textOf(out)).toBeFalsy();
+    const count = await client.callTool("record_stock_count", { lines: [{ product: "DET-3", counted: 5 }] });
+    expect(count.result.isError, textOf(count)).toBeFalsy();
+    const delivery = await client.callTool("receive_delivery", { po_number: `PO-${DISTRIBUTOR.orderedOrder}`, delivery_note: "DN-PAST-THE-UNITS" });
+    expect(delivery.result.isError, textOf(delivery)).toBeFalsy();
+    // The sample ends at movement 98: these three are the ones after it.
+    expect(await sql("select kind, created_by from stock_movements where org_id = $1 and movement_id > $2 order by movement_id", [admin.orgId, DISTRIBUTOR.movements])).toEqual(
+      ["goods_out", "count", "delivery"].map((kind) => ({ kind, created_by: admin.userId })),
+    );
+
+    // Each is counted once (the count's first call only asked, and gave its unit back), so the month shows what was used.
+    expect(await unitsUsed(admin.orgId)).toBe(303);
+    // Everything else stays refused, and the plan's own screen still adds up.
+    expect((await client.callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] })).result.isError).toBe(true);
+    const shown = dataOf<{ units: { used: number; allowance: number; left: number; percent: number } }>(await client.callTool("get_my_plan", {}));
+    expect(shown.units).toEqual({ used: 303, allowance: 300, left: 0, percent: 100 });
   });
 
   it("lets twenty calls at once spend no more than the month's units: the company's object counts them one at a time", async () => {
     const admin = await userWithSampleData("Plan Twenty At Once");
     await spendDirectly(admin.orgId, 290);
     const client = mcpClient(admin.accessToken);
-    const replies = await Promise.all(Array.from({ length: 20 }, () => client.callTool("describe_schema", {})));
+    const replies = await Promise.all(Array.from({ length: 20 }, () => client.callTool("list_stock", {})));
     const refused = replies.filter((reply) => reply.result.isError);
     expect(replies.length - refused.length).toBe(10);
     for (const reply of refused) expect(textOf(reply)).toContain("units of its Free plan");
@@ -286,12 +340,12 @@ describe("Stripe's webhook", () => {
 // ---------------------------------------------------------------------------
 
 describe("paying, outside the chat", () => {
-  it("refuses a member who is not an admin", async () => {
+  it("refuses one of the staff", async () => {
     const admin = await userWithSampleData("Upgrade Member");
     const member = await memberOf(admin, "Upgrade Member");
     const reply = await mcpClient(member.accessToken).callTool("upgrade_plan", { plan: "pro" });
     expect(reply.result.isError).toBe(true);
-    expect(textOf(reply)).toMatch(/admin/i);
+    expect(textOf(reply)).toContain("only a manager of your company can change its plan");
     expect(textOf(reply)).not.toContain("/billing/checkout");
   });
 
@@ -345,7 +399,7 @@ describe("paying, outside the chat", () => {
       // Not signed in: the sign-in page, and then this same link.
       const anonymous = await new Browser().fetch(link);
       expect(anonymous.status).toBe(200);
-      expect(await anonymous.text()).toContain("Sign in as the admin who asked to upgrade");
+      expect(await anonymous.text()).toContain("Sign in as the manager who asked to upgrade");
       // Signed in as somebody else: the seal does not fit them.
       const stranger = await other.browser.fetch(link);
       expect(stranger.status).toBe(403);
@@ -360,7 +414,7 @@ describe("paying, outside the chat", () => {
       await env.DB.prepare("UPDATE member SET role = 'member' WHERE organizationId = ? AND userId = ?").bind(admin.orgId, admin.userId).run();
       const demoted = await admin.browser.fetch(link);
       expect(demoted.status).toBe(403);
-      expect(await demoted.text()).toContain("Only an admin can change the plan");
+      expect(await demoted.text()).toContain("Only a manager can change the plan");
       expect(stripe.made).toEqual([]);
       await env.DB.prepare("UPDATE member SET role = 'admin' WHERE organizationId = ? AND userId = ?").bind(admin.orgId, admin.userId).run();
       // The admin: on to Stripe, with the session recorded for the company.
@@ -417,13 +471,13 @@ describe("paying, outside the chat", () => {
 
   it("describes the plans on a page with no checkout on it", async () => {
     const page = await (await new Browser().fetch("/plans")).text();
-    expect(page).toContain("Pro</strong>: $29 a month, 5,000 units a month. For one sales team.");
+    expect(page).toContain("Pro</strong>: $29 a month, 5,000 units a month. For one shop, or one stockroom team.");
     expect(page).not.toMatch(/checkout|<form|<button/i);
   });
 });
 
 // ---------------------------------------------------------------------------
-// A cancellation stops queued work
+// The two lookups the webhook may make without a company
 // ---------------------------------------------------------------------------
 
 describe("the webhook's narrow lookups", () => {

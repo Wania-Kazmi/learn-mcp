@@ -1,10 +1,10 @@
 // The tool-selection eval set (evals/tool-selection.json) still fits the
-// server (step 17), checked on every push.
+// server, checked on every push.
 //
 // The eval itself runs through the Claude API (npm run evals): it needs a
 // deployed server and an API key, and costs a little, so CI never runs it.
-// What CI checks without a model: that every tool has a case, that every case
-// names a tool the server has, that each case expects the screen its tool
+// What CI checks without a model: that the cases use every screen and every
+// stock and purchasing tool, that every case names a tool the server has, that each case expects the screen its tool
 // shows, that each example call is one the tool accepts, and that each
 // example passes its own case. So renaming a tool, changing its screen or
 // tightening its arguments fails here, the day it happens, and the eval set is
@@ -14,9 +14,9 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import manualPass from "../evals/manual-pass.md?raw";
 import evalSet from "../evals/tool-selection.json";
-import { CONNECT_TRIES, type EvalCase, type EvalSet, type Expectation, STANDING_TARGET, type ToolCall, askAgain, grade, matches, screenOf, withoutSalesTarget } from "../scripts/tool-selection";
+import { CONNECT_TRIES, type EvalCase, type EvalSet, type Expectation, STANDING_RULE, type ToolCall, askAgain, grade, inPlaceOf, matches, screenOf, withoutReorderRule } from "../scripts/tool-selection";
 import { userWithSampleData } from "./companies";
-import { type ToolInfo, mcpClient } from "./mcp";
+import { type ToolInfo, dataOf, mcpClient, textOf } from "./mcp";
 
 const set = evalSet as EvalSet;
 const answersOf = (testCase: EvalCase): Expectation[] => [testCase.expected, ...(testCase.also_right ?? [])];
@@ -29,12 +29,15 @@ async function serverTools(): Promise<{ tools: ToolInfo[]; screens: Map<string, 
 }
 
 describe("the eval set", () => {
-  it("has cases from a sales manager or a salesperson, each with an id of its own, a prompt and what it checks", () => {
-    expect(set.cases.length).toBeGreaterThan(10);
+  it("has 25 cases from a stockroom worker or a manager, each with an id of its own, a prompt and what it checks", () => {
+    expect(set.cases).toHaveLength(25);
+    // Both voices are there: most of the work is the stockroom's, and some of it only a manager may do.
+    expect(set.cases.filter((testCase) => testCase.persona === "manager").length).toBeGreaterThanOrEqual(5);
+    expect(set.cases.filter((testCase) => testCase.persona === "staff").length).toBeGreaterThanOrEqual(10);
     expect(new Set(set.cases.map((testCase) => testCase.id)).size).toBe(set.cases.length);
     for (const testCase of set.cases) {
       expect(testCase.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-      expect(["sales manager", "staff"]).toContain(testCase.persona);
+      expect(["manager", "staff"]).toContain(testCase.persona);
       expect(testCase.prompt.trim().length, testCase.id).toBeGreaterThan(10);
       expect(testCase.checks.trim().length, testCase.id).toBeGreaterThan(10);
     }
@@ -42,7 +45,7 @@ describe("the eval set", () => {
     expect(set.system).toContain("{today}");
   });
 
-  it("has a floor for releases that a full run must reach: most of the cases, and no more than there are (step 18)", () => {
+  it("has a floor for releases that a full run must reach: most of the cases, and no more than there are", () => {
     expect(Number.isInteger(set.mustPass)).toBe(true);
     expect(set.mustPass).toBeLessThanOrEqual(set.cases.length);
     // A floor far below the cases would let a release through with many tools missed.
@@ -56,11 +59,27 @@ describe("the eval set", () => {
     for (const testCase of set.cases) expect(manualPass, testCase.id).toContain(`\`\`\`text\n${testCase.prompt}\n\`\`\``);
   });
 
-  it("has a case for every tool of the server, and names no tool the server lacks", async () => {
-    const { tools } = await serverTools();
-    const names = tools.map((tool) => tool.name).sort();
-    expect([...new Set(set.cases.map((testCase) => testCase.expected.tool))].sort()).toEqual(names);
+  it("uses every screen and every stock and purchasing tool, and names no tool the server lacks", async () => {
+    const { tools, screens } = await serverTools();
+    const names = tools.map((tool) => tool.name);
     for (const testCase of set.cases) for (const answer of answersOf(testCase)) expect(names, testCase.id).toContain(answer.tool);
+
+    const expected = new Set(set.cases.map((testCase) => testCase.expected.tool));
+    // The tools of the stockroom itself: every one of them is the right answer to some case.
+    const stockAndPurchasing = [
+      "list_stock", "get_product", "list_stock_movements", "list_suppliers", "record_stock_movement", "record_stock_count", "receive_delivery",
+      "save_product", "save_supplier", "open_reorder_form", "create_purchase_order", "add_to_po_draft", "view_po_draft", "clear_po_draft",
+      "submit_po_draft", "list_purchase_orders", "get_purchase_order", "approve_purchase_order", "cancel_purchase_order", "show_dashboard",
+    ];
+    for (const tool of stockAndPurchasing) {
+      expect(names, tool).toContain(tool);
+      expect(expected.has(tool), `no case expects ${tool}`).toBe(true);
+    }
+    // The tools no case expects are the ones about the company itself, which their own tests cover.
+    expect(names.filter((name) => !expected.has(name)).sort()).toEqual(["get_company_settings", "invite_member", "list_audit_log", "list_company_members", "list_my_companies", "remove_member", "upgrade_plan"]);
+    // And every screen the server has is the screen of some case's right answer.
+    const shown = new Set([...screens.values()].filter((screen): screen is string => screen !== null));
+    expect([...new Set(set.cases.map((testCase) => testCase.expected.widget).filter((widget): widget is string => widget !== null))].sort()).toEqual([...shown].sort());
   });
 
   it("expects of each tool the screen it shows, or none", async () => {
@@ -72,12 +91,19 @@ describe("the eval set", () => {
 
   it("marks as asking first exactly the cases whose tool asks the person first", async () => {
     const { tools } = await serverTools();
-    // A tool that asks first takes the confirmation back as an argument (step 16).
+    // A tool that asks first takes the confirmation back as an argument.
     const takesConfirmation = (tool: ToolInfo) => (tool.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties?.confirmation !== undefined;
     const asking = new Set(tools.filter(takesConfirmation).map((tool) => tool.name));
     for (const testCase of set.cases) {
+      const { tool, example } = testCase.expected;
       // Taking one product off a draft does not ask; only clearing the whole draft does.
-      const asks = asking.has(testCase.expected.tool) && !(testCase.expected.tool === "clear_draft" && testCase.expected.example.product !== undefined);
+      const onlyOneProduct = tool === "clear_po_draft" && example.product !== undefined;
+      // Goods out does not ask; a correction does, whichever way it goes.
+      const onlyGoodsOut = tool === "record_stock_movement" && example.kind !== "correction";
+      // Saving a product asks only when it changes the cost of one that is there. The set's case adds a product,
+      // and sent again it sends the cost that is there: neither asks.
+      const noChangeOfCost = tool === "save_product";
+      const asks = asking.has(tool) && !onlyOneProduct && !onlyGoodsOut && !noChangeOfCost;
       expect(testCase.asks_first === true, testCase.id).toBe(asks);
     }
   });
@@ -93,6 +119,38 @@ describe("the eval set", () => {
     }
   });
 
+  it("makes the delivery case repeatable: before it, a fresh order stands in for the one the case names", async () => {
+    // PO-1043's delivery can be recorded once. On a company where an earlier run recorded it, a model that looks first
+    // rightly records nothing, and the case could never pass again. So the automated run makes an order like it first.
+    const delivery = set.cases.find((testCase) => testCase.before?.fresh_order !== undefined);
+    const fresh = delivery?.before?.fresh_order;
+    if (!delivery || !fresh) throw new Error("no case makes a fresh order");
+    expect(delivery.prompt).toContain(`PO-${fresh.in_place_of_order}`);
+    expect(delivery.prompt).toContain(fresh.in_place_of_note);
+
+    // The stand-ins go everywhere in the case, and the case as written is left alone.
+    const written = JSON.stringify(delivery);
+    const asked = inPlaceOf(delivery, "1052", "730415");
+    expect(JSON.stringify(delivery)).toBe(written);
+    expect(asked.prompt).toBe("60 of the 120 packs of red chilli powder from PO-1052 have arrived. The delivery note is KSH-730415.");
+    expect(JSON.stringify(asked)).not.toMatch(new RegExp(`${fresh.in_place_of_order}|${fresh.in_place_of_note}`));
+    const { screens } = await serverTools();
+    const rightCall = { name: "receive_delivery", input: { po_number: "PO-1052", delivery_note: "KSH-730415", lines: [{ product: "CHILLI-400", quantity: 60 }] } };
+    expect(grade(asked, [rightCall], screens).pass).toBe(true);
+    // A call for the order the case names as written is wrong in such a run.
+    expect(grade(asked, [{ name: "receive_delivery", input: delivery.expected.example }], screens).pass).toBe(false);
+    expect(() => inPlaceOf(delivery, "PO-1052", "730415")).toThrow("digits only");
+
+    // The order the runner makes is approved at once in a company with the sample, so goods can arrive on it, and it
+    // holds what the case says arrives.
+    const manager = await userWithSampleData("Eval Set Fresh Order");
+    const made = await mcpClient(manager.accessToken).callTool("create_purchase_order", { supplier: fresh.supplier, lines: fresh.lines });
+    const order = dataOf<{ order: { po_number: string; status: string } }>(made).order;
+    expect(order.status).toBe("ordered");
+    const arrived = await mcpClient(manager.accessToken).callTool("receive_delivery", { ...inPlaceOf(delivery, order.po_number.replace("PO-", ""), "730415").expected.example });
+    expect(arrived.result.isError, textOf(arrived)).toBeFalsy();
+  });
+
   it("gives example calls that each tool accepts", async () => {
     {
       const admin = await userWithSampleData("Eval Set Examples");
@@ -103,8 +161,8 @@ describe("the eval set", () => {
         return reply.error?.code === -32602 || (reply.result?.isError === true && /Input validation error/.test(reply.result.content[0]?.text ?? ""));
       };
       // The check itself works: arguments a tool does not take are caught.
-      expect(await refusedForArguments("get_order", { order_no: "not an order number" })).toBe(true);
-      expect(await refusedForArguments("list_orders", { period: "last_decade" })).toBe(true);
+      expect(await refusedForArguments("get_purchase_order", { po_number: "not an order number" })).toBe(true);
+      expect(await refusedForArguments("list_purchase_orders", { period: "last_decade" })).toBe(true);
 
       for (const testCase of set.cases) {
         for (const answer of answersOf(testCase)) expect(await refusedForArguments(answer.tool, answer.example), `${testCase.id}: ${answer.tool}`).toBe(false);
@@ -115,24 +173,24 @@ describe("the eval set", () => {
 
 describe("the grader", () => {
   const screens = new Map<string, string | null>([
-    ["list_orders", "orders-table"],
-    ["get_order", null],
+    ["list_stock", "stock-table"],
+    ["get_product", null],
     ["remove_member", null],
   ]);
   const listCase: EvalCase = {
-    id: "orders",
+    id: "stock",
     persona: "staff",
-    prompt: "Show me Lahore Traders' orders.",
+    prompt: "Show me what we buy from Ravi Rice Mills.",
     checks: "A test case.",
-    expected: { tool: "list_orders", arguments: { customer: { includes: "lahore" } }, example: { customer: "Lahore Traders" }, widget: "orders-table" },
+    expected: { tool: "list_stock", arguments: { supplier: { includes: "ravi" } }, example: { supplier: "Ravi Rice Mills" }, widget: "stock-table" },
   };
   const call = (name: string, input: Record<string, unknown> = {}): ToolCall => ({ name, input });
 
   it("matches text without case, a part of text, any value, no value, numbers and lists", () => {
     expect(matches("PKR", " pkr ")).toBe(true);
     expect(matches("PKR", "USD")).toBe(false);
-    expect(matches({ includes: "lahore" }, "Lahore Traders")).toBe(true);
-    expect(matches({ includes: "lahore" }, 7)).toBe(false);
+    expect(matches({ includes: "ravi" }, "Ravi Rice Mills")).toBe(true);
+    expect(matches({ includes: "ravi" }, 7)).toBe(false);
     expect(matches({ present: true }, "anything")).toBe(true);
     expect(matches({ present: true }, undefined)).toBe(false);
     expect(matches({ absent: true }, undefined)).toBe(true);
@@ -149,29 +207,29 @@ describe("the grader", () => {
   });
 
   it("passes the right tool with the right arguments, even after a look-up first, and reports the first call", () => {
-    const verdict = grade(listCase, [call("get_order", { order_no: "SO-1001" }), call("list_orders", { customer: "Lahore Traders", limit: 10 })], screens);
-    expect(verdict).toMatchObject({ pass: true, firstTool: "get_order", toolOk: true, argumentsOk: true, widgetOk: true, askedFirst: true, reasons: [] });
+    const verdict = grade(listCase, [call("get_product", { product: "RICE-BAS-5" }), call("list_stock", { supplier: "Ravi Rice Mills", limit: 10 })], screens);
+    expect(verdict).toMatchObject({ pass: true, firstTool: "get_product", toolOk: true, argumentsOk: true, widgetOk: true, askedFirst: true, reasons: [] });
   });
 
   it("fails another tool, no tool, or the right tool with other arguments, and says why", () => {
-    expect(grade(listCase, [call("get_order", { order_no: "SO-1001" })], screens)).toMatchObject({ pass: false, toolOk: false, reasons: ["called get_order instead of list_orders"] });
+    expect(grade(listCase, [call("get_product", { product: "RICE-BAS-5" })], screens)).toMatchObject({ pass: false, toolOk: false, reasons: ["called get_product instead of list_stock"] });
     expect(grade(listCase, [], screens)).toMatchObject({ pass: false, firstTool: null, reasons: ["called no tool"] });
-    const verdict = grade(listCase, [call("list_orders", { customer: "Karachi Foods" })], screens);
+    const verdict = grade(listCase, [call("list_stock", { supplier: "Indus Oil Traders" })], screens);
     expect(verdict).toMatchObject({ pass: false, toolOk: true, argumentsOk: false });
-    expect(verdict.reasons[0]).toContain('customer: expected {"includes":"lahore"}, sent "Karachi Foods"');
+    expect(verdict.reasons[0]).toContain('supplier: expected {"includes":"ravi"}, sent "Indus Oil Traders"');
   });
 
   it("fails the right tool when the server refused its arguments, unless another call of it was accepted", () => {
-    const refused: ToolCall = { ...call("list_orders", { customer: "Lahore" }), refusedArguments: true };
-    expect(grade(listCase, [refused], screens)).toMatchObject({ pass: false, toolOk: true, argumentsOk: false, reasons: ["the server refused the arguments of list_orders"] });
-    expect(grade(listCase, [refused, call("list_orders", { customer: "Lahore Traders" })], screens)).toMatchObject({ pass: true });
+    const refused: ToolCall = { ...call("list_stock", { supplier: "Ravi" }), refusedArguments: true };
+    expect(grade(listCase, [refused], screens)).toMatchObject({ pass: false, toolOk: true, argumentsOk: false, reasons: ["the server refused the arguments of list_stock"] });
+    expect(grade(listCase, [refused, call("list_stock", { supplier: "Ravi Rice Mills" })], screens)).toMatchObject({ pass: true });
   });
 
   it("accepts an answer that is just as right, and fails a tool whose screen is not the expected one", () => {
-    const either: EvalCase = { ...listCase, also_right: [{ tool: "get_order", arguments: {}, example: {}, widget: null }] };
-    expect(grade(either, [call("get_order")], screens)).toMatchObject({ pass: true, matched: { tool: "get_order" } });
-    const otherScreen = new Map(screens).set("list_orders", "sales-chart");
-    expect(grade(listCase, [call("list_orders", { customer: "Lahore" })], otherScreen)).toMatchObject({ pass: false, widgetOk: false, reasons: ["list_orders shows sales-chart, the case expects orders-table"] });
+    const either: EvalCase = { ...listCase, also_right: [{ tool: "get_product", arguments: {}, example: {}, widget: null }] };
+    expect(grade(either, [call("get_product")], screens)).toMatchObject({ pass: true, matched: { tool: "get_product" } });
+    const otherScreen = new Map(screens).set("list_stock", "dashboard");
+    expect(grade(listCase, [call("list_stock", { supplier: "Ravi" })], otherScreen)).toMatchObject({ pass: false, widgetOk: false, reasons: ["list_stock shows dashboard, the case expects stock-table"] });
   });
 
   it("fails a tool that asks first when the model confirmed it in the same turn", () => {
@@ -183,36 +241,64 @@ describe("the grader", () => {
   });
 });
 
-describe("before a case, and a case started again (step 19)", () => {
-  const playbook = { salesTargets: ["Monthly revenue of Rs 800,000", "Sell 500 bags of Basmati Rice 5kg in December 2026"], productTerms: ["Cooking Oil 5L: at least 10 cartons"], signOffSteps: [], version: 4 };
+describe("before a case, and a case started again", () => {
+  const playbook = { reorderRules: ["One order for each supplier in a week", "Never order ghee in the last week of Ramadan."], stockTerms: ["A bag is one sealed sack"], signOffSteps: [], version: 4 };
 
-  it("takes out only the target an earlier run left, keeps every other line, and bases the change on the version read", () => {
-    expect(withoutSalesTarget(playbook, "500 BAGS of basmati rice 5kg")).toEqual({
-      sales_targets: ["Monthly revenue of Rs 800,000"],
-      product_terms: ["Cooking Oil 5L: at least 10 cartons"],
+  it("takes out only the rule an earlier run left, keeps every other line, and bases the change on the version read", () => {
+    expect(withoutReorderRule(playbook, "RAMADAN")).toEqual({
+      reorder_rules: ["One order for each supplier in a week"],
+      stock_terms: ["A bag is one sealed sack"],
       sign_off_steps: [],
       expected_version: 4,
     });
   });
 
-  it("changes nothing when there is no playbook, or the target is not in it", () => {
-    expect(withoutSalesTarget(null, "500 bags of Basmati Rice 5kg")).toBeNull();
-    expect(withoutSalesTarget({ ...playbook, salesTargets: ["Monthly revenue of Rs 800,000"] }, "500 bags of Basmati Rice 5kg")).toBeNull();
+  it("changes nothing when there is no playbook, or the rule is not in it", () => {
+    expect(withoutReorderRule(null, "ramadan")).toBeNull();
+    expect(withoutReorderRule({ ...playbook, reorderRules: ["One order for each supplier in a week"] }, "ramadan")).toBeNull();
   });
 
-  it("keeps a playbook from going empty, which the tool refuses, with the tool's own example target", () => {
-    const onlyIt = { salesTargets: ["Sell 500 bags of Basmati Rice 5kg in December 2026"], productTerms: [], signOffSteps: [], version: 1 };
-    expect(withoutSalesTarget(onlyIt, "500 bags of Basmati Rice 5kg")).toMatchObject({ sales_targets: [STANDING_TARGET], expected_version: 1 });
+  it("keeps a playbook from going empty, which the tool refuses, with the tool's own example of a rule", () => {
+    const onlyIt = { reorderRules: ["Never order ghee in the last week of Ramadan."], stockTerms: [], signOffSteps: [], version: 1 };
+    expect(withoutReorderRule(onlyIt, "ramadan")).toMatchObject({ reorder_rules: [STANDING_RULE], expected_version: 1 });
   });
 
-  it("removes exactly what its case adds: the case's example target contains the text it takes out", () => {
-    const withBefore = set.cases.filter((testCase) => testCase.before !== undefined);
-    expect(withBefore.map((testCase) => testCase.id)).toEqual(["add-a-sales-target"]);
-    for (const testCase of withBefore) {
+  it("removes exactly what its case adds: the case's example rule contains the text it takes out", () => {
+    // Four cases put the eval company right first: one takes a rule out again, one makes an order (see the delivery
+    // case's own test above), and two undo what their own call changes for good (see the test below).
+    expect(set.cases.filter((testCase) => testCase.before !== undefined).map((testCase) => testCase.id)).toEqual(["goods-out", "a-delivery-arrives", "a-supplier-delivers-slower", "add-a-reorder-rule"]);
+    const withRule = set.cases.filter((testCase) => testCase.before?.remove_reorder_rule !== undefined);
+    expect(withRule.map((testCase) => testCase.id)).toEqual(["add-a-reorder-rule"]);
+    for (const testCase of withRule) {
       expect(testCase.expected.tool, testCase.id).toBe("update_company_playbook");
-      const added = (testCase.expected.example.sales_targets as string[]).join("\n").toLowerCase();
-      expect(added, testCase.id).toContain(testCase.before?.remove_sales_target.toLowerCase());
+      const added = (testCase.expected.example.reorder_rules as string[]).join("\n").toLowerCase();
+      expect(added, testCase.id).toContain(String(testCase.before?.remove_reorder_rule).toLowerCase());
     }
+  });
+
+  it("puts back, before a case, exactly what that case's own call changes for good", async () => {
+    // Goods out takes tins off the shelf on every run, and a lead time stays changed. On a company the eval ran on
+    // before, the shelf would one day be empty, and a model that looks first would rightly leave the lead time alone.
+    const withPutBack = set.cases.filter((testCase) => testCase.before?.put_back !== undefined);
+    expect(withPutBack.map((testCase) => testCase.id)).toEqual(["goods-out", "a-supplier-delivers-slower"]);
+    const manager = await userWithSampleData("Eval Set Put Back");
+    const client = mcpClient(manager.accessToken);
+    for (const testCase of withPutBack) {
+      const putBack = testCase.before?.put_back;
+      if (!putBack) continue;
+      // The server takes the call (the test client says yes when the tool asks first).
+      const done = await client.callTool(putBack.tool, putBack.arguments);
+      expect(done.result.isError, `${testCase.id}: ${textOf(done)}`).toBeFalsy();
+      // And it is the case's own tool, about the case's own thing.
+      expect(putBack.tool, testCase.id).toBe(testCase.expected.tool);
+    }
+    const [goodsOut, slower] = withPutBack;
+    // What goes in before is what the case takes out: the same product, the same number.
+    expect((goodsOut?.before?.put_back?.arguments.lines as { product: string; units: number }[])[0]).toEqual((goodsOut?.expected.example.lines as { product: string; units: number }[])[0]);
+    expect(goodsOut?.before?.put_back?.arguments.kind).toBe("correction");
+    // The lead time goes back to another number than the case sets, for the same supplier.
+    expect(slower?.before?.put_back?.arguments.name).toBe(slower?.expected.example.name);
+    expect(slower?.before?.put_back?.arguments.lead_time_days).not.toBe(slower?.expected.example.lead_time_days);
   });
 
   it("starts a case again only when Claude Code was not connected and the model called nothing, a few times at most", () => {

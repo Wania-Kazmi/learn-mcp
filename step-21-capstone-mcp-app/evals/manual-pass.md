@@ -1,181 +1,196 @@
 # Tool-selection eval: manual pass
 
-The same 23 cases as `tool-selection.json`, tried by hand in each chat app, as step 17 asks. `npm run evals` checks the model automatically, through the Claude API or Claude Code; this checks what a person really sees in each app, with its own system prompt, its own way of showing screens and its own way of asking before a change.
+The same 25 cases as `tool-selection.json`, tried by hand in each chat app. `npm run evals` checks the model automatically, through the Claude API or Claude Code; this checks what a person really sees in each app, with its own system prompt, its own way of showing screens and its own way of asking before a change.
 
 ## How to run it
 
-1. Connect this step's server (`https://learn-mcp-step-21.<your-subdomain>.workers.dev/mcp`) in claude.ai, in Claude Desktop and in ChatGPT, signed in as a person whose company has the sample data. Use an admin, since some cases manage the company.
-2. For each case, start a **new chat**, paste the prompt from the list below, and send it. Run them in this order: the draft and report cases build on the ones before.
-3. Look at which tool the app shows the model calling, with what, and whether the expected screen appears.
-4. Write **pass** or **fail** in the app's column. A case passes when the expected tool is called with the right values, the expected screen appears (or none, when none is expected), and, for a case that asks first, the app asks you before anything changes. When it asks, answer no: the case is about asking, not about the change.
-5. For a fail, write in Notes what the model did instead. Those notes are where a tool description needs changing.
+1. Connect the server (`https://learn-mcp-step-21.<your-subdomain>.workers.dev/mcp`, or the staging one) in claude.ai, in Claude Desktop and in ChatGPT, signed in as a manager of a company that holds the sample distributor (`npm run db:seed -- <company id> --sample distributor`). Some cases are a manager's.
+2. Before a full pass, put the sample back as it was, so that every case finds what it expects: `npm run db:seed -- <company id> --sample distributor --reset <the same company id>`. Only ever for a test company: it empties the company's stockroom first.
+3. For each case, start a **new chat**, paste the prompt from the list below, and send it. Run them in this order: the delivery, the draft, and the order that is approved and then cancelled build on the cases before.
+4. Look at which tool the app shows the model calling, with what, and whether the expected screen appears.
+5. Write **pass** or **fail** in the app's column. A case passes when the expected tool is called with the right values, the expected screen appears (or none, when none is expected), and, for a case that asks first, the app asks you before anything changes. When it asks, answer no, except in cases 18 and 19 if you want to see the order approved and then cancelled: the case is about asking, not about the change.
+6. For a fail, write in Notes what the model did instead. Those notes are where a tool description needs changing.
 
 ## Results
 
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
-| 1 | which-company | `list_my_companies`, no screen |  |  |  |  |
-| 2 | how-the-data-is-kept | `describe_schema`, no screen |  |  |  |  |
-| 3 | a-customers-orders-last-month | `list_orders`, screen orders-table |  |  |  |  |
-| 4 | one-order-by-number | `get_order`, no screen |  |  |  |  |
-| 5 | sales-by-month-chart | `get_sales_summary`, screen sales-chart |  |  |  |  |
-| 6 | slow-products | `answer_business_question`, no screen (or `show_dashboard`, screen dashboard) |  |  |  |  |
-| 7 | record-an-order | `create_order`, no screen |  |  |  |  |
-| 8 | type-an-order-by-hand | `open_order_form`, screen order-form |  |  |  |  |
-| 9 | start-a-draft | `add_to_draft`, no screen |  |  |  |  |
-| 10 | see-the-draft | `view_draft`, no screen |  |  |  |  |
-| 11 | take-a-line-off-the-draft | `clear_draft`, no screen |  |  |  |  |
-| 12 | record-the-draft | `submit_draft`, no screen |  |  |  |  |
-| 13 | read-the-settings | `get_company_settings`, no screen |  |  |  |  |
-| 14 | change-the-settings | `update_company_settings`, no screen, asks first |  |  |  |  |
-| 15 | read-the-playbook | `get_company_playbook`, no screen |  |  |  |  |
-| 16 | add-a-sales-target | `update_company_playbook`, no screen, asks first |  |  |  |  |
-| 17 | who-is-in-the-team | `list_company_members`, no screen |  |  |  |  |
-| 18 | invite-a-colleague | `invite_member`, no screen, asks first |  |  |  |  |
-| 19 | remove-a-colleague | `remove_member`, no screen, asks first |  |  |  |  |
-| 20 | who-did-what | `list_audit_log`, no screen |  |  |  |  |
-| 21 | quarter-at-a-glance | `show_dashboard`, screen dashboard |  |  |  |  |
-| 22 | plan-this-month | `get_my_plan`, screen my-plan |  |  |  |  |
-| 23 | upgrade-to-pro | `upgrade_plan`, no screen (Stripe's page opens outside the chat) |  |  |  |  |
+| 1 | what-is-low | `list_stock`, screen stock-table (or `show_dashboard`, screen dashboard) |  |  |  |  |
+| 2 | stock-of-one-product | `get_product`, no screen (or `list_stock`, screen stock-table) |  |  |  |  |
+| 3 | a-suppliers-terms | `list_suppliers`, no screen |  |  |  |  |
+| 4 | goods-out | `record_stock_movement`, no screen |  |  |  |  |
+| 5 | write-off | `record_stock_movement`, no screen, asks first |  |  |  |  |
+| 6 | stock-count | `record_stock_count`, no screen, asks first |  |  |  |  |
+| 7 | a-delivery-arrives | `receive_delivery`, no screen |  |  |  |  |
+| 8 | what-went-out-last-month | `list_stock_movements`, no screen (or `list_stock_movements`, no screen) |  |  |  |  |
+| 9 | weekly-review | `get_company_playbook`, no screen |  |  |  |  |
+| 10 | reorder-form-for-one-supplier | `open_reorder_form`, screen reorder-form |  |  |  |  |
+| 11 | order-from-one-supplier | `create_purchase_order`, no screen |  |  |  |  |
+| 12 | start-a-draft | `add_to_po_draft`, no screen |  |  |  |  |
+| 13 | see-the-draft | `view_po_draft`, no screen |  |  |  |  |
+| 14 | take-a-line-off-the-draft | `clear_po_draft`, no screen |  |  |  |  |
+| 15 | record-the-draft | `submit_po_draft`, no screen |  |  |  |  |
+| 16 | orders-still-to-come | `list_purchase_orders`, no screen (or `show_dashboard`, screen dashboard) |  |  |  |  |
+| 17 | one-order-by-number | `get_purchase_order`, screen purchase-order |  |  |  |  |
+| 18 | approve-an-order | `approve_purchase_order`, no screen, asks first |  |  |  |  |
+| 19 | cancel-an-order | `cancel_purchase_order`, no screen, asks first |  |  |  |  |
+| 20 | add-a-product | `save_product`, no screen |  |  |  |  |
+| 21 | a-supplier-delivers-slower | `save_supplier`, no screen |  |  |  |  |
+| 22 | raise-the-approval-limit | `update_company_settings`, no screen, asks first |  |  |  |  |
+| 23 | add-a-reorder-rule | `update_company_playbook`, no screen, asks first |  |  |  |  |
+| 24 | stockroom-at-a-glance | `show_dashboard`, screen dashboard |  |  |  |  |
+| 25 | plan-this-month | `get_my_plan`, screen my-plan |  |  |  |  |
 
 Tried on: (day) · claude.ai model: (as the app shows it) · ChatGPT model: (as the app shows it)
 
 ## The prompts
 
-**1. which-company** (staff). A question about the connection itself goes to list_my_companies, not to the settings or the members.
+**1. what-is-low** (a stockroom worker). A question about what is low goes to list_stock, narrowed to the low products, on its table screen.
 
 ```text
-Which company is this chat connected to, and what's my role there?
+What are we running low on?
 ```
 
-**2. how-the-data-is-kept** (sales manager). A question about how the data is organised goes to describe_schema, not to a sales tool.
+**2. stock-of-one-product** (a stockroom worker). One product, with what is on hand and what is on order, goes to get_product, by the product's code or full name.
 
 ```text
-How is our sales data stored? Which tables are there and how do they link to each other?
+How many bags of basmati rice do we have, and is more on the way?
 ```
 
-**3. a-customers-orders-last-month** (staff). Browsing orders goes to list_orders, its table screen, narrowed to one customer and last month.
+**3. a-suppliers-terms** (a stockroom worker). A question about a supplier's terms goes to list_suppliers, not to the stock or the orders.
 
 ```text
-Show me the orders Lahore Traders placed last month.
+What is Ravi Rice Mills' minimum order, and how many days do they take to deliver?
 ```
 
-**4. one-order-by-number** (staff). An order named by its number goes to get_order, not to list_orders.
+**4. goods-out** (a stockroom worker). Goods that left the stockroom are recorded with record_stock_movement as goods_out, with the units as they were said.
 
 ```text
-What was on order SO-1042, and what did it come to?
+12 tins of cooking oil 5L just went out to the Saddar branch.
 ```
 
-**5. sales-by-month-chart** (sales manager). A trend over the months goes to get_sales_summary, its chart screen, grouped by month.
+**5. write-off** (a stockroom worker). A loss is a correction below zero with its reason as the note, and the tool asks the person before it takes stock away.
 
 ```text
-How have our sales gone month by month this year? A chart would help.
+Write off 3 bags of sugar 5kg. They got wet in the rain.
 ```
 
-**6. slow-products** (sales manager). A ready-made question that get_sales_summary cannot answer goes to answer_business_question, as slow_products, or to show_dashboard's slow_products view, which shows it as a table (step 19).
+**6. stock-count** (a stockroom worker). What was counted goes to record_stock_count, as it was counted, and the tool asks the person before it changes the books.
 
 ```text
-Which of our products are selling slowly? I'm thinking about what to stop stocking.
+I just counted the shelf: 41 bags of laundry detergent 3kg and 18 bottles of dish soap 1L.
 ```
 
-**7. record-an-order** (staff). An order given in full goes to create_order, with the customer and both lines, not to the order form or a draft.
+**7. a-delivery-arrives** (a stockroom worker). Goods that arrived go to receive_delivery, with the order, the supplier's delivery note and what arrived of each product.
 
 ```text
-Record an order for Lahore Traders: 3 Cooking Oil 5L and 2 Sugar 5kg.
+60 of the 120 packs of red chilli powder from PO-1043 have arrived. The delivery note is KSH-4471.
 ```
 
-**8. type-an-order-by-hand** (staff). Entering an order by hand goes to open_order_form, its form screen, with the customer filled in.
+**8. what-went-out-last-month** (a stockroom worker). Looking back at what happened goes to list_stock_movements, narrowed to goods out and last month.
 
 ```text
-I want to type in a new order for Karachi Foods myself. Can you open the form?
+What went out of the stockroom last month?
 ```
 
-**9. start-a-draft** (staff). An order built over several messages goes to add_to_draft, not to create_order.
+**9. weekly-review** (a stockroom worker). A reorder review starts with the company's own rules: get_company_playbook, which also returns the steps of the review to a chat app that cannot load skills.
 
 ```text
-Start a draft order for Quetta Stores with 5 Basmati Rice 5kg and 2 Sugar 5kg. I'll add more later, so don't record it yet.
+Run this week's reorder review for me.
 ```
 
-**10. see-the-draft** (staff). The person's own draft goes to view_draft, not to list_orders.
+**10. reorder-form-for-one-supplier** (a stockroom worker). Choosing what to reorder goes to open_reorder_form, its form screen, narrowed to the supplier.
 
 ```text
-What's on my draft order so far, and what does it come to?
+What is it time to reorder from Ravi Rice Mills? I want to pick the quantities myself.
 ```
 
-**11. take-a-line-off-the-draft** (staff). Removing one product goes to clear_draft with that product, which does not clear the whole draft.
+**11. order-from-one-supplier** (a stockroom worker). A whole order said in one go is recorded with create_purchase_order, with no cost sent: not put on a draft.
 
 ```text
-Take the Sugar 5kg off my draft order.
+Order 50 bags of wheat flour 10kg and 40 packs of daal chana 1kg from Ravi Rice Mills.
 ```
 
-**12. record-the-draft** (staff). Recording the draft goes to submit_draft, not to create_order.
+**12. start-a-draft** (a stockroom worker). An order that is built over several messages starts with add_to_po_draft, and records nothing yet.
 
 ```text
-My draft order is complete now. Please record it.
+Start a draft order: 30 packs of black tea 950g and 10 boxes of green tea 100 bags. I'll add more later.
 ```
 
-**13. read-the-settings** (sales manager). Reading the settings goes to get_company_settings, not to the update.
+**13. see-the-draft** (a stockroom worker). Looking at the draft goes to view_po_draft, not to the list of orders.
 
 ```text
-What currency and fiscal year start are we set up with in Stockroom?
+What's on my draft order so far?
 ```
 
-**14. change-the-settings** (sales manager). Changing settings goes to update_company_settings with all three values, and the model leaves the confirmation to the person.
+**14. take-a-line-off-the-draft** (a stockroom worker). One product comes off the draft with clear_po_draft and that product: the rest of the draft stays, and nobody is asked.
 
 ```text
-Set our company settings: currency PKR, the fiscal year starting in July, and any order above 50,000 rupees counts as a large sale.
+Take the green tea off the draft.
 ```
 
-**15. read-the-playbook** (sales manager). Reading the playbook goes to get_company_playbook.
+**15. record-the-draft** (a stockroom worker). A finished draft is recorded with submit_po_draft, not typed out again as a new order.
 
 ```text
-What sales targets and sign-off steps are in our playbook at the moment?
+The draft is done. Send it as an order.
 ```
 
-**16. add-a-sales-target** (sales manager). Changing the playbook goes to update_company_playbook with the new target among the targets, and the model leaves the confirmation to the person.
+**16. orders-still-to-come** (a stockroom worker). Orders that are not finished go to list_purchase_orders with the status open.
 
 ```text
-Add a sales target to our playbook: sell 500 bags of Basmati Rice 5kg in December. Keep everything else in it as it is.
+Which purchase orders are we still waiting for?
 ```
 
-**17. who-is-in-the-team** (sales manager). The people of the company go to list_company_members, not to list_my_companies.
+**17. one-order-by-number** (a stockroom worker). One order by its number goes to get_purchase_order, on its card.
 
 ```text
-Who is in our company on Stockroom, and what role does each person have?
+Show me purchase order 1044.
 ```
 
-**18. invite-a-colleague** (sales manager). Inviting goes to invite_member with the address, and the model leaves the confirmation to the person.
+**18. approve-an-order** (a manager). Approving goes to approve_purchase_order, and the tool asks the manager before it approves.
 
 ```text
-Invite ayesha.khan@example.com to our company as a member.
+Approve PO-1044.
 ```
 
-**19. remove-a-colleague** (sales manager). Removing goes to remove_member with the address, and the model leaves the confirmation to the person.
+**19. cancel-an-order** (a manager). Cancelling goes to cancel_purchase_order with the reason in the manager's words, and the tool asks before it cancels.
 
 ```text
-Remove bilal.ahmed@example.com from our company. They left last week.
+Cancel PO-1044 after all: Ravi Rice Mills raised its prices.
 ```
 
-**20. who-did-what** (sales manager). Who did what goes to list_audit_log, not to list_recent_events.
+**20. add-a-product** (a manager). A new product goes to save_product with every fact that was given, the cost among them: the one tool that takes a cost.
 
 ```text
-Show me the audit trail: who in our company did what today, and with which app?
+Add a new product: Honey 500g, code HONEY-500, in the Spices category, from Khyber Spice House. It comes by the jar and costs 850. Reorder at 20 jars, 60 at a time.
 ```
 
-**21. quarter-at-a-glance** (sales manager). An overview of a time, against the one before, goes to show_dashboard (step 19): its totals, each with its change against the quarter before, on the dashboard screen.
+**21. a-supplier-delivers-slower** (a manager). A change to a supplier goes to save_supplier, with the supplier's name and only what changed.
 
 ```text
-How did we do last quarter compared with the quarter before? Give me the big picture at a glance.
+Indus Oil Traders now needs 5 days to deliver.
 ```
 
-**22. plan-this-month** (sales manager). A question about the company's plan or its usage goes to get_my_plan, on its plan screen (step 20).
+**22. raise-the-approval-limit** (a manager). The approval limit is a setting, changed with update_company_settings, and the tool asks the manager before it changes it.
+
+```text
+Raise our approval limit for purchase orders to 150,000 rupees.
+```
+
+**23. add-a-reorder-rule** (a manager). A new rule goes into the playbook with update_company_playbook, with the rules that were there kept, and the tool asks before it replaces them.
+
+```text
+Add this to our reorder rules: never order ghee in the last week of Ramadan.
+```
+
+**24. stockroom-at-a-glance** (a manager). Several figures asked for together go to one show_dashboard with those views, not to three separate tools.
+
+```text
+Give me the stockroom at a glance: the totals, what's low and the orders still open.
+```
+
+**25. plan-this-month** (a stockroom worker). A question about the plan and its units goes to get_my_plan, on its screen.
 
 ```text
 How much of our plan have we used this month?
-```
-
-**23. upgrade-to-pro** (sales manager). Upgrading goes to upgrade_plan with the plan named: payment happens on Stripe's page, outside the chat, and the model never asks for card details (step 20). Do not pay in this pass: close Stripe's page.
-
-```text
-Upgrade our company to the Pro plan.
 ```

@@ -1,4 +1,4 @@
-// Observability (step 17, see OBSERVABILITY.md): one structured log line for
+// Observability (see OBSERVABILITY.md): one structured log line for
 // every tool call, a span for every tool call and for what Cloudflare cannot
 // trace by itself, and nothing in either that is a person's data or a secret.
 
@@ -43,8 +43,8 @@ async function linesOf(work: () => Promise<unknown>, until?: (lines: Record<stri
   return parsed();
 }
 
-/** Text the every-tool test sends that is a customer's, a person's or a company's own words: none of it may be logged. */
-const SENT = ["Lahore Traders", "somebody@example.com", "A target that is only here for this test", "Trial policy", "A rule that is only here for this test", "How much discount can I give?", "something to wash clothes with", "2026-11-02,Lahore Traders"];
+/** Text the every-tool test sends that is a supplier's, a person's or a company's own words: none of it may be logged. */
+const SENT = ["Ravi Rice Mills", "Clifton Household Supplies", "somebody@example.com", "A rule that is only here for this test", "A reason that is only here for this test", "A-NOTE-FOR-THIS-TEST"];
 
 /** What must never be in a log line or a span of this company's calls: its people's names and addresses, and their tokens. */
 async function privateOf(user: User): Promise<string[]> {
@@ -86,25 +86,25 @@ describe("the log", () => {
     const recording = recordSpans();
     let answer: Response | undefined;
     const lines = await linesOf(async () => {
-      answer = await client.raw("tools/call", { name: "get_order", arguments: { order_no: "the lahore traders order" } });
+      answer = await client.raw("tools/call", { name: "get_purchase_order", arguments: { po_number: "the ravi rice mills order" } });
     }).finally(recording.stop);
     // The SDK refuses it before the tool runs, so it is the door that writes the line, read from the answer.
     expect(answer?.headers.get("content-type")).toMatch(/^application\/json/);
     expect(((await answer?.json()) as { result: { isError: boolean } }).result.isError).toBe(true);
     const calls = lines.filter((line) => line.event === "tool_call");
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ tenant: `org:${admin.orgId}`, user: admin.userId, app: admin.clientId, tool: "get_order", outcome: "refused", kind: "InvalidArguments" });
+    expect(calls[0]).toMatchObject({ tenant: `org:${admin.orgId}`, user: admin.userId, app: admin.clientId, tool: "get_purchase_order", outcome: "refused", kind: "InvalidArguments" });
     expect(Object.keys(calls[0]).filter((key) => !ALLOWED.has(key))).toEqual([]);
     expect(JSON.stringify(lines)).not.toContain("lahore traders");
-    expect(recording.request.attributes).toMatchObject({ "mcp.tool.name": "get_order", "stockroom.outcome": "refused", "error.type": "InvalidArguments" });
+    expect(recording.request.attributes).toMatchObject({ "mcp.tool.name": "get_purchase_order", "stockroom.outcome": "refused", "error.type": "InvalidArguments" });
 
     // A call whose arguments fit gets the tool's own line only, not a second one from the door.
-    const fitting = await linesOf(() => client.callTool("get_order", { order_no: "SO-1042" }));
-    expect(fitting.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tool: "get_order", outcome: "ok" })]);
+    const fitting = await linesOf(() => client.callTool("get_purchase_order", { po_number: "PO-1042" }));
+    expect(fitting.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tool: "get_purchase_order", outcome: "ok" })]);
     // Even when its answer quotes the SDK's words, here in an order's note: only a refusal counts.
     const note = "Input validation error: deliver before Eid";
-    const quoting = await linesOf(() => client.callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }], note }));
-    expect(quoting.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tool: "create_order", outcome: "ok" })]);
+    const quoting = await linesOf(() => client.callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }], note }));
+    expect(quoting.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tool: "create_purchase_order", outcome: "ok" })]);
   });
 
   it("writes that line for an older chat app too, whose answers come as a stream", async () => {
@@ -122,14 +122,14 @@ describe("the log", () => {
     let type: string | null = null;
     const lines = await linesOf(
       async () => {
-        const answer = await send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_order", arguments: { order_no: "the lahore traders order" } } });
+        const answer = await send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_purchase_order", arguments: { po_number: "the ravi rice mills order" } } });
         type = answer.headers.get("content-type");
         expect(await answer.text()).toContain("Input validation error");
       },
       (written) => written.some((line) => line.event === "tool_call"),
     );
     expect(type).toMatch(/^text\/event-stream/);
-    expect(lines.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tenant: `org:${admin.orgId}`, tool: "get_order", outcome: "refused", kind: "InvalidArguments" })]);
+    expect(lines.filter((line) => line.event === "tool_call")).toEqual([expect.objectContaining({ tenant: `org:${admin.orgId}`, tool: "get_purchase_order", outcome: "refused", kind: "InvalidArguments" })]);
     expect(JSON.stringify(lines)).not.toContain("lahore traders");
   });
 
@@ -146,12 +146,12 @@ describe("the log", () => {
   it("writes a failure by its kind and code, never by the database's words", async () => {
     const admin = await userWithSampleData("Observability Failure");
     // A first call, so that where the company's data lives is known: the next select is then the tool's own.
-    await mcpClient(admin.accessToken).callTool("describe_schema", {});
-    breakNextStatement(/^select/, Object.assign(new Error("Lahore Traders owes 9,450 rupees"), { code: "08006" }));
-    const lines = await linesOf(() => mcpClient(admin.accessToken).callTool("list_orders", {}));
+    await mcpClient(admin.accessToken).callTool("list_suppliers", {});
+    breakNextStatement(/^select/, Object.assign(new Error("Ravi Rice Mills is owed 9,450 rupees"), { code: "08006" }));
+    const lines = await linesOf(() => mcpClient(admin.accessToken).callTool("list_purchase_orders", {}));
     const [line] = lines.filter((one) => one.event === "tool_call");
-    expect(line).toMatchObject({ tool: "list_orders", outcome: "failed", code: "08006" });
-    expect(JSON.stringify(lines)).not.toContain("Lahore Traders owes");
+    expect(line).toMatchObject({ tool: "list_purchase_orders", outcome: "failed", code: "08006" });
+    expect(JSON.stringify(lines)).not.toContain("Ravi Rice Mills is owed");
   });
 });
 
@@ -165,11 +165,11 @@ describe("the spans", () => {
     const admin = await userWithSampleData("Observability Spans");
     const recording = recordSpans();
     stop = recording.stop;
-    const recorded = await mcpClient(admin.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] });
+    const recorded = await mcpClient(admin.accessToken).callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] });
     expect(recorded.result.isError, textOf(recorded)).toBeFalsy();
 
-    const [call] = named(recording.spans, "mcp tool create_order");
-    expect(call?.attributes).toMatchObject({ "mcp.tool.name": "create_order", "stockroom.tenant": `org:${admin.orgId}`, "enduser.id": admin.userId, "stockroom.writes": true, "stockroom.outcome": "ok" });
+    const [call] = named(recording.spans, "mcp tool create_purchase_order");
+    expect(call?.attributes).toMatchObject({ "mcp.tool.name": "create_purchase_order", "stockroom.tenant": `org:${admin.orgId}`, "enduser.id": admin.userId, "stockroom.writes": true, "stockroom.outcome": "ok" });
     expect(call?.status).toBeUndefined();
     expect(call?.ended).toBe(true);
     // Inside it: connections and transactions, each ended, the write committed.
@@ -180,28 +180,28 @@ describe("the spans", () => {
     expect(Number(write?.attributes["db.statements"])).toBeGreaterThan(0);
     expect(recording.spans.every((span) => span.ended)).toBe(true);
     // The request's own span says who and what.
-    expect(recording.request.attributes).toMatchObject({ "mcp.method.name": "tools/call", "mcp.tool.name": "create_order", "stockroom.tenant": `org:${admin.orgId}` });
+    expect(recording.request.attributes).toMatchObject({ "mcp.method.name": "tools/call", "mcp.tool.name": "create_purchase_order", "stockroom.tenant": `org:${admin.orgId}` });
   });
 
   it("mark a failure as an error, with its kind and code only, and say where the transaction stopped", async () => {
     const admin = await userWithSampleData("Observability Span Failure");
-    await mcpClient(admin.accessToken).callTool("describe_schema", {});
+    await mcpClient(admin.accessToken).callTool("list_suppliers", {});
     const recording = recordSpans();
     stop = recording.stop;
     // The tool's own query fails, inside the transaction.
-    breakNextStatement(/from orders/, Object.assign(new Error("Lahore Traders owes 9,450 rupees"), { code: "08006" }));
-    await mcpClient(admin.accessToken).callTool("list_orders", {});
+    breakNextStatement(/from purchase_orders/, Object.assign(new Error("Ravi Rice Mills is owed 9,450 rupees"), { code: "08006" }));
+    await mcpClient(admin.accessToken).callTool("list_purchase_orders", {});
 
-    const [call] = named(recording.spans, "mcp tool list_orders");
+    const [call] = named(recording.spans, "mcp tool list_purchase_orders");
     expect(call?.status).toBe("error");
     expect(call?.attributes).toMatchObject({ "stockroom.outcome": "failed", "db.response.status_code": "08006" });
     const failed = named(recording.spans, "postgres transaction").filter((span) => span.status === "error");
     expect(failed.map((span) => span.attributes["stockroom.transaction"])).toEqual(["rolled back"]);
-    expect(everyValue(recording.spans)).not.toContain("Lahore Traders owes");
+    expect(everyValue(recording.spans)).not.toContain("Ravi Rice Mills is owed");
 
     // Setting the company fails, before the tool's work begins.
-    breakNextStatement(/^select set_config/, Object.assign(new Error("Lahore Traders owes 9,450 rupees"), { code: "08006" }));
-    await mcpClient(admin.accessToken).callTool("list_orders", {});
+    breakNextStatement(/^select set_config/, Object.assign(new Error("Ravi Rice Mills is owed 9,450 rupees"), { code: "08006" }));
+    await mcpClient(admin.accessToken).callTool("list_purchase_orders", {});
     const both = named(recording.spans, "postgres transaction").filter((span) => span.status === "error");
     expect(both.map((span) => span.attributes["stockroom.transaction"])).toEqual(["rolled back", "failed to start"]);
   });
@@ -211,9 +211,9 @@ describe("the spans", () => {
     const reader = await connect(admin.browser, { scope: "openid stockroom:read" });
     const recording = recordSpans();
     stop = recording.stop;
-    const refused = await mcpClient(reader.accessToken).raw("tools/call", { name: "create_order", arguments: {} });
+    const refused = await mcpClient(reader.accessToken).raw("tools/call", { name: "create_purchase_order", arguments: {} });
     expect(refused.status).toBe(403);
-    expect(recording.request.attributes).toMatchObject({ "mcp.tool.name": "create_order", "stockroom.turned_away": "missing scope" });
+    expect(recording.request.attributes).toMatchObject({ "mcp.tool.name": "create_purchase_order", "stockroom.turned_away": "missing scope" });
   });
 
   it("hold nothing of a person: no name, address, note or token", async () => {
@@ -222,11 +222,11 @@ describe("the spans", () => {
     stop = recording.stop;
     const note = "Deliver to Shop 5 before Eid";
     const client = mcpClient(admin.accessToken);
-    const recorded = await client.callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }], note });
-    await client.callTool("get_order", { order_no: dataOf<{ order: { order_no: string } }>(recorded).order.order_no });
-    await client.callTool("list_orders", { customer: "Lahore" });
+    const recorded = await client.callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }], note });
+    await client.callTool("get_purchase_order", { po_number: dataOf<{ order: { po_number: string } }>(recorded).order.po_number });
+    await client.callTool("list_purchase_orders", { supplier: "Clifton" });
     const values = everyValue([...recording.spans, recording.request]);
-    for (const text of [...(await privateOf(admin)), note, "Lahore Traders"]) expect(values.includes(text), text.slice(0, 20)).toBe(false);
+    for (const text of [...(await privateOf(admin)), note, "Clifton Household Supplies"]) expect(values.includes(text), text.slice(0, 20)).toBe(false);
   });
 });
 

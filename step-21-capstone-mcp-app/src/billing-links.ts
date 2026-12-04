@@ -1,5 +1,5 @@
 // The link that takes an admin to Stripe's page to pay for a bigger plan
-// (step 20), and who is offered one at all.
+//, and who is offered one at all.
 //
 // THE LINK IS NOT A PASS. It points at this server's own page,
 // /billing/checkout (see billing-pages.ts), never straight at Stripe. That
@@ -13,8 +13,11 @@
 // part of the seal, not of the link.
 //
 // WHO IS OFFERED ONE. Upgrades are offered unless the server's setting says
-// "off" (UPGRADE_OFFERS in wrangler.jsonc), and never to an app from the sites
-// in NO_OFFER_SITES. A plugin listed in ChatGPT's directory may not show plans,
+// "off" (UPGRADE_OFFERS in wrangler.jsonc), and never to an app that names
+// itself by a metadata document on one of the sites in NO_OFFER_SITES. An app
+// that registered itself with this server is known only by an id, which says
+// nothing about its site: it IS offered one. A server that is listed in
+// ChatGPT's directory therefore sets UPGRADE_OFFERS to "off". A plugin listed in ChatGPT's directory may not show plans,
 // promote upgrades or link to a checkout (OpenAI's plugin guidelines, 5.1); it
 // may say what a plan does not include, and link to a page that only
 // describes the plans. The limits stay the same either way.

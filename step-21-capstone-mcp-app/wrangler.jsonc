@@ -1,14 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
 
-  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  // Stockroom Inventory. Everything at the top level of this file is
+  // PRODUCTION: the Worker learn-mcp-step-21. STAGING is the "env" block at
+  // the end: the Worker learn-mcp-step-21-staging (see PRODUCTION.md).
   "name": "learn-mcp-step-21",
 
   // The file Cloudflare runs for every request.
   "main": "src/index.ts",
 
   // The screens (widgets/) are built into one page before Wrangler bundles
-  // the Worker, on "npm run dev" and on "npm run deploy". The Worker imports
+  // the Worker, on "npm run dev" and on every deploy. The Worker imports
   // that page as text (see src/widgets.ts). While "npm run dev" runs, a
   // change in widgets/ builds it again, and so does a change in src/, because
   // the page also holds the contract (src/widget-contract.ts).
@@ -24,18 +26,15 @@
   // The pattern is "any .md file", not "skills/**/*.md". Wrangler matches a
   // pattern against the path as seen from the folder of "main", which is
   // src/, and from there the skills are at "../skills/...". The narrower
-  // pattern matched nothing, and the bundler stopped with "No loader is
-  // configured for .md files". The tests did not notice: they are bundled by
-  // another tool. Only "npm run dev" and a dry run of the deploy showed it.
+  // pattern matches nothing, and the bundler stops with "No loader is
+  // configured for .md files". The tests do not notice: they are bundled by
+  // another tool. Only "npm run dev" and a dry run of the deploy show it.
   "rules": [
     { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
   ],
 
-  // The day this step was created, in UTC. It needs the runtime of wrangler
-  // 4.170.0 (workerd of 2026-11-29): steps 17 and 18, on wrangler 4.168.0,
-  // had to stop at 2026-11-30, because "npm run dev" refuses a date the
-  // runtime does not know yet. Node.js compatibility is on by default for
-  // dates from 2026-08-04, so there is no nodejs_compat flag.
+  // The day this server was created, in UTC. Node.js compatibility is on by
+  // default for dates from 2026-08-04, so there is no nodejs_compat flag.
   "compatibility_date": "2026-12-03",
 
   // This Worker answers at one public address only: its workers.dev address.
@@ -44,28 +43,14 @@
   "workers_dev": true,
   "preview_urls": false,
 
-  // Workers Logs. Cloudflare keeps the lines this Worker writes to its log,
-  // and the outcome of each request, for a few days. They can be read in the
-  // dashboard afterwards. Without this, a failure can only be seen by
-  // somebody who is watching at that moment (wrangler tail). On 30 November
-  // 2026 a person got the platform's raw error page while connecting, and
-  // its cause could only be worked out from the timing.
-  //
-  // The address of a request is kept without the part after "?". That part
-  // can carry a signed sign-in request or a one-time code. The lines the
-  // Worker writes itself never hold a token, an input or a row.
-  // On the Free plan this costs nothing: past the plan's daily limit, lines
-  // are simply not kept.
-  //
-  // Traces (step 17): every request as a trace, with Cloudflare's own spans
-  // (fetch, D1, the Durable Object, the rate limiter) and
-  // the server's custom spans (src/spans.ts: each tool call, each Postgres
-  // connection and transaction). Since 1 December
-  // 2026 logs and traces share one allowance: on the Free plan 0.5 GB a day,
-  // kept seven days. Past it, Cloudflare stops taking more until 00:00 UTC,
-  // and charges nothing. Every request is traced (a rate of 1): a busier
-  // server would trace a share of them, with a lower head_sampling_rate.
-  // Where to look: OBSERVABILITY.md.
+  // Workers Logs and traces. Cloudflare keeps the lines this Worker writes
+  // to its log and a trace of each request for a few days, to be read in the
+  // dashboard afterwards (see OBSERVABILITY.md). The address of a request is
+  // kept without the part after "?", which can carry a signed sign-in request
+  // or a one-time code. The lines the Worker writes itself never hold a
+  // token, an input or a row. Every request is traced (a rate of 1): a busier
+  // server would trace a share of them. On the Free plan this costs nothing:
+  // past the plan's daily allowance, lines are simply not kept.
   "observability": {
     "enabled": true,
     "redact_query_string": true,
@@ -75,49 +60,49 @@
     }
   },
 
-  // D1: Cloudflare's SQL database. It holds sign-in data only: users, sessions,
-  // companies, members and the apps allowed to connect. The code reaches it as env.DB.
-  // The table definitions are the SQL files in migrations/.
-  // This step has its own database, so nothing here can change an earlier step's sign-in data.
+  // D1: Cloudflare's SQL database. It holds sign-in data only: users,
+  // sessions, companies, members and the apps allowed to connect. The code
+  // reaches it as env.DB. Its tables are the SQL files in migrations/.
   //
-  // The sales data is not here. It lives in Postgres on Neon, which the code
-  // reaches through Hyperdrive, below. Its tables are the SQL files in db/migrations/.
+  // The stock is not here. It lives in Postgres on Neon, which the code
+  // reaches through Hyperdrive, below. Its tables are the SQL files in
+  // db/migrations/.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "learn-mcp-step-21-auth",
-      "database_id": "made-by-wrangler-d1-create",
+      "database_id": "7deacd35-08e6-4709-a14f-08d37142b70f",
       "migrations_dir": "migrations"
     }
   ],
 
-  // Hyperdrive: Cloudflare's service that keeps connections to the sales
-  // database on Neon open and lends one to each request. A Worker starts
-  // fresh for every request, so it cannot keep connections itself.
+  // Hyperdrive: Cloudflare's service that keeps connections to the database
+  // on Neon open and lends one to each request. A Worker starts fresh for
+  // every request, so it cannot keep connections itself.
   //
   // This Hyperdrive configuration holds the address and password of
   // "stockroom_server", the database user that cannot skip row-level security
-  // (see db/migrations/0007_server_role.sql). The Worker only ever sees
-  // Hyperdrive's own address, as env.HYPERDRIVE.connectionString, so it has no
-  // way to connect as anybody else. Its query cache is off: see NOTES.md.
+  // (see db/migrations/0001_roles_and_base.sql). The Worker only ever sees
+  // Hyperdrive's own address, as env.HYPERDRIVE.connectionString, so it has
+  // no way to connect as anybody else. Its query cache is off: a cached
+  // answer could be another company's (see TENANCY.md).
   //
-  // "npm run db:server-access -- --hyperdrive --env=production" makes the configuration and
-  // writes its id here. The id is not a secret.
-  // On your own computer there is no Hyperdrive: "wrangler dev" connects
-  // straight to the address in .env (see .env.example).
+  // "npm run db:server-access -- --hyperdrive --env=production" makes the
+  // configuration, from the Neon branch step-21, and writes its id here. The
+  // id is not a secret. On your own computer there is no Hyperdrive:
+  // "wrangler dev" connects straight to the address in .env (.env.example).
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "made-by-db-server-access"
+      "id": "f465106383cd4217bdf68b0a0b586f53"
     }
   ],
 
-  // Rate limiting (step 16): a limit on all of a person's calls to /mcp, 120
-  // units a minute (see src/call-limit.ts). Cloudflare keeps the counts; there
-  // is nothing to create first. The namespace is a number of this account's
-  // own choosing: two bindings with the same number share their counts, even
-  // in two Workers. So each step takes its own: 1801 for step 18, 1901 for
-  // step 19, 2001 for step 20, 2101 for step 21.
+  // Rate limiting: a limit on all of a person's calls to /mcp, 120 units a
+  // minute (see src/call-limit.ts). Cloudflare keeps the counts; there is
+  // nothing to create first. The namespace is a number of this account's own
+  // choosing: two bindings with the same number share their counts, even in
+  // two Workers. So production and staging each take their own.
   "ratelimits": [
     {
       "name": "MCP_CALLS",
@@ -128,26 +113,24 @@
 
   // Durable Objects: a class of which Cloudflare runs one instance for each
   // name, each with storage of its own. This Worker has one such class,
-  // UserState (src/user-state.ts): one instance for each person in each
-  // company, holding that person's draft order and their count of calls that
-  // change something. The code reaches it as env.USER_STATE, and always by
-  // the name "org:<orgId>:user:<userId>" (see src/my-state.ts).
+  // UserState (src/user-state.ts). One instance for each person in each
+  // company holds that person's draft purchase order, their count of calls
+  // that change something, and the confirmations they have used. One
+  // instance for each company holds the units of its plan this month. The
+  // code reaches them as env.USER_STATE, always by a name built from the
+  // verified company and person (see src/my-state.ts).
   //
   // "bindings" gives the Worker the way to the class. "migrations" declares
   // that the class exists and that its storage is SQLite, the kind the Free
-  // plan allows ("new_sqlite_classes"). Cloudflare makes the place for its
-  // objects on the first "wrangler deploy".
+  // plan allows. Cloudflare makes the place for its objects on the first
+  // deploy.
   //
-  // WHY "migrations" AND NOT "exports" (step 18). Steps 11 to 17 declared the
-  // class under "exports", the newer way. But Cloudflare does not allow
-  // GRADUAL deployments for a Worker that uses "exports" ("wrangler versions
-  // upload" refuses it), and step 18 releases to production a share of the
-  // traffic at a time (see RELEASES.md). With "migrations", gradual
-  // deployments work, as long as no migration is waiting: a release that
-  // adds, renames or deletes a class goes out with a plain "npm run deploy".
-  // A Worker deployed with "migrations" can move to "exports" later (giving up
-  // gradual releases); one deployed with "exports" cannot come back. So this
-  // was chosen before step 18's first deploy.
+  // WHY "migrations" AND NOT "exports". Cloudflare does not allow GRADUAL
+  // deployments for a Worker that declares its class under "exports", and a
+  // release to production may go out to a share of the traffic first (see
+  // RELEASES.md). With "migrations", gradual deployments work, as long as no
+  // migration is waiting: a release that adds, renames or deletes a class
+  // goes out with a plain "npm run deploy".
   //
   // TO REMOVE THE CLASS LATER, a new migration with "deleted_classes" is
   // added below the first. That deletes every object's storage for good.
@@ -166,12 +149,11 @@
     }
   ],
 
-  // Where the Worker runs: next to the sales database, which is in Neon's
+  // Where the Worker runs: next to the database, which is in Neon's
   // Singapore region on AWS. One tool call makes several trips to the
   // database (begin, set the company, the queries, commit). From a Cloudflare
-  // location near the client, every one of those trips crosses the distance to
-  // Singapore. From here only the first trip, from the client, is long.
-  // Hyperdrive shortens opening a connection. This shortens every query.
+  // location near the client, every one of those trips crosses the distance
+  // to Singapore. From here only the first trip, from the client, is long.
   "placement": {
     "region": "aws:ap-southeast-1"
   },
@@ -182,41 +164,108 @@
   // It is not a secret. The secrets below are never written here.
   "vars": {
     "BETTER_AUTH_URL": "https://learn-mcp-step-21.translator4.workers.dev",
-    // The Stripe price of each paid plan (step 20, see src/plans.ts and src/stripe.ts). Not secrets: anyone who pays
-    // sees them. "npm run stripe:setup" makes the two prices in Stripe's test mode and writes their ids here. Until
-    // then, the server says payments are not set up and charges nothing.
+    // The Stripe price of each paid plan (see src/plans.ts and src/stripe.ts).
+    // Not secrets: anyone who pays sees them. "npm run stripe:setup" makes the
+    // two prices in Stripe's test mode and writes their ids here, for both
+    // environments. Until then, the server says payments are not set up and
+    // charges nothing.
     "STRIPE_PRICE_PRO": "set-by-npm-run-stripe-setup",
     "STRIPE_PRICE_TEAM": "set-by-npm-run-stripe-setup",
-    // The settings of Stripe's customer portal, where a company that pays already changes its plan, its card, or
-    // cancels (step 20). Made by "npm run stripe:setup" too; not a secret.
+    // The settings of Stripe's customer portal, where a company that pays
+    // already changes its plan or its card, or cancels. Made by
+    // "npm run stripe:setup" too; not a secret.
     "STRIPE_PORTAL_CONFIGURATION": "set-by-npm-run-stripe-setup",
-    // Whether an admin is offered an upgrade: "on", or "off" for a listing that may not sell, such as a plugin in
-    // ChatGPT's directory (OpenAI's plugin guidelines, 5.1). The limits are the same either way. Apps from the sites in
-    // NO_OFFER_SITES (src/billing-links.ts) are never offered one (step 20).
+    // Whether a manager is offered an upgrade: "on", or "off" for a listing
+    // that may not sell, such as a plugin in ChatGPT's directory. The limits
+    // are the same either way. Apps from the sites in NO_OFFER_SITES
+    // (src/billing-links.ts) are never offered one.
     "UPGRADE_OFFERS": "on"
   },
 
-  // The names of the secrets this Worker needs. Only the names are written here.
-  // The values live in .dev.vars on your computer and in "wrangler secret put" on Cloudflare.
-  //   BETTER_AUTH_SECRET   protects sessions and the token signing keys.
-  //   CONFIRMATION_SECRET  signs the confirmations of destructive tools (step 16,
-  //                        see src/confirmations.ts). A secret of its own, so
-  //                        that either can be replaced without the other.
-  //   STRIPE_SECRET_KEY    Stripe's TEST-mode secret key (step 20, see src/stripe.ts):
-  //                        it makes Checkout Sessions. A live key is refused.
-  //   STRIPE_WEBHOOK_SECRET  the signing secret of the webhook endpoint in
-  //                        Stripe's dashboard: it checks every event (step 20).
+  // The names of the secrets this Worker needs. Only the names are written
+  // here. The values live in .dev.vars on your computer and in
+  // "wrangler secret put" on Cloudflare.
+  //   BETTER_AUTH_SECRET     protects sessions and the token signing keys.
+  //   CONFIRMATION_SECRET    signs the confirmations a person gives before a
+  //                          tool removes or replaces something (see
+  //                          src/confirmations.ts). A secret of its own, so
+  //                          that either can be replaced without the other.
+  //   STRIPE_SECRET_KEY      Stripe's TEST-mode secret key (see src/stripe.ts):
+  //                          it makes Checkout Sessions. A live key is refused.
+  //   STRIPE_WEBHOOK_SECRET  the signing secret of this Worker's webhook
+  //                          endpoint in Stripe's dashboard: it checks every
+  //                          event.
   // There is no database password among them: Hyperdrive holds it.
   "secrets": {
     "required": ["BETTER_AUTH_SECRET", "CONFIRMATION_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
-  }
+  },
 
-  // ONE ENVIRONMENT (steps 19 to 21, see PRODUCTION.md). Step 18 ran staging
-  // and production as two Workers that share nothing. Step 19 ran production
-  // only, because its Cloudflare account had no Hyperdrive configurations
-  // left for a staging, and step 20, a copy of it, kept that one
-  // environment. Step 21 starts as a copy of step 20, so it starts with one
-  // environment too: the capstone's brief asks for a staging again, and that
-  // comes with the product's own setup. "npm run deploy" deploys this, and
-  // "npm run dev" runs it on your own computer.
+  // ENVIRONMENTS (see PRODUCTION.md).
+  //
+  // Everything above is PRODUCTION: "npm run deploy" deploys it, as the Worker
+  // learn-mcp-step-21, and "npm run dev" runs it on your own computer.
+  //
+  // STAGING is below: "npm run deploy:staging" deploys it, and Cloudflare
+  // names its Worker learn-mcp-step-21-staging. It is the last check before
+  // customers: the same code and setup as production, with nothing shared
+  // that a company's data or settings could cross by. Wrangler passes no
+  // binding, variable or secret down from the top level to an environment,
+  // so staging lists every one of its own: its own sign-in database, its own
+  // Neon branch (step-21-staging, through its own Hyperdrive configuration),
+  // its own call counter, its own Durable Objects and its own secrets.
+  // test/environments.test.ts checks that it has every binding production
+  // has, and that they share none of those.
+  //
+  // What is not listed there (the code, the build, observability, the
+  // Durable Object class, placement, the compatibility date) is the same for
+  // both. The Stripe prices are the same too: both environments use the one
+  // Stripe sandbox, in test mode, each with its own webhook endpoint and its
+  // own signing secret.
+  "env": {
+    "staging": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "learn-mcp-step-21-staging-auth",
+          "database_id": "9b4d1bfe-80de-4f2c-be5b-9c52e14baac9",
+          "migrations_dir": "migrations"
+        }
+      ],
+      // From the Neon branch step-21-staging. Made by:
+      //   MIGRATION_DATABASE_URL=<step-21-staging's address> npm run db:server-access -- --hyperdrive --env=staging
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "2bc4f68081d149d297bb206264bd7755"
+        }
+      ],
+      // A namespace of its own, so that calls to staging never count against production's limits.
+      "ratelimits": [
+        {
+          "name": "MCP_CALLS",
+          "namespace_id": "2102",
+          "simple": { "limit": 120, "period": 60 }
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_STATE",
+            "class_name": "UserState"
+          }
+        ]
+      },
+      "vars": {
+        "BETTER_AUTH_URL": "https://learn-mcp-step-21-staging.translator4.workers.dev",
+        "STRIPE_PRICE_PRO": "set-by-npm-run-stripe-setup",
+        "STRIPE_PRICE_TEAM": "set-by-npm-run-stripe-setup",
+        "STRIPE_PORTAL_CONFIGURATION": "set-by-npm-run-stripe-setup",
+        "UPGRADE_OFFERS": "on"
+      },
+      // Its own values, set with "npx wrangler secret put <NAME> --env staging", never production's.
+      "secrets": {
+        "required": ["BETTER_AUTH_SECRET", "CONFIRMATION_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+      }
+    }
+  }
 }

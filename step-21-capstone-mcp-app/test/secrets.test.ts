@@ -1,4 +1,4 @@
-// Secrets (step 16, SECURITY.md R9): no secret in a log line, a tool's answer
+// Secrets (SECURITY.md R9): no secret in a log line, a tool's answer
 // or the code.
 //
 // The test runs the kinds of call that log the most, with every log line
@@ -24,16 +24,16 @@ describe("secrets", () => {
       const client = mcpClient(admin.accessToken);
       const keep = async (reply: Promise<unknown>) => void answers.push(JSON.stringify(await reply));
 
-      await keep(client.callTool("list_orders", {}));
-      await keep(client.callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }], note: "deliver before Eid" }));
-      await keep(client.callTool("get_order", { order_no: "SO-0" }));
+      await keep(client.callTool("list_stock", {}));
+      await keep(client.callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }], note: "deliver before Eid" }));
+      await keep(client.callTool("get_purchase_order", { po_number: "PO-1" }));
       // A refusal, and a failure on the server's side, with the database's own words in it.
-      await keep(client.callTool("create_order", { customer: "Nobody Such", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }));
+      await keep(client.callTool("create_purchase_order", { supplier: "Nobody Such", lines: [{ product: "DET-3", quantity: 1 }] }));
       breakNextStatement(/^select/, Object.assign(new Error(`connection to ${env.TEST_DATABASE_URL} failed`), { code: "08006" }));
-      await keep(client.callTool("list_orders", {}));
+      await keep(client.callTool("list_stock", {}));
       // A confirmation, both ways.
-      await keep(mcpClient(admin.accessToken, { confirm: "ask" }).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 1 }));
-      await keep(client.callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 2 }));
+      await keep(mcpClient(admin.accessToken, { confirm: "ask" }).callTool("update_company_settings", { currency: "PKR", approval_threshold: 1 }));
+      await keep(client.callTool("update_company_settings", { currency: "PKR", approval_threshold: 2 }));
       // A token that is not right, and one that was changed.
       await keep((await mcpClient("not-a-token").raw("tools/list", {})).text());
       await keep((await mcpClient(`${admin.accessToken.slice(0, -2)}xx`).raw("tools/list", {})).text());

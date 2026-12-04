@@ -1,41 +1,41 @@
-// The show_dashboard tool (step 19): a sales dashboard that the model
+// The show_dashboard tool: a dashboard of the stockroom that the model
 // describes and the server fills.
 //
-// The model sends a title, a time and one to four views from a fixed
-// catalog: an "approved parts" screen (book lesson 20.10). The server fills
-// every view with the company's own figures (dashboard.ts), and the
-// dashboard screen draws them (widgets/screens/dashboard.tsx). Like every
-// tool here, it takes no company and no person: both come from the verified
-// token, and the views read only through forTenant.
+// The model sends a title and one to four views from a fixed catalog: an
+// "approved parts" screen (book lesson 20.10). The server fills every view
+// with the company's own figures (dashboard.ts), and the dashboard screen
+// draws them (widgets/screens/dashboard.tsx). Like every tool here, it
+// takes no company and no person: both come from the verified token, and
+// the views read only through forTenant.
 //
-// It only reads. Recording an order stays with its own tool and its own
-// checks: a dashboard is for looking.
+// It only reads. Recording a movement or an order stays with its own tool
+// and its own checks: a dashboard is for looking.
 
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { fillDashboard, problemWith } from "./dashboard";
-import { rangeOf } from "./periods";
+import { COMPARED_DAYS, SLOW_DAYS, fillDashboard, problemWith } from "./dashboard";
 import { PLAIN_LINE } from "./playbook";
 import { READS_ONLY, errorResult, result } from "./results";
 import type { TenantContext } from "./tenant";
 import { runTool } from "./tool-call";
-import { onlyTakes, whenInputs } from "./tool-inputs";
+import { onlyTakes } from "./tool-inputs";
 import { DASHBOARD_VIEWS, MOST_PANELS, MOST_ROWS_IN_A_PANEL, VIEWS_WITH_A_CHOICE, dashboardSchema } from "./widget-contract";
 import { screenUri } from "./widgets";
 
-const DASHBOARD_FIELDS = ["title", "period", "from_date", "to_date", "panels"];
+const DASHBOARD_FIELDS = ["title", "panels"];
 const PANEL_FIELDS = ["show", "as", "limit"];
 const TITLE_HELP = "title must be 1 to 60 characters of plain text on one line.";
 const PANELS_HELP = `panels must hold 1 to ${MOST_PANELS} views.`;
+const LIMIT_HELP = `limit must be a whole number from 1 to ${MOST_ROWS_IN_A_PANEL}.`;
 
 /** What the model reads to choose this tool, and to choose its views. */
 export const DASHBOARD_DESCRIPTION = [
-  "Show a sales dashboard of the signed-in user's company: one to four panels, chosen from a fixed list of views, which the server fills with the company's own figures. In an app that shows screens it appears as a dashboard on screen, with KPI cards, charts and tables.",
-  "Use it when the person asks how the company did over a time (an overview), how a time compares with the one before, for a sales forecast, for revenue by category or by city, for the slowest-selling products, or for several of these at once, such as their own work at a glance.",
-  "Do not use it for one breakdown by month, by product or by customer: get_sales_summary draws that chart. To browse orders use list_orders, and to record an order use open_order_form.",
-  "The views: totals (revenue, orders, units and average order, each with its change against the period before); by_month, by_product, by_customer, by_category and by_city (a chart, or a table with as); forecast (the next 3 months, estimated from the last 12 complete months whatever the period: an estimate, not a promise); slow_products (fewest units first); recent_orders; my_draft (the person's draft order).",
-  'Choose the time with period ("last_quarter" is the calendar quarter before this one) or with from_date and to_date. Amounts are in rupees. Every figure comes from the database, never from you.',
+  "Show a dashboard of the stockroom of the signed-in user's company, as it stands today: one to four panels, chosen from a fixed list of views, which the server fills with the company's own figures. In an app that shows screens it appears as a dashboard on screen, with KPI cards, charts and tables.",
+  "Use it when the person asks for an overview of the stock, how the stockroom is doing, or for several of these at once: what the stock is worth, what is low, stock by category, how much goes out each month, what is on order, or what does not sell.",
+  "Do not use it to look up products (list_stock), to decide what to order (open_reorder_form), or for one order (get_purchase_order).",
+  `The views: stock_totals (what the stock is worth and the units on hand, each with its change against ${COMPARED_DAYS} days ago, how many products are low, and how many purchase orders are not finished); low_stock (products at or below their reorder level); stock_by_category (what each category is worth: a chart, or a table with as); movements_by_month (the units that went out each month, with this month so far: a chart, or a table with as that also has deliveries and corrections; limit is the number of months); open_orders (purchase orders that wait, or still have goods to come); slow_stock (stock of which none went out for ${SLOW_DAYS} days or more, the most money first).`,
+  "It takes no time: a stockroom is looked at as it stands. Every figure comes from the database, never from you.",
 ].join(" ");
 
 /** Registers show_dashboard on a server, for the caller a request was verified for. */
@@ -44,7 +44,7 @@ export function registerDashboard(server: McpServer, tenant: TenantContext): voi
     server,
     "show_dashboard",
     {
-      title: "Show a sales dashboard",
+      title: "Show a stock dashboard",
       description: DASHBOARD_DESCRIPTION,
       inputSchema: z.strictObject(
         {
@@ -55,8 +55,7 @@ export function registerDashboard(server: McpServer, tenant: TenantContext): voi
             .max(60, TITLE_HELP)
             .refine((title) => PLAIN_LINE.test(title), "title may hold only plain text on one line: no control or invisible characters, and none of < > ` \\.")
             .optional()
-            .describe('A short title in the person\'s own terms, such as "How we did in Q3". Shown as text.'),
-          ...whenInputs,
+            .describe('A short title in the person\'s own terms, such as "The stockroom this morning". Shown as text.'),
           panels: z
             .array(
               z.strictObject(
@@ -65,14 +64,8 @@ export function registerDashboard(server: McpServer, tenant: TenantContext): voi
                   as: z
                     .enum(["chart", "table"], { error: 'as must be "chart" or "table".' })
                     .optional()
-                    .describe(`A chart or a table, for ${VIEWS_WITH_A_CHOICE.join(", ")} only. A chart unless the person wants exact figures.`),
-                  limit: z
-                    .number({ error: `limit must be a whole number from 1 to ${MOST_ROWS_IN_A_PANEL}.` })
-                    .int(`limit must be a whole number from 1 to ${MOST_ROWS_IN_A_PANEL}.`)
-                    .min(1, `limit must be a whole number from 1 to ${MOST_ROWS_IN_A_PANEL}.`)
-                    .max(MOST_ROWS_IN_A_PANEL, `limit must be a whole number from 1 to ${MOST_ROWS_IN_A_PANEL}.`)
-                    .optional()
-                    .describe(`How many rows or groups, from 1 to ${MOST_ROWS_IN_A_PANEL}. Usually 5 for a list, and every month of the time for by_month.`),
+                    .describe(`A chart or a table, for ${VIEWS_WITH_A_CHOICE.join(" and ")} only. A chart unless the person wants exact figures.`),
+                  limit: z.number({ error: LIMIT_HELP }).int(LIMIT_HELP).min(1, LIMIT_HELP).max(MOST_ROWS_IN_A_PANEL, LIMIT_HELP).optional().describe(`How many rows, groups or months, from 1 to ${MOST_ROWS_IN_A_PANEL}. Usually 5 to 8 for a list, and 6 months for movements_by_month.`),
                 },
                 { error: onlyTakes("A panel of show_dashboard", PANEL_FIELDS, "A view never takes a company: it always comes from the signed-in user.") },
               ),
@@ -82,22 +75,18 @@ export function registerDashboard(server: McpServer, tenant: TenantContext): voi
             .max(MOST_PANELS, PANELS_HELP)
             .describe(`One to ${MOST_PANELS} views, in the order to show them, each at most once.`),
         },
-        { error: onlyTakes("show_dashboard", DASHBOARD_FIELDS, "The company always comes from the signed-in user.") },
+        { error: onlyTakes("show_dashboard", DASHBOARD_FIELDS, "The company always comes from the signed-in user, and a dashboard always shows today.") },
       ),
       outputSchema: dashboardSchema,
       annotations: READS_ONLY,
       // The screen that goes with this tool: the dashboard (see widgets.ts).
       _meta: { ui: { resourceUri: screenUri("dashboard") } },
     },
-    ({ title, period, from_date, to_date, panels }) =>
+    ({ title, panels }) =>
       runTool("show_dashboard", tenant, async () => {
         const problem = problemWith(panels);
         if (problem) return errorResult(problem);
-        const today = new Date();
-        const when = { period, from_date, to_date };
-        const asked = rangeOf(when, today);
-        if ("problem" in asked) return errorResult(asked.problem);
-        const { dashboard, text } = await fillDashboard(tenant, { ...(title ? { title } : {}), when, panels }, asked.range, today);
+        const { dashboard, text } = await fillDashboard(tenant, { ...(title ? { title } : {}), panels }, new Date());
         return result(text, dashboard);
       }),
   );

@@ -1,8 +1,9 @@
-// The audit log (step 16, see src/audit.ts and src/audit-tools.ts): one row
-// for each tool call, under the company's own id, that only an admin reads.
+// The audit log (see src/audit.ts and src/audit-tools.ts): one row
+// for each tool call, under the company's own id, that only a manager reads.
 
 import { describe, expect, it, vi } from "vitest";
 import { type User, memberOf, userWithSampleData } from "./companies";
+import { newUser } from "./connect";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { breakNextAuditRow, sql, sqlAsServer } from "./sales-db";
 
@@ -12,33 +13,34 @@ type Entry = { at: string; person: string; user_id: string; app: string; action:
 const MOST_AUDIT_ROWS = 50;
 type Page = { entries: Entry[]; nextCursor?: string };
 
-const ORDER = { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] };
+const ORDER = { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] };
 const logOf = async (admin: User, args: Record<string, unknown> = {}) => dataOf<Page>(await mcpClient(admin.accessToken).callTool("list_audit_log", args));
 const rowsOf = (orgId: string) => sql("select * from audit_log where org_id = $1 order by at, entry_id", [orgId]);
 
 describe("a row for each tool call", () => {
   it("says who, with which app, which tool, what it acted on and how it ended: and nothing of what was sent or answered", async () => {
     const admin = await userWithSampleData("Audit Rows");
-    const recorded = await mcpClient(admin.accessToken).callTool("create_order", { ...ORDER, note: "A note that must not reach the audit log" });
+    const recorded = await mcpClient(admin.accessToken).callTool("create_purchase_order", { ...ORDER, note: "A note that must not reach the audit log" });
     expect(recorded.result.isError, textOf(recorded)).toBeFalsy();
-    const orderNo = dataOf<{ order: { order_no: string } }>(recorded).order.order_no;
+    const poNumber = dataOf<{ order: { po_number: string } }>(recorded).order.po_number;
 
-    const [entry] = (await logOf(admin, { action: "create_order" })).entries;
-    expect(entry).toMatchObject({ person: "Audit Rows", user_id: admin.userId, app: admin.clientId, action: "create_order", target: orderNo, outcome: "ok" });
+    const [entry] = (await logOf(admin, { action: "create_purchase_order" })).entries;
+    expect(entry).toMatchObject({ person: "Audit Rows", user_id: admin.userId, app: admin.clientId, action: "create_purchase_order", target: poNumber, outcome: "ok" });
 
-    // The rows themselves hold no argument and no answer: not the note, not the customer, not a line of the order.
+    // The rows themselves hold no argument and no answer: not the note, not the supplier, not a line of the order.
     const stored = JSON.stringify(await rowsOf(admin.orgId));
-    for (const text of ["A note that must not reach the audit log", "Lahore Traders", "Cooking Oil 5L"]) expect(stored).not.toContain(text);
+    for (const text of ["A note that must not reach the audit log", "Clifton Household Supplies", "DET-3"]) expect(stored).not.toContain(text);
   });
 
   it("records a refusal as refused, and a call that asked the person to confirm as such", async () => {
-    const admin = await userWithSampleData("Audit Outcomes");
+    // A new company, which has no settings yet.
+    const admin = await newUser("Audit Outcomes");
     const member = await memberOf(admin, "Audit Outcomes");
-    // The company's first settings replace nothing, so they ask nothing.
-    await mcpClient(admin.accessToken).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 1 });
-    await mcpClient(member.accessToken).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 2 });
-    // The admin's change: the first call asks, the second, with the confirmation, changes.
-    await mcpClient(admin.accessToken).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 2 });
+    // The company's first settings replace nothing and set no limit, so they ask nothing.
+    await mcpClient(admin.accessToken).callTool("update_company_settings", { currency: "PKR", approval_threshold: null });
+    await mcpClient(member.accessToken).callTool("update_company_settings", { currency: "PKR", approval_threshold: 2 });
+    // The manager's change: the first call asks, the second, with the confirmation, changes.
+    await mcpClient(admin.accessToken).callTool("update_company_settings", { currency: "PKR", approval_threshold: 2 });
 
     const rows = (await logOf(admin, { action: "update_company_settings" })).entries.reverse();
     expect(rows.map((row) => [row.user_id === member.userId ? "member" : "admin", row.outcome])).toEqual([
@@ -51,8 +53,9 @@ describe("a row for each tool call", () => {
   });
 
   it("records how the person said yes: in a form, or in two calls, where the server cannot see their answer", async () => {
-    const admin = await userWithSampleData("Audit Confirmed With");
-    const settings = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+    const admin = await newUser("Audit Confirmed With");
+    // First settings that set no limit ask nothing.
+    const settings = { currency: "PKR", approval_threshold: null };
     await mcpClient(admin.accessToken).callTool("update_company_settings", settings);
     // The test client answers each question yes: in the form when it says it can show one, otherwise in two calls.
     expect((await mcpClient(admin.accessToken, { elicitation: true }).callTool("update_company_settings", { ...settings, currency: "USD" })).result.isError).toBeFalsy();
@@ -62,21 +65,23 @@ describe("a row for each tool call", () => {
     const done = dataOf<Page>(page).entries.filter((entry) => entry.outcome === "ok").reverse();
     expect(done.map((entry) => entry.confirmed_with)).toEqual([null, "form", "two_calls"]);
     expect(textOf(page)).toContain("(the person confirmed in a form)");
+    // What a call acted on stands in quotes, like the person's name: for a supplier it is a name a manager typed.
+    expect(textOf(page)).toContain('used update_company_settings on "settings"');
     expect(textOf(page)).toContain("(confirmed in two calls)");
   });
 
   it("names the order a submitted draft became", async () => {
     const admin = await userWithSampleData("Audit Draft");
-    await mcpClient(admin.accessToken).callTool("add_to_draft", ORDER);
-    const submitted = await mcpClient(admin.accessToken).callTool("submit_draft", {});
+    await mcpClient(admin.accessToken).callTool("add_to_po_draft", { lines: ORDER.lines });
+    const submitted = await mcpClient(admin.accessToken).callTool("submit_po_draft", {});
     expect(submitted.result.isError, textOf(submitted)).toBeFalsy();
-    const [entry] = (await logOf(admin, { action: "submit_draft" })).entries;
-    expect(entry?.target).toBe(dataOf<{ order: { order_no: string } }>(submitted).order.order_no);
+    const [entry] = (await logOf(admin, { action: "submit_po_draft" })).entries;
+    expect(entry?.target).toBe(dataOf<{ order: { po_number: string } }>(submitted).order.po_number);
   });
 
   it("can only be added to: the server's own database user can neither change nor delete a row", async () => {
     const admin = await userWithSampleData("Audit Append Only");
-    await mcpClient(admin.accessToken).callTool("list_orders", {});
+    await mcpClient(admin.accessToken).callTool("list_stock", {});
     for (const statement of ["update audit_log set outcome = 'ok' where org_id = $1", "delete from audit_log where org_id = $1"]) {
       await expect(sqlAsServer(admin.orgId, statement, [admin.orgId]), statement).rejects.toThrow(/permission denied/);
     }
@@ -88,11 +93,11 @@ describe("a row for each tool call", () => {
     const errors = vi.spyOn(console, "error");
     try {
       breakNextAuditRow();
-      const recorded = await mcpClient(admin.accessToken).callTool("create_order", ORDER);
+      const recorded = await mcpClient(admin.accessToken).callTool("create_purchase_order", ORDER);
       expect(recorded.result.isError, textOf(recorded)).toBeFalsy();
       const line = errors.mock.calls.map((call) => String(call[0])).find((text) => text.includes('"event":"audit_not_written"')) ?? "";
       expect(line).toContain(`"tenant":"org:${admin.orgId}"`);
-      expect(line).toContain('"action":"create_order"');
+      expect(line).toContain('"action":"create_purchase_order"');
       // Its kind and code only: never the database's own words.
       expect(line).not.toContain("broke this audit row on purpose");
     } finally {
@@ -102,18 +107,18 @@ describe("a row for each tool call", () => {
 });
 
 describe("list_audit_log", () => {
-  it("is for admins only", async () => {
+  it("is for managers only", async () => {
     const admin = await userWithSampleData("Audit Admins Only");
     const member = await memberOf(admin, "Audit Admins Only");
     const refused = await mcpClient(member.accessToken).callTool("list_audit_log", {});
     expect(refused.result.isError).toBe(true);
-    expect(textOf(refused)).toContain("only an admin of your company can read its audit log");
+    expect(textOf(refused)).toContain("only a manager of your company can read its audit log");
   });
 
   it("shows the newest first, a page at a time, without a row twice or a row left out, and the calls of one tool when asked", async () => {
     const admin = await userWithSampleData("Audit Pages");
     const client = mcpClient(admin.accessToken);
-    for (const tool of ["list_orders", "get_company_settings", "list_orders", "describe_schema", "list_orders"]) await client.callTool(tool, {});
+    for (const tool of ["list_stock", "get_company_settings", "list_stock", "list_suppliers", "list_stock"]) await client.callTool(tool, {});
     const everything = (await logOf(admin, { limit: MOST_AUDIT_ROWS })).entries;
     const times = everything.map((entry) => entry.at);
     expect(times).toEqual([...times].sort().reverse());
@@ -133,8 +138,8 @@ describe("list_audit_log", () => {
     expect(pagedTimes).toEqual([...pagedTimes].sort().reverse());
     for (const at of times) expect(pagedTimes).toContain(at);
 
-    const orders = (await logOf(admin, { action: "list_orders" })).entries;
-    expect(orders.map((entry) => entry.action)).toEqual(["list_orders", "list_orders", "list_orders"]);
+    const lists = (await logOf(admin, { action: "list_stock" })).entries;
+    expect(lists.map((entry) => entry.action)).toEqual(["list_stock", "list_stock", "list_stock"]);
   });
 
   it("refuses more than 50 rows a page", async () => {
@@ -146,14 +151,14 @@ describe("list_audit_log", () => {
 
   it("quotes each person's name in its text, so that a name cannot end its quotes or start a line of its own", async () => {
     const admin = await userWithSampleData('Audit "The Boss" Admin');
-    await mcpClient(admin.accessToken).callTool("list_orders", {});
-    const page = await mcpClient(admin.accessToken).callTool("list_audit_log", { action: "list_orders" });
-    expect(textOf(page)).toContain('UTC: "Audit \\"The Boss\\" Admin" used list_orders');
+    await mcpClient(admin.accessToken).callTool("list_stock", {});
+    const page = await mcpClient(admin.accessToken).callTool("list_audit_log", { action: "list_stock" });
+    expect(textOf(page)).toContain('UTC: "Audit \\"The Boss\\" Admin" used list_stock');
   });
 
   it("refuses a cursor that another person was given, or that was changed", async () => {
     const admin = await userWithSampleData("Audit Cursors");
-    for (let call = 0; call < 3; call++) await mcpClient(admin.accessToken).callTool("list_orders", {});
+    for (let call = 0; call < 3; call++) await mcpClient(admin.accessToken).callTool("list_stock", {});
     const cursor = (await logOf(admin, { limit: 1 })).nextCursor ?? "";
     expect(cursor).not.toBe("");
 

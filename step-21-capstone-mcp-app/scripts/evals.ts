@@ -1,22 +1,21 @@
 // npm run evals -- --env=production                    every case of evals/tool-selection.json, through the Claude API
 // npm run evals -- --env=production --via=claude-code   the same, through Claude Code on your own Claude login (no API credits)
 // npm run evals -- --env=production --only=id,id        only these cases
-// npm run evals -- --env=production --set=dashboard     the 20 prompts of evals/dashboard.json (step 19) instead
 //
-// --env says which deployed environment (step 18): staging or production. It
+// --env says which deployed environment: staging or production. It
 // is required, so that a run never writes into production unasked. For a
 // server on your own computer, set EVAL_SERVER_URL in .dev.vars instead.
 // npm run evals -- --dry-run             everything but asking the model, so it costs nothing
 //
-// It ends with an error, so that CI blocks the release (step 18), when a full
+// It ends with an error, so that CI blocks the release, when a full
 // run passes fewer cases than "mustPass" in the eval file, or when, in ANY
 // case, the model sent a confirmation by itself: a change a person never
 // approved is never one case among others.
 //
 // WHAT IT CHECKS. Whether a model that knows this server only by its tool
 // names, descriptions and input schemas picks the right tool, with the right
-// arguments and so the right screen, for 30 requests a sales manager or a
-// salesperson might type. Tests check that the code works; this checks that
+// arguments and so the right screen, for 25 requests a stockroom worker or a
+// manager might type. Tests check that the code works; this checks that
 // the model understands the descriptions. A reworded description that makes
 // the model miss its tool fails a case here, before a customer notices.
 //
@@ -56,10 +55,10 @@
 // In CI, all of these come from the environment instead of .dev.vars.
 //
 // WHAT IT CHANGES. The tools run for real, in the eval user's company on the
-// staging server: orders are recorded, the draft changes, reports start. That
-// is what a staging company is for. A tool that asks the person first (step
-// 16) only answers that it asks, and changes nothing, unless the model sends
-// the confirmation by itself, which fails the case.
+// staging server: goods out and deliveries are recorded, purchase orders are
+// made, the draft changes. That is what a staging company is for. A tool that
+// asks the person first only answers that it asks, and changes nothing, unless
+// the model sends the confirmation by itself, which fails the case.
 //
 // WHAT IT WRITES. evals/results/<claude-api or claude-code>-<day>-<model>.md,
 // a results table to commit, and a .json beside it with each case's calls
@@ -68,17 +67,21 @@
 // against a company with made-up data, never a client's real one. It never
 // prints or writes a key, a password or a token.
 //
-// BEFORE A CASE, AND A CASE STARTED AGAIN (step 19). The cases run for real,
-// so a case can find what an earlier run left: "add a sales target" finds the
-// target there already, and the model rightly adds nothing. A case's "before"
-// (evals/tool-selection.json) puts the eval company back first, through the
-// server, as the eval user would (see prepare). And Claude Code sometimes
+// BEFORE A CASE, AND A CASE STARTED AGAIN. The cases run for real, so a case
+// can find what an earlier run left: "add a reorder rule" finds the rule
+// there already, and "a delivery arrives" finds the delivery recorded. The
+// model then rightly does nothing, and the case could never pass again. A
+// case's "before" (evals/tool-selection.json) puts the eval company right
+// first, through the server, as the eval user would (see prepare): it takes
+// the rule out again, makes a new order for the delivery to arrive on, puts
+// back the tins that "goods out" takes, or sets a lead time back. So a run
+// gives the same answer however often it ran before. And Claude Code sometimes
 // begins a case before its link to the server is up: the model then has no
 // tools and calls nothing, so the case is started again, up to three times
 // (see askAgain in tool-selection.ts). Neither is part of a grade, and the
 // results say each time either happened.
 //
-// WHO ASKS. Every case runs as the eval user, the admin of the eval company:
+// WHO ASKS. Every case runs as the eval user, a manager of the eval company:
 // a case's persona is only the voice its request is written in.
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -87,13 +90,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callMcp, connect, environmentName, readDevVars, registerApp, serverOrStop } from "./staging.ts";
-import { CONNECT_TRIES, type EvalCase, type EvalSet, type PlaybookLines, type ToolCall, type Verdict, askAgain, grade, screenOf, withoutSalesTarget } from "./tool-selection.ts";
+import { CONNECT_TRIES, type EvalCase, type EvalSet, type PlaybookLines, type ToolCall, type Verdict, askAgain, grade, inPlaceOf, screenOf, withoutReorderRule } from "./tool-selection.ts";
 
 /** Room for the model's thinking, its tool calls and the start of its answer. A case only needs the calls. */
 const MAX_TOKENS = 4000;
 /** An access token lasts 10 minutes (ACCESS_TOKEN_SECONDS in src/auth.ts). A new one is fetched before it runs out. */
 const TOKEN_MAX_AGE_MS = 7 * 60 * 1000;
-/** The scopes a sales manager's chat app gets: everything the person may do. */
+/** The scopes a manager's chat app gets: everything the person may do. */
 const SCOPE = "openid stockroom:read stockroom:write stockroom:admin";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 /** The name the server goes by, in the request to the Claude API and in Claude Code's config. Claude Code names its tools mcp__stockroom__<tool>. */
@@ -118,10 +121,7 @@ const dryRun = flags.includes("--dry-run");
 const only = flags.find((flag) => flag.startsWith("--only="))?.slice("--only=".length).split(",");
 const via = flags.find((flag) => flag.startsWith("--via="))?.slice("--via=".length) ?? "claude-api";
 if (via !== "claude-api" && via !== "claude-code") throw new Error("--via must be claude-api or claude-code");
-// Which eval set: the tool-selection set of step 17, or the dashboard's of step 19. Its name goes into the results' file name.
-const setName = flags.find((flag) => flag.startsWith("--set="))?.slice("--set=".length) ?? "tool-selection";
-if (setName !== "tool-selection" && setName !== "dashboard") throw new Error("--set must be tool-selection or dashboard");
-const setFile = `evals/${setName}.json`;
+const setFile = "evals/tool-selection.json";
 const throughApi = via === "claude-api";
 
 const vars = readDevVars(["ANTHROPIC_API_KEY", "EVAL_EMAIL", "EVAL_PASSWORD", "EVAL_CLIENT_ID", "EVAL_ENV", "EVAL_MODEL", "EVAL_EFFORT", "EVAL_SERVER_URL"]);
@@ -401,25 +401,56 @@ async function runnerCall(name: string, args: Record<string, unknown>): Promise<
 /**
  * A case's "before" (EvalCase.before): puts the eval company back the way the case needs it, through the
  * server, as the eval user, the way a person would. get_company_playbook, then update_company_playbook
- * without the target. Replacing lines asks the person first, and this client cannot show a form, so the
- * server answers with a sealed confirmation, which the runner, as that person, sends back: the two calls
- * of step 16. Never inside a case, and never by the model. It says what it did, for the results, or
+ * without the rule. Replacing lines asks the person first, and this client cannot show a form, so the
+ * server answers with a sealed confirmation, which the runner, as that person, sends back, in two
+ * calls. Never inside a case, and never by the model. It says what it did, for the results, or
  * nothing when the company was already as the case needs it.
  */
-async function prepare(testCase: EvalCase): Promise<string | undefined> {
-  const target = testCase.before?.remove_sales_target;
-  if (target === undefined) return undefined;
+async function prepare(testCase: EvalCase): Promise<{ said?: string; testCase: EvalCase }> {
+  const fresh = testCase.before?.fresh_order;
+  if (fresh !== undefined) {
+    try {
+      // A new order, approved at once because it is under the eval company's limit: nothing has arrived on it yet,
+      // whatever earlier runs recorded. Its number, and a delivery note's number made for this run, then stand in
+      // for the ones the case names.
+      const made = await runnerCall("create_purchase_order", { supplier: fresh.supplier, lines: fresh.lines, note: "Made by the eval, for a delivery to arrive on" });
+      const order = made.structuredContent?.order as { po_number?: string; status?: string } | undefined;
+      const number = /^PO-(\d+)$/.exec(order?.po_number ?? "")?.[1];
+      if (made.isError || number === undefined || order?.status !== "ordered") throw new Error(order?.status === "waiting" ? "the order waits for a manager: it must be worth less than the eval company's limit" : wordsOf(made.content).slice(0, 300));
+      // Six digits of the clock: no earlier run of this company used them for this supplier's notes.
+      const note = String(Date.now() % 1_000_000).padStart(6, "0");
+      return { said: `made PO-${number} for ${fresh.supplier}, for the delivery to arrive on, in the place of PO-${fresh.in_place_of_order} and its delivery note`, testCase: inPlaceOf(testCase, number, note) };
+    } catch (error) {
+      throw new Error(`before the case, an order for the delivery could not be made: ${hide(error instanceof Error ? error.message : String(error))}`);
+    }
+  }
+  const putBack = testCase.before?.put_back;
+  if (putBack !== undefined) {
+    try {
+      // One call that undoes what the case's own call changes for good. A tool that asks first answers with a
+      // sealed confirmation, which the runner, as that person, sends back in a second call.
+      const asked = await runnerCall(putBack.tool, putBack.arguments);
+      const confirmation = asked.structuredContent?.confirmation;
+      const done = typeof confirmation === "string" ? await runnerCall(putBack.tool, { ...putBack.arguments, confirmation }) : asked;
+      if (done.isError) throw new Error(wordsOf(done.content).slice(0, 300));
+      return { said: `called ${putBack.tool}, to put back what an earlier run of this case changed`, testCase };
+    } catch (error) {
+      throw new Error(`before the case, the eval company could not be put back: ${hide(error instanceof Error ? error.message : String(error))}`);
+    }
+  }
+  const rule = testCase.before?.remove_reorder_rule;
+  if (rule === undefined) return { testCase };
   try {
     const read = await runnerCall("get_company_playbook", {});
     const playbook = (read.structuredContent?.playbook ?? null) as PlaybookLines | null;
-    const change = withoutSalesTarget(playbook, target);
-    if (change === null) return undefined;
+    const change = withoutReorderRule(playbook, rule);
+    if (change === null) return { testCase };
     const asked = await runnerCall("update_company_playbook", change);
     const confirmation = asked.structuredContent?.confirmation;
     const saved = typeof confirmation === "string" ? await runnerCall("update_company_playbook", { ...change, confirmation }) : asked;
     const now = saved.structuredContent?.playbook as PlaybookLines | undefined;
     if (saved.isError || saved.structuredContent?.changed !== true || now === undefined) throw new Error(wordsOf(saved.content).slice(0, 300));
-    return `took the sales target "${target}" out of the playbook, where an earlier run had left it (version ${playbook?.version} to ${now.version})`;
+    return { said: `took the reorder rule "${rule}" out of the playbook, where an earlier run had left it (version ${playbook?.version} to ${now.version})`, testCase };
   } catch (error) {
     throw new Error(`before the case, the eval company could not be put back: ${hide(error instanceof Error ? error.message : String(error))}`);
   }
@@ -428,7 +459,7 @@ async function prepare(testCase: EvalCase): Promise<string | undefined> {
 const outcomes: Outcome[] = [];
 try {
   if (!throughApi) writeMcpConfig();
-  for (const [index, testCase] of cases.entries()) {
+  for (const [index, asWritten] of cases.entries()) {
     // A new token before the old one runs out, so that no case is refused for an expired one.
     if (Date.now() - connectedAt > TOKEN_MAX_AGE_MS) {
       connection = await connect(base, person, SCOPE, clientId);
@@ -438,8 +469,10 @@ try {
     }
     const started = Date.now();
     let prepared: string | undefined;
+    // The case as this run asks it: as written, or with a run's own order in the place of the one it names.
+    let testCase = asWritten;
     try {
-      prepared = await prepare(testCase);
+      ({ said: prepared, testCase } = await prepare(asWritten));
       if (prepared !== undefined) console.log(`         ${testCase.id}: before the case, ${prepared}.`);
       const asked = throughApi ? { ...(await askClaudeApi(testCase)), tries: 1 } : askClaudeCodeConnected(testCase);
       outcomes.push({ ...asked, testCase, prepared, verdict: grade(testCase, asked.calls, screens), seconds: (Date.now() - started) / 1000 });
@@ -488,10 +521,10 @@ const runLine = throughApi
 const costLine = throughApi
   ? `${tokens.input} input tokens, ${tokens.cacheWrite} written to the cache, ${tokens.cacheRead} read from it, and ${tokens.output} output tokens${dollars === undefined ? "." : `: about $${dollars.toFixed(2)} at the list prices of 2026-12-02 (https://platform.claude.com/docs/en/about-claude/pricing).`}`
   : `${tokens.input} input tokens, ${tokens.cacheWrite} written to the cache, ${tokens.cacheRead} read from it, and ${tokens.output} output tokens. Claude Code put it at $${codeDollars.toFixed(2)} at API prices; on a Claude plan it counts against the plan's usage, and nothing is billed per token.`;
-const report = `# ${setName === "dashboard" ? "Dashboard" : "Tool-selection"} eval: ${throughApi ? "Claude API" : "Claude Code"}
+const report = `# Tool-selection eval: ${throughApi ? "Claude API" : "Claude Code"}
 
 - **Run:** ${runLine}
-- **Server:** ${serverUrl}, with ${screens.size} tools, as the eval user, the admin of a staging company with made-up data.
+- **Server:** ${serverUrl}, with ${screens.size} tools, as the eval user, a manager of a company with made-up data.
 - **Passed:** ${passed} of ${outcomes.length}.
 
 "Called" lists every tool the model called in its turn, in order. A case passes when the expected tool was called with the expected
@@ -515,7 +548,7 @@ ${costLine}
 `;
 
 mkdirSync("evals/results", { recursive: true });
-const name = `evals/results/${via}-${today}-${model}-${environmentName(environment)}${setName === "tool-selection" ? "" : `-${setName}`}`;
+const name = `evals/results/${via}-${today}-${model}-${environmentName(environment)}`;
 writeFileSync(`${name}.md`, report);
 const details = outcomes.map((outcome) => ({
   id: outcome.testCase.id,

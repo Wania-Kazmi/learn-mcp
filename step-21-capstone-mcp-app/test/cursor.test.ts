@@ -1,161 +1,110 @@
-// The cursor of list_orders, on its own. No database is needed for this.
+// The cursor (src/cursor.ts): where the next page of a list starts, sealed
+// for one person in one company and for one list.
+//
+// These tests call the cursor's own functions. That a cursor made for one
+// company is refused by every list of another is in
+// tests/tenancy/cross-tenant.test.ts, through the tools themselves.
 
 import { describe, expect, it } from "vitest";
-import { CURSOR_MAX_LENGTH, type Cursor, readCursor, sameSearch, writeCursor } from "../src/cursor";
-import { seal } from "../src/seal";
+import { z } from "zod";
+import { CURSOR_MAX_LENGTH, MOST_ON_A_PAGE, cursorInput, cursorSchema, readCursor, sameSearch, whichPage, writeCursor } from "../src/cursor";
 
-const example: Cursor = {
-  search: { period: "last_month", customer: "lahore" },
-  from: "2026-10-01",
-  to: "2026-11-01",
-  afterDay: "2026-10-20",
-  afterOrderNo: "SO-1111",
-  shown: 10,
-  limit: 10,
-};
+const search = z.strictObject({ supplier: z.string().optional(), only_low: z.boolean().optional() });
+const after = z.strictObject({ name: z.string(), id: z.number() }).nullable();
+const schema = cursorSchema(search, after, z.null());
 
-// Two people in one company, and a third person in another.
-const ana = { orgId: "brightline", userId: "ana" };
-const priya = { orgId: "brightline", userId: "priya" };
-const luis = { orgId: "cedar-ridge", userId: "luis" };
+const alice = { orgId: "org-cursor-test-a", userId: "user-cursor-alice" };
+const bob = { orgId: alice.orgId, userId: "user-cursor-bob" };
+const aliceElsewhere = { orgId: "org-cursor-test-b", userId: alice.userId };
+const place = { search: { supplier: "ravi" }, fixed: null, after: { name: "Sugar 5kg", id: 3 }, shown: 10, limit: 5 };
 
-/** The note inside a cursor is JSON written as base64url. This writes anything at all that way. */
-const asNote = (content: unknown) => btoa(JSON.stringify(content)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-/** A cursor with a real seal for Ana around any content, to test what the content may hold. */
-const sealedForAna = (content: unknown) => seal(ana, "list_orders cursor", asNote(content));
-
-describe("the cursor", () => {
-  it("comes back exactly as it was written, for the person it was written for", async () => {
-    expect(await readCursor(ana, await writeCursor(ana, example))).toEqual(example);
+describe("a cursor", () => {
+  it("comes back as it was written, to the person, the company and the list it was made for", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    expect(await readCursor(alice, "list_stock", schema, cursor)).toEqual(place);
+    // One unbroken word of letters, digits, "-", "_" and ".": it travels through any chat app as it is.
+    expect(cursor).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(cursor.length).toBeLessThan(400);
   });
 
-  it("is one unbroken word, with a mark for its kind and a seal at the end", async () => {
-    const cursor = await writeCursor(ana, example);
-    expect(cursor).toMatch(/^v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
-    expect(cursor.length).toBeLessThan(350);
+  it("is refused for another person of the same company, the same person in another company, and another list", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    expect(await readCursor(bob, "list_stock", schema, cursor)).toBeNull();
+    expect(await readCursor(aliceElsewhere, "list_stock", schema, cursor)).toBeNull();
+    expect(await readCursor(alice, "list_purchase_orders", schema, cursor)).toBeNull();
   });
 
-  it("keeps a name in any alphabet", async () => {
-    const cursor = { ...example, search: { customer: "لاہور ٹریڈرز", product: "Café & Thé 50%" } };
-    expect(await readCursor(ana, await writeCursor(ana, cursor))).toEqual(cursor);
-  });
-
-  it("holds no company and no user: they are part of the seal, not of the note", async () => {
-    const fields = JSON.stringify(example).toLowerCase();
-    for (const word of ["org", "company", "tenant", "user"]) expect(fields).not.toContain(word);
-
-    const cursor = await writeCursor(ana, example);
-    const note = atob((cursor.split(".")[1] ?? "").replaceAll("-", "+").replaceAll("_", "/"));
-    expect(note).not.toMatch(/brightline|ana/);
-  });
-
-  it("is refused when another person in the same company sends it", async () => {
-    // A cursor marks one person's place in their own list.
-    expect(await readCursor(priya, await writeCursor(ana, example))).toBeNull();
-  });
-
-  it("is refused when a person in another company sends it", async () => {
-    expect(await readCursor(luis, await writeCursor(ana, example))).toBeNull();
-    // The same name in another company is another person.
-    expect(await readCursor({ orgId: "cedar-ridge", userId: "ana" }, await writeCursor(ana, example))).toBeNull();
-  });
-
-  it("is refused when one character of it was changed", async () => {
-    const cursor = await writeCursor(ana, example);
-    const [mark, note, signature] = cursor.split(".") as [string, string, string];
-    const flip = (text: string) => (text.startsWith("A") ? "B" : "A") + text.slice(1);
-
-    expect(await readCursor(ana, [mark, flip(note), signature].join("."))).toBeNull();
-    expect(await readCursor(ana, [mark, note, flip(signature)].join("."))).toBeNull();
-    // A note that says something else, with the seal of the real one.
-    const other = (await writeCursor(ana, { ...example, shown: 0 })).split(".")[1];
-    expect(await readCursor(ana, [mark, other, signature].join("."))).toBeNull();
-  });
-
-  it("is refused when it was sealed for something else, or the old way", async () => {
-    // A seal made for another tool's cursor does not fit this one.
-    expect(await readCursor(ana, await seal(ana, "list_company_members cursor", asNote(example)))).toBeNull();
-    // Before this step a cursor was the bare note, with no mark and no seal.
-    expect(await readCursor(ana, asNote(example))).toBeNull();
-    expect(await readCursor(ana, `v1.${asNote(example)}.${"A".repeat(43)}`)).toBeNull();
-  });
-
-  it("is refused when it is not a cursor at all", async () => {
-    for (const text of ["", "hello", "!!!", "e30", "v2", "v2..", "v2.e30.", "v2.e30.x.y", await sealedForAna("a string"), await sealedForAna(42)]) {
-      expect(await readCursor(ana, text), text).toBeNull();
+  it("is refused when a single character was changed: in the note, or in its signature", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    // Not the very last character: it holds two bits that stand for nothing, so two last characters can spell the
+    // same signature. Nothing is forged by that. The note and the signature are still what the server wrote.
+    for (const at of [0, Math.floor(cursor.length / 3), Math.floor(cursor.length / 2), cursor.length - 2]) {
+      const changed = `${cursor.slice(0, at)}${cursor[at] === "A" ? "B" : "A"}${cursor.slice(at + 1)}`;
+      expect(await readCursor(alice, "list_stock", schema, changed), `character ${at}`).toBeNull();
     }
   });
 
-  it("is refused when a part is missing, wrong or added, even with a real seal", async () => {
-    const { shown: _shown, ...withoutShown } = example;
-    const { limit: _limit, ...withoutLimit } = example;
-    const wrong: unknown[] = [
-      withoutShown,
-      withoutLimit,
-      // A page is 1 to 50 orders long, whatever a cursor says.
-      { ...example, limit: 0 },
-      { ...example, limit: 51 },
-      { ...example, limit: 1_000_000 },
-      { ...example, limit: 2.5 },
-      { ...example, limit: "10" },
-      { ...example, afterDay: "2026-02-30" },
-      { ...example, afterDay: "20 October" },
-      { ...example, from: "yesterday" },
-      { ...example, afterOrderNo: "" },
-      { ...example, afterOrderNo: "x".repeat(65) },
-      { ...example, shown: -1 },
-      { ...example, shown: 1.5 },
-      { ...example, search: { period: "last_week" } },
-      { ...example, search: { customer: "x".repeat(81) } },
-      // A company cannot be smuggled in: an unknown field makes the whole cursor invalid.
-      { ...example, org_id: "another-company" },
-      { ...example, search: { ...example.search, org_id: "another-company" } },
-    ];
-    for (const content of wrong) expect(await readCursor(ana, await sealedForAna(content)), JSON.stringify(content).slice(0, 90)).toBeNull();
-  });
-
-  it("counts an order number in characters, as the table does", async () => {
-    // 64 characters are fine in any script, and 65 are too many.
-    for (const letter of ["x", "آ", "店", "𝟘"]) {
-      expect(await readCursor(ana, await writeCursor(ana, { ...example, afterOrderNo: letter.repeat(64) })), letter).not.toBeNull();
-      expect(await readCursor(ana, await writeCursor(ana, { ...example, afterOrderNo: letter.repeat(65) })), letter).toBeNull();
+  it("is refused when it is not a cursor at all, or longer than any cursor the server writes", async () => {
+    for (const text of ["", "1", "next", "eyJhbGciOiJIUzI1NiJ9.e30.abc", "x".repeat(CURSOR_MAX_LENGTH + 1)]) {
+      expect(await readCursor(alice, "list_stock", schema, text), text.slice(0, 20)).toBeNull();
     }
   });
 
-  it("is refused when it is too long", async () => {
-    expect(await readCursor(ana, "A".repeat(CURSOR_MAX_LENGTH + 1))).toBeNull();
+  it("is refused when what it holds is not what the list expects, even with the server's own seal on it", async () => {
+    // Sealed for the right person and list, but not a place in this list: a page longer than a page may be,
+    // a search this list does not take, and a place that is not a product.
+    for (const wrong of [{ ...place, limit: MOST_ON_A_PAGE + 1 }, { ...place, search: { customer: "anybody" } }, { ...place, after: "Sugar 5kg" }, { ...place, shown: -1 }, { ...place, more: true }]) {
+      const cursor = await writeCursor(alice, "list_stock", wrong as never);
+      expect(await readCursor(alice, "list_stock", schema, cursor), JSON.stringify(wrong)).toBeNull();
+    }
   });
 
-  it("accepts the longest cursor the server can write itself", async () => {
-    // The longest order number the table allows, and the longest filters the
-    // tool allows, in characters that each take several bytes.
-    const longest: Cursor = {
-      search: { customer: "店".repeat(80), product: "茶".repeat(80), from_date: "2026-01-01", to_date: "2026-12-31" },
-      from: "2026-01-01",
-      to: "2027-01-01",
-      afterDay: "2026-11-30",
-      afterOrderNo: "𝟘".repeat(64),
-      shown: 10_000_000,
-      limit: 50,
-    };
-    const written = await writeCursor(ana, longest);
-
-    expect(written.length).toBeLessThanOrEqual(CURSOR_MAX_LENGTH);
-    expect(await readCursor(ana, written)).toEqual(longest);
+  it("holds the search and the place, and neither the company nor the person", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    expect(cursor).not.toContain(alice.orgId);
+    expect(cursor).not.toContain(alice.userId);
+    expect(Object.keys(place).sort()).toEqual(["after", "fixed", "limit", "search", "shown"]);
   });
 });
 
-describe("comparing two searches", () => {
-  it("treats a filter that was left out the same on both sides", () => {
-    expect(sameSearch({}, {})).toBe(true);
-    expect(sameSearch({ customer: "lahore" }, { customer: "lahore", product: undefined })).toBe(true);
+describe("which page a call asks for", () => {
+  const ask = (sent: { supplier?: string; only_low?: boolean }, cursor: string | undefined, limit?: number) => whichPage(alice, "list_stock", schema, { sent, cursor, limit, usual: 20 });
+
+  it("is the first page of the search that was sent, of the usual length unless one was asked for", async () => {
+    expect(await ask({ supplier: "ravi" }, undefined)).toEqual({ search: { supplier: "ravi" }, fixed: null, after: null, shown: 0, limit: 20 });
+    expect(await ask({}, undefined, 5)).toMatchObject({ search: {}, limit: 5 });
   });
 
-  it("notices any filter that differs", () => {
-    expect(sameSearch({ customer: "lahore" }, { customer: "karachi" })).toBe(false);
-    expect(sameSearch({ customer: "lahore" }, {})).toBe(false);
-    expect(sameSearch({ period: "last_month" }, { period: "this_month" })).toBe(false);
-    expect(sameSearch({ from_date: "2026-10-01" }, { to_date: "2026-10-01" })).toBe(false);
-    expect(sameSearch({ customer: "lahore" }, { product: "lahore" })).toBe(false);
+  it("is the page after the cursor's, of the cursor's own search and length, when the cursor comes alone", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    expect(await ask({}, cursor)).toEqual({ search: { supplier: "ravi" }, fixed: null, after: { name: "Sugar 5kg", id: 3 }, shown: 10, limit: 5 });
+    // The same search sent again with it is fine, and a new length for the next page is taken.
+    expect(await ask({ supplier: "ravi" }, cursor, 8)).toMatchObject({ search: { supplier: "ravi" }, shown: 10, limit: 8 });
+  });
+
+  it("refuses a cursor sent with another search, and a cursor it did not write, and says what to do instead", async () => {
+    const cursor = await writeCursor(alice, "list_stock", place);
+    expect(await ask({ supplier: "indus" }, cursor)).toEqual({ problem: "This cursor belongs to a different search. To continue that search, send the cursor alone. To start a new search, leave the cursor out." });
+    expect(await ask({ supplier: "ravi", only_low: true }, cursor)).toHaveProperty("problem");
+    expect(await ask({}, await writeCursor(bob, "list_stock", place))).toEqual({
+      problem: "cursor is not one this server gave you for this company and this tool. Call list_stock again without a cursor to start from the top.",
+    });
+  });
+
+  it("counts two searches as the same when they ask for the same thing, whatever the order of their filters", () => {
+    expect(sameSearch({ supplier: "ravi", only_low: undefined }, { supplier: "ravi" })).toBe(true);
+    expect(sameSearch({ supplier: "ravi", only_low: true }, { only_low: true, supplier: "ravi" })).toBe(true);
+    expect(sameSearch({ supplier: "ravi" }, { supplier: "Ravi" })).toBe(false);
+    expect(sameSearch({}, { only_low: false })).toBe(false);
+  });
+
+  it("takes a cursor as a short text, and refuses one that is too long before anything is unsealed", () => {
+    const input = cursorInput("list_stock");
+    expect(input.safeParse(undefined).success).toBe(true);
+    expect(input.safeParse("a-cursor").success).toBe(true);
+    const tooLong = input.safeParse("x".repeat(CURSOR_MAX_LENGTH + 1));
+    expect(tooLong.success).toBe(false);
+    expect(JSON.stringify(tooLong.error?.issues)).toContain("cursor must be the nextCursor of an earlier list_stock result.");
+    expect(input.safeParse(7).success).toBe(false);
   });
 });

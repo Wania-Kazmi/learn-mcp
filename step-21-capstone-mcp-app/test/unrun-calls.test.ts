@@ -1,4 +1,4 @@
-// Recognising the tool calls the MCP SDK answers by itself (step 17, see
+// Recognising the tool calls the MCP SDK answers by itself (see
 // src/unrun-calls.ts), from the answer alone: as plain JSON, and as one
 // server-sent event, the way the SDK answers chat apps of the older protocol.
 // No server is needed for this.
@@ -16,6 +16,7 @@ describe("unrunCall", () => {
       expect(unrunCall(write(toolAnswer("Input validation error: Invalid arguments for tool get_order: order_no: ...", true)))).toBe("InvalidArguments");
       expect(unrunCall(write(toolAnswer("Output validation error: Invalid structured content for tool get_order: ...", true)))).toBe("InvalidOutput");
       expect(unrunCall(write({ error: { code: -32602, message: "Tool send_money not found" } }))).toBe("UnknownTool");
+      expect(unrunCall(write({ error: { code: -32602, message: "Invalid or expired requestState", data: { reason: "invalid_request_state" } } }))).toBe("InvalidRequestState");
     });
 
     it(`leaves alone every answer the tool gave, ${form}`, () => {
@@ -49,6 +50,8 @@ describe("lineFor", () => {
     expect(lineFor("InvalidArguments", facts)).toEqual({ level: "log", line: { event: "tool_call", tenant: "org:Company1", user: "User1", app: "App1", tool: "get_order", outcome: "refused", ms: 3, request: "Request1", kind: "InvalidArguments" } });
     // A tool the server does not have is written as unknown, whatever name came with the call.
     expect(lineFor("UnknownTool", { ...facts, tool: "tools/call" }).line).toMatchObject({ event: "tool_call", tool: "unknown", outcome: "refused", kind: "UnknownTool" });
+    // A confirmation's answer whose state did not fit: the tool's own line, as a refusal.
+    expect(lineFor("InvalidRequestState", facts).line).toMatchObject({ event: "tool_call", tool: "get_order", outcome: "refused", kind: "InvalidRequestState" });
   });
 
   it("writes an answer the SDK refused as an error line of its own, since the tool's line is written already", () => {

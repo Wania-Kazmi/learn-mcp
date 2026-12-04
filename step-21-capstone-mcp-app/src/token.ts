@@ -38,7 +38,7 @@ export async function verifyAccessToken(
   rules: TokenRules,
 ): Promise<AccessTokenClaims | null> {
   // Not even shaped like a signed token (three parts of base64url): refused before the keys are read, so that any
-  // text in an Authorization header does not cost a read of the sign-in database (step 16).
+  // text in an Authorization header does not cost a read of the sign-in database.
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return null;
 
   // Better Auth's jwt plugin keeps its keys in this table. When a key is

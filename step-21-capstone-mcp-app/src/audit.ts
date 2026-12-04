@@ -1,4 +1,4 @@
-// The audit log (step 16): who did what in each company, kept in Neon.
+// The audit log: who did what in each company, kept in Neon.
 //
 // WHAT A ROW SAYS. The person and the app (the token's azp), the action (a
 // tool's name), what it acted on when that is a record's id and not a
@@ -49,7 +49,7 @@ export const AUDIT_PAGE_SQL = `
   order by at desc, entry_id desc
   limit $5`;
 
-/** Every query in this file, by name (see ORDER_QUERIES in orders.ts). */
+/** Every query in this file, by name (see PURCHASE_ORDER_QUERIES in purchase-orders.ts). */
 export const AUDIT_QUERIES = { INSERT_AUDIT_SQL, AUDIT_PAGE_SQL };
 
 /** The longest target a row keeps. */
@@ -85,7 +85,7 @@ export async function invitationTarget(id: string, role?: string): Promise<strin
 }
 
 /**
- * The row for somebody who joined a company through an invitation (step 16).
+ * The row for somebody who joined a company through an invitation.
  * The sign-in server makes them a member, outside any tool call, so this is
  * called from its hook (see auth.ts). The context is built as background work
  * builds it, from the company and the person, with their role as it is now.

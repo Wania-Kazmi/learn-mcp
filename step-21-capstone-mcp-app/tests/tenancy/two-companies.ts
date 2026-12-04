@@ -1,78 +1,67 @@
 // Two companies for the cross-tenant suite, Alpha and Bravo, in the same
 // tables.
 //
-// Each holds a copy of the sample data, so their rows have the SAME ids.
-// Bravo's copy is marked: every name ends in "(bravo)" and every quantity is
-// a thousand times Alpha's. Bravo also has a customer, a product and a very
-// large order that nobody else has.
+// Each holds the sample distributor, so their rows have the SAME numbers:
+// product 1, supplier 1, order 1001. Bravo's copy is marked: every name ends
+// in "(bravo)" and every quantity is a thousand times Alpha's. Each also has
+// a supplier, a product, a purchase order and a delivery that nobody else
+// has.
 //
 // EACH HAS A PLAYBOOK OF ITS OWN TOO, which the server serves as that
 // company's skill. Every line of Alpha's ends in "(alphaonly playbook)" and
 // every line of Bravo's in "(bravo)".
 
+import { markCompany, ownBusiness } from "../../test/companies";
 import { type Browser, type Connection, newUser } from "../../test/connect";
-import { seedCompany, sql } from "../../test/sales-db";
+import { DISTRIBUTOR } from "../../test/sample";
+import { type SeedOptions, seedCompany, sql } from "../../test/sales-db";
 
 export type User = Connection & { email: string; browser: Browser };
 
-/** The revenue of the sample data, which is all of Alpha's. */
-export const SAMPLE_REVENUE = 6_406_310;
-/** Bravo sells a thousand times as much of everything, plus one order of its own. */
-export const BRAVO_SELLS_TIMES = 1000;
-export const BRAVO_EXTRA_REVENUE = 5_000_000;
-export const BRAVO_REVENUE = SAMPLE_REVENUE * BRAVO_SELLS_TIMES + BRAVO_EXTRA_REVENUE;
+/** What the sample's stock is worth, which is all of Alpha's but its one own product. */
+export const SAMPLE_VALUE = DISTRIBUTOR.value;
+/** Bravo has a thousand times as much of everything, plus a product of its own. */
+export const BRAVO_TIMES = 1000;
+export const BRAVO_EXTRA_VALUE = 5_000_000;
+export const BRAVO_VALUE = SAMPLE_VALUE * BRAVO_TIMES + BRAVO_EXTRA_VALUE;
+/** What Alpha's own product adds to the sample's stock. */
+export const ALPHA_EXTRA_VALUE = 50_000;
+export const ALPHA_VALUE = SAMPLE_VALUE + ALPHA_EXTRA_VALUE;
 
 /** What only Bravo has. None of it may ever reach Alpha. */
-export const BRAVO_ONLY = /\(bravo\)|Only In Bravo Stores|Turbat|SO-9002|Bravo Secret|bravoonly/i;
+export const BRAVO_ONLY = /\(bravo\)|Only In Bravo Stores|Turbat|PO-9500|BRAVO-SECRET|Bravo Secret|bravoonly/i;
 /** What only Alpha has. None of it may ever reach Bravo. */
-export const ALPHA_ONLY = /Only In Alpha Traders|Chitral|SO-9001|Alpha Secret|alphaonly/i;
+export const ALPHA_ONLY = /Only In Alpha Traders|Chitral|PO-9001|ALPHA-SECRET|Alpha Secret|alphaonly/i;
 
-/** Marks every name of a company's copy, and multiplies its quantities. */
-async function mark(orgId: string, label: string, times: number): Promise<void> {
-  for (const table of ["categories", "customers", "products"]) {
-    await sql(`update ${table} set name = name || $2 where org_id = $1`, [orgId, ` (${label})`]);
-  }
-  await sql("update order_items set quantity = quantity * $2 where org_id = $1", [orgId, times]);
-}
-
-
-/** Gives a company a customer, a product and one order that nobody else has. */
-async function ownBusiness(orgId: string, id: number, names: { customer: string; email: string; city: string; product: string }, total: number): Promise<void> {
-  await sql("insert into customers (org_id, customer_id, name, email, city) values ($1, $2, $3, $4, $5)", [orgId, id, names.customer, names.email, names.city]);
-  await sql("insert into products (org_id, product_id, category_id, name, list_price) values ($1, $2, 1, $3, 5000)", [orgId, id, names.product]);
-  await sql("insert into orders (org_id, order_id, order_no, customer_id, ordered_on) values ($1, $2, $3, $2, '2026-10-20')", [orgId, id, `SO-${id}`]);
-  await sql("insert into order_items (org_id, order_id, product_id, quantity, unit_price) values ($1, $2, $2, $3, 5000)", [orgId, id, total / 5000]);
-}
+export const ALPHA_OWN = { supplier: "Only In Alpha Traders", city: "Chitral", sku: "ALPHA-SECRET", product: "Alpha Secret", note: "An alphaonly note" };
+export const BRAVO_OWN = { supplier: "Only In Bravo Stores", city: "Turbat", sku: "BRAVO-SECRET", product: "Bravo Secret", note: "A bravoonly note" };
 
 /**
- * Gives a company a playbook in one database, written by the owner of the
- * database as the operator would. Every line ends in the label.
+ * Gives a company a playbook, written by the owner of the database as the
+ * operator would. Every line ends in the label.
  */
 export async function setPlaybook(orgId: string, label: string): Promise<void> {
   const lines = (list: string[]) => JSON.stringify(list.map((line) => `${line} (${label})`));
   await sql(
-    `insert into company_playbooks (org_id, sales_targets, product_terms, sign_off_steps, updated_by)
+    `insert into company_playbooks (org_id, reorder_rules, stock_terms, sign_off_steps, updated_by)
      values ($1, array(select jsonb_array_elements_text($2::jsonb)), array(select jsonb_array_elements_text($3::jsonb)), array(select jsonb_array_elements_text($4::jsonb)), 'the-test')
-     on conflict (org_id) do update set sales_targets = excluded.sales_targets, product_terms = excluded.product_terms, sign_off_steps = excluded.sign_off_steps, version = company_playbooks.version + 1`,
-    [orgId, lines(["Monthly revenue of Rs 600,000", "Three new customers a month"]), lines(["Cooking Oil 5L by the carton only"]), lines(["The sales manager checks the review", "The owner signs it"])],
+     on conflict (org_id) do update set reorder_rules = excluded.reorder_rules, stock_terms = excluded.stock_terms, sign_off_steps = excluded.sign_off_steps, version = company_playbooks.version + 1`,
+    [orgId, lines(["Order rice on Mondays only", "Never more than one order a week for a supplier"]), lines(["A bag is one sealed sack"]), lines(["The store keeper checks the order", "The owner signs it"])],
   );
 }
 
-export const ALPHA_OWN = { customer: "Only In Alpha Traders", email: "buyer@alphaonly.example", city: "Chitral", product: "Alpha Secret" };
-export const BRAVO_OWN = { customer: "Only In Bravo Stores", email: "buyer@bravoonly.example", city: "Turbat", product: "Bravo Secret" };
-/** What Alpha's own order adds to the sample data's revenue. */
-export const ALPHA_EXTRA_REVENUE = 50_000;
-export const ALPHA_REVENUE = SAMPLE_REVENUE + ALPHA_EXTRA_REVENUE;
-
-export async function alphaAndBravo(): Promise<{ alpha: User; bravo: User }> {
+export async function alphaAndBravo(options: SeedOptions = {}): Promise<{ alpha: User; bravo: User }> {
   const [alpha, bravo] = await Promise.all([newUser("Alpha Admin"), newUser("Bravo Admin")]);
 
-  await seedCompany(alpha.orgId);
-  await ownBusiness(alpha.orgId, 9001, ALPHA_OWN, ALPHA_EXTRA_REVENUE);
+  // The sample comes with a playbook of its own. These two get theirs below, so the sample's is left out.
+  await seedCompany(alpha.orgId, { manager: alpha.userId, playbook: false, ...options });
+  await ownBusiness(alpha.orgId, 9001, ALPHA_OWN, ALPHA_EXTRA_VALUE / 5000);
 
-  await seedCompany(bravo.orgId);
-  await mark(bravo.orgId, "bravo", BRAVO_SELLS_TIMES);
-  await ownBusiness(bravo.orgId, 9002, BRAVO_OWN, BRAVO_EXTRA_REVENUE);
+  await seedCompany(bravo.orgId, { manager: bravo.userId, playbook: false, ...options });
+  await markCompany(bravo.orgId, "bravo", BRAVO_TIMES);
+  // Number 9500, not 9002: a company counts its own order numbers, so Alpha's next order after 9001 is PO-9002,
+  // and that must not look like something of Bravo's.
+  await ownBusiness(bravo.orgId, 9500, BRAVO_OWN, BRAVO_EXTRA_VALUE / 5000);
 
   // Each company's own playbook.
   await setPlaybook(alpha.orgId, "alphaonly playbook");

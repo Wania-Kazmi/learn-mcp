@@ -1,6 +1,6 @@
 # CLIENT.md: Stockroom Inventory, checked with a client
 
-**Not filled in yet.** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 are written after the interview, from what it found.
+**Not filled in yet.** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 hold a draft from the brief, to be corrected from what the interview finds.
 
 | | |
 |---|---|
@@ -76,21 +76,43 @@ These check what the first version keeps and what it leaves out.
 
 ## 2. Proposal (one page)
 
-*To write after the interview.*
+> **A draft, written before the interview, from the bootcamp's brief for Stockroom Inventory.** After the interview: correct every line the client's answers change, say in `NOTES.md` what changed, and remove this note.
 
-- **The problem, in the client's words:**
+- **The problem, in the client's words:** *(from the interview: questions 4 to 12)*
 - **What the first version does (scope):**
+  - Your people ask Claude or ChatGPT about the stockroom in plain words, and the answer comes as a table, a form or a small dashboard in the chat.
+  - **Stock:** what is on hand, what is low, what is on order, and the history of every product.
+  - **Recording:** goods going out, a correction with its reason, a stock count, and a delivery against its purchase order. Nothing recorded can be deleted or changed later: a mistake is corrected by a new entry, so the history stays honest.
+  - **Purchase orders:** made in one go, from a form, or built bit by bit as a draft. An order worth your limit or more waits for a manager; a smaller one goes through at once.
+  - **Your own rules:** your reorder rules, your words for stock and your sign-off steps, which the assistant follows in the weekly reorder review.
+  - **People:** staff and managers. Staff record and ask; managers approve, keep the products and suppliers, and see who did what.
 - **What it does not do (out of scope), and why:**
-- **What the client must do:** (who signs up, who is the manager, how the products get in)
-- **When:**
+  - It does not send the order to the supplier: you send it as you do today. *(Question 12 checks this.)*
+  - It does not read supplier price lists or contracts: a supplier's terms are a few fields you type once. *(Question 19.)*
+  - It does not remind or chase: you see what is low and what is late when you ask. *(Questions 20 and 21.)*
+  - It does not load a count from a file: a count is up to 100 products at a time, typed or pasted into the chat. *(Question 15.)*
+  - No sign-in through a company's own identity provider: people sign in with email and a password. *(Question 22.)*
+  - No selling, invoices or accounts: that is Stockroom's sales assistant, a separate product.
+- **What the client must do:**
+  - One person signs up and is the first manager; they invite the others by email address, as staff or as managers.
+  - A manager adds the suppliers and the products (in the chat, one at a time), sets the approval limit, and writes the reorder rules.
+  - One opening stock count puts in what is on the shelf today.
+- **When:** *(agree after the demo)*
 
 ## 3. Price
 
-*To write after the interview, with the costs behind it (they are worked out in `NOTES.md`).*
+> **A draft too.** Question 24 asks what this is worth to the client; adjust after it. The costs behind the prices are worked out in `NOTES.md`.
 
 | Plan | Price a month | For | What it costs to run |
 |---|---|---|---|
-| | | | |
+| Free | $0 | Trying it: 300 units a month, about ten questions or entries a working day | Inside the hosting's free allowances |
+| Pro | $29 | One shop or one stockroom team: 5,000 units a month | A few cents of usage. One Pro customer covers the fixed hosting (about $20 a month for all customers together) |
+| Team | $99 | A distributor with several teams: 25,000 units a month | A few cents of usage. Stripe keeps 2.9% + 30¢ of each card payment, on any plan |
+
+- A **unit** is one question or one entry. A dashboard counts as 8, the reorder form as 2.
+- Every plan has every tool and screen. The plans differ only in how much they are used.
+- When a month's units run out, looking and asking stop until the next month or an upgrade. **Recording what happened never stops**: a delivery, goods out and a stock count are always taken, so your stock stays true.
+- You pay by card on Stripe's page, and can change or cancel there yourself. *(This bootcamp build is in Stripe's test mode: no real money moves.)*
 
 ## 4. Demo notes and feedback
 

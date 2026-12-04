@@ -31,7 +31,7 @@ type Cached = { cacheScope?: string; ttlMs?: number };
 type Listed = Cached & { skills: Entry[] };
 type Got = Cached & { skill: Entry };
 type Read = Cached & { contents: { uri: string; mimeType?: string; text?: string }[] };
-type Shown = { playbook: { salesTargets: string[]; productTerms: string[]; signOffSteps: string[]; version: number } | null };
+type Shown = { playbook: { reorderRules: string[]; stockTerms: string[]; signOffSteps: string[]; version: number } | null };
 
 const PAGE = skillUri(PLAYBOOK_SKILL);
 const REVIEW = skillUri(REVIEW_SKILL);
@@ -49,10 +49,10 @@ beforeAll(async () => {
 
   // A third company in the same tables. Its admin sets its playbook through the tool.
   charlie = await newUser("Charlie Admin");
-  await seedCompany(charlie.orgId);
+  await seedCompany(charlie.orgId, { playbook: false });
   const set = await mcpClient(charlie.accessToken).callTool("update_company_playbook", {
-    sales_targets: ["Monthly revenue of Rs 900,000 (charlieonly)"],
-    product_terms: ["Sugar 5kg: at most 40 bags to an order (charlieonly)"],
+    reorder_rules: ["Monthly revenue of Rs 900,000 (charlieonly)"],
+    stock_terms: ["Sugar 5kg: at most 40 bags to an order (charlieonly)"],
     sign_off_steps: ["The charlieonly director signs the review"],
     expected_version: 0,
   });
@@ -60,7 +60,7 @@ beforeAll(async () => {
 
   // A fourth, in the same tables, that has set no playbook.
   delta = await newUser("Delta Admin");
-  await seedCompany(delta.orgId);
+  await seedCompany(delta.orgId, { playbook: false });
 });
 
 const list = (user: { accessToken: string }) => mcpClient(user.accessToken).ask<Listed>("skills/list");
@@ -160,7 +160,7 @@ describe("each company gets its own playbook as a skill", () => {
       }
     }
     // And no tool input names one either.
-    for (const [tool, input] of [["get_company_playbook", {}], ["update_company_playbook", { sales_targets: ["A target"], product_terms: [], sign_off_steps: [], expected_version: 0 }]] as const) {
+    for (const [tool, input] of [["get_company_playbook", {}], ["update_company_playbook", { reorder_rules: ["A target"], stock_terms: [], sign_off_steps: [], expected_version: 0 }]] as const) {
       const reply = await mcpClient(alpha.accessToken).callTool(tool, { ...input, org_id: bravo.orgId });
       expect(reply.result.isError, tool).toBe(true);
       expect(textOf(reply), tool).toContain(`${tool} does not take: org_id`);
@@ -208,7 +208,7 @@ describe("the two locks on a playbook, one at a time", () => {
   });
 
   it("keeps the companies apart by row-level security alone, for a query with no company in it", async () => {
-    const everyRow = "select org_id, array_to_string(sales_targets, ' | ') as targets from company_playbooks order by org_id";
+    const everyRow = "select org_id, array_to_string(reorder_rules, ' | ') as targets from company_playbooks order by org_id";
 
     // As the server's database user, with a company set: that company's row, and no other.
     expect(await sqlAsServer(alpha.orgId, everyRow)).toEqual([{ org_id: alpha.orgId, targets: expect.stringMatching(/alphaonly playbook/) }]);
@@ -249,7 +249,7 @@ describe("setting a playbook", () => {
    * companies here and at nobody else.
    */
   const rows = () =>
-    sql("select org_id, version, array_to_string(sales_targets, ' | ') as targets from company_playbooks where org_id = any($1::text[]) order by org_id", [
+    sql("select org_id, version, array_to_string(reorder_rules, ' | ') as targets from company_playbooks where org_id = any($1::text[]) order by org_id", [
       [alpha.orgId, bravo.orgId, charlie.orgId, delta.orgId],
     ]);
   /** The rows that were there before and are different now. */
@@ -264,8 +264,8 @@ describe("setting a playbook", () => {
     const rowsBefore = await rows();
 
     const reply = await mcpClient(charlie.accessToken).callTool("update_company_playbook", {
-      sales_targets: ["Monthly revenue of Rs 950,000 (charlieonly)"],
-      product_terms: ["Sugar 5kg: at most 40 bags to an order (charlieonly)"],
+      reorder_rules: ["Monthly revenue of Rs 950,000 (charlieonly)"],
+      stock_terms: ["Sugar 5kg: at most 40 bags to an order (charlieonly)"],
       sign_off_steps: ["The charlieonly director signs the review"],
       expected_version: 1,
     });
@@ -284,9 +284,9 @@ describe("setting a playbook", () => {
     const member = await memberOf(alpha, "Alpha Admin");
     const before = await rows();
 
-    const refused = await mcpClient(member.accessToken).callTool("update_company_playbook", { sales_targets: ["A member's target"], product_terms: [], sign_off_steps: [], expected_version: 1 });
+    const refused = await mcpClient(member.accessToken).callTool("update_company_playbook", { reorder_rules: ["A member's target"], stock_terms: [], sign_off_steps: [], expected_version: 1 });
     expect(refused.result.isError).toBe(true);
-    expect(textOf(refused)).toContain("Not allowed (403 Forbidden): only an admin of your company can change its playbook");
+    expect(textOf(refused)).toContain("Not allowed (403 Forbidden): only a manager of your company can change its playbook");
     expect(changedSince(before, await rows())).toEqual([]);
 
     // The member's list, entry and page are the admin's: the same company's.
@@ -306,7 +306,7 @@ describe("the shared skill, across companies", () => {
     const pages = await Promise.all([alpha, bravo, charlie, delta].map(async (user) => (await read(user, REVIEW)).contents[0]?.text ?? ""));
 
     expect(new Set(pages).size).toBe(1);
-    expect(pages[0]).toContain("# Monthly sales review");
+    expect(pages[0]).toContain("# Weekly reorder review");
     for (const mark of [ALPHA_ONLY, BRAVO_ONLY, CHARLIE_ONLY]) expect(pages[0]).not.toMatch(mark);
     for (const user of [alpha, bravo, charlie, delta]) {
       expect(pages[0]).not.toContain(user.orgId);

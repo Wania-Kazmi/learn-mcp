@@ -1,6 +1,6 @@
 // npm run build:widgets
 //
-// Builds the three screens into one self-contained page (see widget-build.ts)
+// Builds the screens into one self-contained page (see widget-build.ts)
 // and says how large it is. Wrangler runs this before "npm run dev" and
 // "npm run deploy" (see "build" in wrangler.jsonc), and the test runner and
 // the type check run it before they start.

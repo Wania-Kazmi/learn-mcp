@@ -7,7 +7,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { companiesOf, roleOf } from "./companies";
+import { companiesOf, roleInWords, roleOf } from "./companies";
 import { READS_ONLY, result } from "./results";
 import type { TenantContext } from "./tenant";
 import { runTool } from "./tool-call";
@@ -26,7 +26,7 @@ export function registerCompanyTools(server: McpServer, tenant: TenantContext): 
         companies: z.array(
           z.object({
             name: z.string(),
-            role: z.enum(["admin", "member"]).describe("The user's role in this company."),
+            role: z.enum(["admin", "member"]).describe("The user's role in this company: admin is a manager of it, member is one of its staff."),
             connected: z.boolean().describe("True for the one company this connection works in."),
           }),
         ),
@@ -47,7 +47,7 @@ export function registerCompanyTools(server: McpServer, tenant: TenantContext): 
           companies.length > 1
             ? "To work in another company, disconnect this connector, connect again, and choose that company on the sign-in page. No tool can switch companies."
             : "You belong to one company. If you are invited to another, you choose between them when you connect.";
-        const lines = companies.map((company) => `- ${company.name} | ${company.role}${company.connected ? " | this connection" : ""}`);
+        const lines = companies.map((company) => `- ${company.name} | ${roleInWords(company.role)}${company.connected ? " | this connection" : ""}`);
 
         return result([`You belong to ${companies.length} ${companies.length === 1 ? "company" : "companies"}:`, ...lines, howToSwitch].join("\n"), {
           companies,

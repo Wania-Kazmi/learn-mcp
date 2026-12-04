@@ -1,4 +1,4 @@
-// How the scripts in this folder connect to the sales database.
+// How the scripts in this folder connect to the database on Neon.
 //
 // They run on your own computer and connect straight to Neon, as the owner of
 // the database or, for a trial, as the server's database user. The Worker

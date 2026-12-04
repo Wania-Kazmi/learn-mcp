@@ -12,7 +12,7 @@
 //   COMMIT;                                           (ROLLBACK if anything failed)
 //
 // WHY A TRANSACTION. The database shows the server a row only when its org_id
-// equals app.tenant_id (see db/migrations/0008_row_level_security.sql). The
+// equals app.tenant_id (see the policies in db/migrations/). The
 // last "true" in set_config means "for this transaction only": at COMMIT the
 // setting is gone. That matters because connections are shared. Hyperdrive
 // lends the same connection to one request after another, often for
@@ -37,6 +37,20 @@ import { SaveNotConfirmed, ServerFault } from "./failures";
 const QUERY_TIME_LIMIT_MS = 5_000;
 
 const SET_COMPANY_SQL = "select set_config('app.tenant_id', $1, true), set_config('statement_timeout', $2, true)";
+
+/**
+ * How every transaction of this server begins. The isolation level is SAID, not left to the database's default.
+ *
+ * A WRITE is READ COMMITTED. Every write to a company's stock or orders first takes the company's lock and THEN reads
+ * what it decides on (see oneAtATime in stock.ts). That is right only when each statement sees what was committed
+ * before it began. Under REPEATABLE READ a transaction keeps the picture it had before it got the lock, and two
+ * goods-out at the same moment could both pass the check.
+ *
+ * A READ is REPEATABLE READ, and read-only: every statement in it sees the same moment. So the panels of a dashboard
+ * agree with each other, and a page of a list agrees with its totals. A read-only transaction cannot fail for it.
+ */
+const BEGIN_WRITE = "begin isolation level read committed";
+const BEGIN_READ = "begin isolation level repeatable read read only";
 
 /** What a transaction is for: only reading, or writing. */
 type Access = "read" | "write";
@@ -81,7 +95,7 @@ export function forTenant<T>(
 }
 
 /**
- * FOR BILLING ONLY (step 20, see billing.ts): one transaction for one company,
+ * FOR BILLING ONLY (see billing.ts): one transaction for one company,
  * for code that knows the company but has no tenant context: Stripe's webhook
  * and the billing pages. Otherwise exactly forTenant: the company set for the
  * transaction, every query naming it as $1.
@@ -101,7 +115,7 @@ export type StripeObjectKind = keyof typeof STRIPE_LOOKUP_SQL;
 const COMPANY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * FOR STRIPE'S WEBHOOK ONLY (step 20, see stripe-webhook.ts): the company the
+ * FOR STRIPE'S WEBHOOK ONLY (see stripe-webhook.ts): the company the
  * server itself recorded a Checkout Session or a subscription for, or null.
  *
  * THE ONE QUERY OF THIS SERVER THAT RUNS WITH NO COMPANY SET (ARCHITECTURE.md,
@@ -117,7 +131,7 @@ export async function companyOfStripeObject(kind: StripeObjectKind, id: string):
   const connection = await connect("work");
   try {
     return await inSpan("postgres transaction", { "db.system.name": "postgresql", "stockroom.tenant": "none", "stockroom.access": "stripe-lookup" }, async () => {
-      await connection.query("begin read only");
+      await connection.query(BEGIN_READ);
       let found: unknown;
       try {
         // No company: the empty one, which no row has (every org_id is checked not to be empty), and the time limit,
@@ -156,7 +170,7 @@ async function inTransaction<T>(orgId: string, work: (db: Database) => Promise<T
 }
 
 /**
- * Opens a connection to the database, in a span of its own (step 17): it goes through Hyperdrive, a socket that
+ * Opens a connection to the database, in a span of its own: it goes through Hyperdrive, a socket that
  * Cloudflare's traces do not see by themselves.
  */
 function connect(purpose: ConnectionPurpose): Promise<Connection> {
@@ -165,7 +179,7 @@ function connect(purpose: ConnectionPurpose): Promise<Connection> {
 
 /**
  * One transaction on a connection that is open already. Every transaction of this server is run here, each in a span
- * of its own (step 17): the company key, read or write, how many statements, and how it ended. Never the SQL's values.
+ * of its own: the company key, read or write, how many statements, and how it ended. Never the SQL's values.
  */
 function transactionOn<T>(connection: Connection, orgId: string, work: (db: Database) => Promise<T>, access: Access): Promise<T> {
   return inSpan("postgres transaction", { "db.system.name": "postgresql", "stockroom.tenant": tenantKey({ orgId }), "stockroom.access": access }, (span) =>
@@ -177,7 +191,7 @@ async function transactionCounted<T>(connection: Connection, orgId: string, work
   let statements = 0;
   const ended = (how: string) => span.setAttributes({ "stockroom.transaction": how, "db.statements": statements });
   try {
-    await connection.query(access === "write" ? "begin" : "begin read only");
+    await connection.query(access === "write" ? BEGIN_WRITE : BEGIN_READ);
     await connection.query(SET_COMPANY_SQL, [orgId, String(QUERY_TIME_LIMIT_MS)]);
   } catch (error) {
     // Closing the connection, which the caller does, undoes whatever was begun.

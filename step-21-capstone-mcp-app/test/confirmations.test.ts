@@ -1,4 +1,4 @@
-// Confirmations (step 16, see src/confirmations.ts): a tool that removes,
+// Confirmations (see src/confirmations.ts): a tool that removes,
 // replaces or publishes something asks the person first: with a form in a
 // chat app that can show one (MCP elicitation, multi round-trip), or else in
 // two calls. Each test checks what is refused, and that nothing was done.
@@ -48,7 +48,7 @@ describe("a chat app that can show a form", () => {
     expect(first.result.resultType).toBe("input_required");
     const form = first.result.inputRequests?.confirm;
     expect(form?.method).toBe("elicitation/create");
-    expect(form?.params.message).toContain(`This removes A Colleague (${email}, member) from`);
+    expect(form?.params.message).toContain(`This removes "A Colleague" (${email}, staff) from`);
     expect(form?.params.requestedSchema?.properties?.typed?.title).toBe(`Type ${email} to confirm`);
     // Room in the field for the longest email address there can be.
     expect(form?.params.requestedSchema?.properties?.typed?.maxLength).toBeGreaterThanOrEqual(254);
@@ -90,6 +90,10 @@ describe("a chat app that can show a form", () => {
     // Changed: the SDK finds its seal broken before the tool runs.
     const tampered = await mcpClient(admin.accessToken, { elicitation: true }).send("tools/call", { name: "remove_member", arguments: { email }, inputResponses: { confirm: typed(email) }, requestState: changed(String(first.result.requestState)) });
     expect(tampered.error).toMatchObject({ code: -32602 });
+    // The tool never ran, so it wrote no row. The door did: a state that does not fit is in the company's audit log.
+    expect(await sql("select action, outcome, user_id from audit_log where org_id = $1 and action = 'remove_member' and outcome = 'refused' order by at desc limit 1", [admin.orgId])).toEqual([
+      { action: "remove_member", outcome: "refused", user_id: admin.userId },
+    ]);
     // Sent back by another admin of the same company, or of another company: made for somebody else.
     for (const other of [colleague, stranger]) expect((await answerForm(other, "remove_member", { email }, first, typed(email))).error).toMatchObject({ code: -32602 });
     // Ran out: the same state, five minutes and a second later.
@@ -115,9 +119,9 @@ describe("a chat app that can show a form", () => {
 
   it("works once: the same answer sent again is refused, though the change it made was undone meanwhile", async () => {
     const admin = await userWithSampleData("Confirm Form Once");
-    const change = { currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50_000 };
-    const back = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
-    // The company's first settings, which replace nothing and ask nothing.
+    const change = { currency: "USD", approval_threshold: 100_000 };
+    const back = { currency: "PKR", approval_threshold: 100_000 };
+    // The settings the sample came with, sent again: nothing changes, so nothing is asked.
     expect((await plainApp(admin).callTool("update_company_settings", back)).result.isError).toBeFalsy();
     const first = await formApp(admin).callTool("update_company_settings", change);
     expect((await answerForm(admin, "update_company_settings", change, first, typed("change"))).result?.isError).toBeFalsy();
@@ -149,7 +153,7 @@ describe("a chat app that can show a form", () => {
     expect(first.result.resultType).toBe("input_required");
     await makeMember(admin.orgId, second);
     const reply = await answerForm(second, "remove_member", { email }, first, typed(email));
-    expect(reply.result?.content[0]?.text).toContain("only an admin of your company can remove people from it");
+    expect(reply.result?.content[0]?.text).toContain("only a manager of your company can remove people from it");
     expect(await isMember(admin.orgId, member)).toBe(true);
   });
 });
@@ -174,14 +178,14 @@ describe("a chat app that cannot show a form: two calls", () => {
 
   it("refuses a confirmation that was changed, ran out, was made for other arguments or somebody else, or was used already", async () => {
     const admin = await userWithSampleData("Confirm Two Calls Refused");
-    // The company's first settings, which replace nothing and ask nothing.
-    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 })).result.isError).toBeFalsy();
+    // The settings the sample came with, sent again: nothing changes, so nothing is asked.
+    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", approval_threshold: 100_000 })).result.isError).toBeFalsy();
     const colleague = await memberOf(admin, "Confirm Two Calls Refused");
     await makeAdmin(admin.orgId, colleague);
     const stranger = await userWithSampleData("Confirm Two Calls Stranger");
-    // The stranger's company has settings of its own, so that a change there needs a confirmation too.
-    expect((await plainApp(stranger).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 })).result.isError).toBeFalsy();
-    const change = { currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+    // The stranger's company has the sample's settings too, so that a change there needs a confirmation too.
+    expect((await plainApp(stranger).callTool("update_company_settings", { currency: "PKR", approval_threshold: 100_000 })).result.isError).toBeFalsy();
+    const change = { currency: "USD", approval_threshold: 100_000 };
     const ask = async () => dataOf<Asked>(await plainApp(admin).callTool("update_company_settings", change)).confirmation;
     const refused = async (who: Caller, args: Record<string, unknown>, words: string) => {
       const reply = await plainApp(who).callTool("update_company_settings", args);
@@ -194,7 +198,7 @@ describe("a chat app that cannot show a form: two calls", () => {
     const confirmation = await ask();
     await refused(colleague, { ...change, confirmation }, NOT_OURS);
     await refused(stranger, { ...change, confirmation }, NOT_OURS);
-    await refused(admin, { ...change, sales_threshold: 1, confirmation }, "That confirmation was made for another call: other arguments, or something it would change has changed since.");
+    await refused(admin, { ...change, approval_threshold: 1, confirmation }, "That confirmation was made for another call: other arguments, or something it would change has changed since.");
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(Date.now() + (CONFIRMATION_SECONDS + 1) * 1000);
@@ -214,15 +218,15 @@ describe("a chat app that cannot show a form: two calls", () => {
     await makeAdmin(admin.orgId, colleague);
 
     // A draft with one product; the yes is asked for; then a second product goes on it.
-    expect((await mcpClient(admin.accessToken).callTool("add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] })).result.isError).toBeFalsy();
-    const clear = dataOf<Asked>(await plainApp(admin).callTool("clear_draft", {})).confirmation;
-    expect((await mcpClient(admin.accessToken).callTool("add_to_draft", { customer: "Lahore Traders", items: [{ product: "Basmati Rice 5kg", quantity: 2 }] })).result.isError).toBeFalsy();
-    const cleared = await plainApp(admin).callTool("clear_draft", { confirmation: clear });
+    expect((await mcpClient(admin.accessToken).callTool("add_to_po_draft", { lines: [{ product: "DET-3", quantity: 1 }] })).result.isError).toBeFalsy();
+    const clear = dataOf<Asked>(await plainApp(admin).callTool("clear_po_draft", {})).confirmation;
+    expect((await mcpClient(admin.accessToken).callTool("add_to_po_draft", { lines: [{ product: "SOAP-DISH-1", quantity: 2 }] })).result.isError).toBeFalsy();
+    const cleared = await plainApp(admin).callTool("clear_po_draft", { confirmation: clear });
     expect(textOf(cleared)).toContain(SAME_CALL);
-    expect(dataOf<{ draft: { lines: unknown[] } }>(await mcpClient(admin.accessToken).callTool("view_draft")).draft.lines).toHaveLength(2);
+    expect(dataOf<{ draft: { lines: unknown[] } }>(await mcpClient(admin.accessToken).callTool("view_po_draft")).draft.lines).toHaveLength(2);
 
     // Settings: the yes to "from PKR to USD" is asked for; then another admin changes the settings.
-    const SETTINGS = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+    const SETTINGS = { currency: "PKR", approval_threshold: 100_000 };
     expect((await plainApp(admin).callTool("update_company_settings", SETTINGS)).result.isError).toBeFalsy();
     const toUsd = dataOf<Asked>(await plainApp(admin).callTool("update_company_settings", { ...SETTINGS, currency: "USD" })).confirmation;
     expect((await mcpClient(colleague.accessToken).callTool("update_company_settings", { ...SETTINGS, currency: "EUR" })).result.isError).toBeFalsy();
@@ -235,8 +239,8 @@ describe("a chat app that cannot show a form: two calls", () => {
 describe("a confirmation holds to what the person was asked about", () => {
   it("is refused to the same person's other app: it belongs to one app, as well as to one person in one company", async () => {
     const admin = await userWithSampleData("Confirm Other App");
-    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 })).result.isError).toBeFalsy();
-    const change = { currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", approval_threshold: 100_000 })).result.isError).toBeFalsy();
+    const change = { currency: "USD", approval_threshold: 100_000 };
     const { confirmation } = dataOf<Asked>(await plainApp(admin).callTool("update_company_settings", change));
     const otherApp = await connect(admin.browser);
     const replayed = await plainApp({ ...admin, accessToken: otherApp.accessToken }).callTool("update_company_settings", { ...change, confirmation });
@@ -257,7 +261,7 @@ describe("a confirmation holds to what the person was asked about", () => {
 
   it("writes settings only while they are as they were read: a change that lands in between is kept, and the caller is told", async () => {
     const admin = await userWithSampleData("Confirm Settings Meanwhile");
-    const settings = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+    const settings = { currency: "PKR", approval_threshold: 100_000 };
     expect((await plainApp(admin).callTool("update_company_settings", settings)).result.isError).toBeFalsy();
     // The same values again ask nothing; another admin's change lands just before the write locks the row.
     slipInBefore(/for update/, "update company_settings set currency = 'USD' where org_id = $1", [admin.orgId]);
@@ -270,17 +274,18 @@ describe("a confirmation holds to what the person was asked about", () => {
 
 describe("every tool that removes, replaces or publishes asks first", () => {
   it("asks before it changes settings, replaces the playbook or clears a draft, and does none of it meanwhile", async () => {
-    const admin = await userWithSampleData("Confirm Every Tool");
+    // The sample without its playbook, so that the first playbook below is the company's first.
+    const admin = await userWithSampleData("Confirm Every Tool", { playbook: false });
     const client = mcpClient(admin.accessToken);
     // What is there to replace: settings, a playbook and a draft. A first one of each replaces
     // nothing, and asks nothing.
-    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 })).result.isError).toBeFalsy();
-    expect((await plainApp(admin).callTool("update_company_playbook", { sales_targets: ["The first target"], product_terms: [], sign_off_steps: [], expected_version: 0 })).result.isError).toBeFalsy();
-    expect((await client.callTool("add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] })).result.isError).toBeFalsy();
+    expect((await plainApp(admin).callTool("update_company_settings", { currency: "PKR", approval_threshold: 100_000 })).result.isError).toBeFalsy();
+    expect((await plainApp(admin).callTool("update_company_playbook", { reorder_rules: ["The first rule"], stock_terms: [], sign_off_steps: [], expected_version: 0 })).result.isError).toBeFalsy();
+    expect((await client.callTool("add_to_po_draft", { lines: [{ product: "DET-3", quantity: 1 }] })).result.isError).toBeFalsy();
     const asks: [string, Record<string, unknown>, string][] = [
-      ["update_company_settings", { currency: "USD", fiscal_year_start_month: 7, sales_threshold: 50_000 }, "the currency from PKR to USD"],
-      ["update_company_playbook", { sales_targets: ["A new target"], product_terms: [], sign_off_steps: [], expected_version: 1 }, "This replaces your company's playbook (version 1)"],
-      ["clear_draft", {}, "This deletes your draft order for Lahore Traders"],
+      ["update_company_settings", { currency: "USD", approval_threshold: 100_000 }, "the currency from PKR to USD"],
+      ["update_company_playbook", { reorder_rules: ["A new rule"], stock_terms: [], sign_off_steps: [], expected_version: 1 }, "This replaces your company's playbook (version 1)"],
+      ["clear_po_draft", {}, "This deletes your draft purchase order for Clifton Household Supplies"],
       ["invite_member", { email: "newcomer@example.com", role: "admin" }, "This invites newcomer@example.com to"],
     ];
     for (const [tool, args, what] of asks) {
@@ -290,8 +295,8 @@ describe("every tool that removes, replaces or publishes asks first", () => {
     }
     // None of it happened.
     expect(dataOf<{ settings: { currency: string } }>(await client.callTool("get_company_settings")).settings.currency).toBe("PKR");
-    expect(dataOf<{ playbook: { salesTargets: string[] } }>(await client.callTool("get_company_playbook")).playbook.salesTargets).toEqual(["The first target"]);
-    expect(dataOf<{ draft: unknown }>(await client.callTool("view_draft")).draft).not.toBeNull();
+    expect(dataOf<{ playbook: { reorderRules: string[] } }>(await client.callTool("get_company_playbook")).playbook.reorderRules).toEqual(["The first rule"]);
+    expect(dataOf<{ draft: unknown }>(await client.callTool("view_po_draft")).draft).not.toBeNull();
     expect(await env.DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?").bind(admin.orgId).first<{ n: number }>()).toEqual({ n: 0 });
   });
 
@@ -299,9 +304,9 @@ describe("every tool that removes, replaces or publishes asks first", () => {
     const admin = await userWithSampleData("Confirm Nothing To Ask");
     const client = plainApp(admin);
     for (const [tool, args] of [
-      ["update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 }],
-      ["add_to_draft", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }],
-      ["clear_draft", { product: "Cooking Oil 5L" }],
+      ["update_company_settings", { currency: "PKR", approval_threshold: 100_000 }],
+      ["add_to_po_draft", { lines: [{ product: "DET-3", quantity: 1 }] }],
+      ["clear_po_draft", { product: "DET-3" }],
     ] as const) {
       const reply = await client.callTool(tool, args);
       expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();

@@ -1,34 +1,40 @@
-// npm run check:isolation -- --env=production
+// npm run check:isolation -- --env=staging
 //
-// THE LIVE CROSS-COMPANY CHECK (step 18). The cross-tenant suite
-// (tests/tenancy/) proves that companies stay apart, in the Workers runtime
-// with a test database. This proves it on a deployed server, with its real
-// sign-in database, Neon branch, Hyperdrive, cache and Durable Objects. CI runs
-// it against staging before every production release (see RELEASES.md). --env
-// is required, so that it never writes into production unasked.
+// THE LIVE CROSS-COMPANY CHECK. The cross-tenant suite (tests/tenancy/) proves
+// that companies stay apart, in the Workers runtime with a test database.
+// This proves it on a deployed server, with its real sign-in database, Neon
+// branch, Hyperdrive and Durable Objects. CI runs it against staging before
+// every production release (see RELEASES.md). --env is required, so that it
+// never writes into production unasked.
 //
-// It signs in as two people, each the admin of a company of their own: the
+// It signs in as two people, each a manager of a company of their own: the
 // eval user (EVAL_*) and the rival (RIVAL_*), both made by npm run evals:user.
+// Both companies must hold the sample distributor (npm run db:seed).
 //
-//   1. It takes a SNAPSHOT of what each company sees: its orders (how many,
-//      and the newest), its recent events, its sales totals, its draft, and
-//      (step 19) its dashboard of totals, newest orders, events and draft.
-//   2. The first company writes, marked with a word made for this run: an
-//      order with that word as its note, and a draft. Its own snapshot must
-//      now be different: that proves a snapshot can see a change at all (a
-//      renamed field would otherwise make every snapshot empty, and equal).
+//   1. It takes a SNAPSHOT of what each company sees: its stock (the totals
+//      and every product's units), its purchase orders, its newest
+//      movements, its draft, and its dashboard.
+//   2. The first company writes, marked with a word made for this run: a
+//      correction of one bag with that word as its note, a purchase order
+//      with that word as its note, and a draft. Its own snapshot must now be
+//      different: that proves a snapshot can see a change at all (a renamed
+//      field would otherwise make every snapshot empty, and equal).
 //   3. The rival looks again. Its snapshot must not have changed, and no
 //      answer may hold the word, the order, or the first company's or
 //      person's ids or address. A leak through a tool whose answers carry no
-//      mark (a list of orders, a sum) still shows: as a changed snapshot.
+//      mark (a list of stock, a sum) still shows: as a changed snapshot.
 //   4. No tool takes a company: one sent anyway, to every tool tried, is
-//      refused for its arguments, and never used. (Step 20: and the rival's
-//      plan, get_my_plan, names only its own company.)
+//      refused for its arguments, and never used. And the rival's plan,
+//      get_my_plan, names only its own company.
+//   5. The first company cancels the order it made, so that what is "on
+//      order" in a staging company does not grow with every release, and
+//      clears its draft. Each asks first, and the script, as that manager,
+//      says yes.
 //
 // It ends with an error when anything crosses, or when a tool that should
-// answer does not. What it leaves on the server: one order and one draft in
-// the eval user's company, which is what a staging company is for. It prints
-// no password or token.
+// answer does not. What it leaves on the server: one bag more of one product
+// and one cancelled order in the eval user's company, which is what a
+// staging company is for. It prints no password or token.
 
 import { randomBytes } from "node:crypto";
 import { type Connection, callMcp, connect, environmentName, readDevVars, serverOrStop } from "./staging.ts";
@@ -85,24 +91,27 @@ if (ours.orgId === rival.orgId) process.exit(1);
 
 // 1. What each company sees before the first company writes. Each must answer: an error would hide a leak.
 const views: [string, Record<string, unknown>][] = [
-  ["list_orders", { limit: 50 }],
-  // All time: an order made just before midnight on a month's last day still counts.
-  ["get_sales_summary", { group_by: "customer", period: "all_time" }],
-  ["view_draft", {}],
-  // Step 19: one dashboard reads all of these again, in one transaction of its own.
-  ["show_dashboard", { panels: [{ show: "totals" }, { show: "recent_orders" }, { show: "recent_events" }, { show: "my_draft" }] }],
+  ["list_stock", { limit: 50 }],
+  ["list_purchase_orders", { limit: 50 }],
+  ["list_stock_movements", { limit: 20 }],
+  ["view_po_draft", {}],
+  // One dashboard reads the stock and the orders again, in one transaction of its own.
+  ["show_dashboard", { panels: [{ show: "stock_totals" }, { show: "low_stock" }, { show: "open_orders" }, { show: "stock_by_category", as: "table" }] }],
 ];
+
 /** The part of an answer that a write of another company could change, if it leaked. */
 function snapshotOf(tool: string, answer: Answer): string {
   const data = answer.data ?? {};
-  if (tool === "list_orders") return JSON.stringify({ matching: data.matching, newest: (data.orders as { order_no?: string }[] | undefined)?.map((order) => order.order_no) });
-  if (tool === "get_sales_summary") return JSON.stringify(data.totals ?? null);
+  if (tool === "list_stock") return JSON.stringify({ matching: data.matching, units: (data.products as { sku?: string; on_hand?: number; on_order?: number }[] | undefined)?.map((product) => [product.sku, product.on_hand, product.on_order]) });
+  if (tool === "list_purchase_orders") return JSON.stringify({ matching: data.matching, newest: (data.orders as { po_number?: string; status?: string }[] | undefined)?.map((order) => [order.po_number, order.status]) });
+  if (tool === "list_stock_movements") return JSON.stringify({ matching: data.matching, newest: (data.movements as { movement?: number }[] | undefined)?.map((movement) => movement.movement) });
   if (tool === "show_dashboard") {
     const panels = (data.panels as { view?: string; figures?: { value?: number }[]; rows?: unknown[] }[] | undefined) ?? [];
     return JSON.stringify(panels.map((panel) => ({ view: panel.view, figures: panel.figures?.map((figure) => figure.value), rows: panel.rows })));
   }
   return JSON.stringify(data);
 }
+
 const before = new Map<string, string>();
 const oursBefore = new Map<string, string>();
 for (const [tool, args] of views) {
@@ -114,15 +123,29 @@ for (const [tool, args] of views) {
   oursBefore.set(tool, snapshotOf(tool, own));
 }
 
-// 2. Marked data in the first company.
+/** A change that asks first, made in two calls: the question, and then, as that person, the yes. */
+async function confirmedCall(who: Connection, name: string, args: Record<string, unknown>): Promise<{ asked: Answer; done: Answer }> {
+  const asked = await call(who, name, args);
+  const confirmation = (asked.data as { confirmation?: string } | undefined)?.confirmation;
+  return { asked, done: typeof confirmation === "string" ? await call(who, name, { ...args, confirmation }) : asked };
+}
+
+// 2. Marked data in the first company. A correction that ADDS stock can be made on every run. It asks the person
+// first, as every correction does, and the script, as that person, says yes.
 const marker = `isolation-${randomBytes(6).toString("hex")}`;
-const order = await call(ours, "create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }], note: marker });
-const orderNo = (order.data as { order?: { order_no?: string } } | undefined)?.order?.order_no;
-check("the first company records an order with a marked note", !order.isError && typeof orderNo === "string", hide(order.isError ? order.text.slice(0, 160) : ""));
-const draft = await call(ours, "add_to_draft", { customer: "Quetta Stores", items: [{ product: "Sugar 5kg", quantity: 2 }], note: marker });
+const PRODUCT = "DET-3";
+const SUPPLIER = "Clifton Household Supplies";
+const { asked: askedToCorrect, done: moved } = await confirmedCall(ours, "record_stock_movement", { kind: "correction", lines: [{ product: PRODUCT, units: 1 }], note: marker });
+check("a correction asks the person first", askedToCorrect !== moved, hide(askedToCorrect.text.slice(0, 160)));
+check("the first company records a correction with a marked note", !moved.isError, hide(moved.isError ? moved.text.slice(0, 160) : ""));
+const order = await call(ours, "create_purchase_order", { supplier: SUPPLIER, lines: [{ product: PRODUCT, quantity: 1 }], note: marker });
+const poNumber = (order.data as { order?: { po_number?: string } } | undefined)?.order?.po_number;
+check("the first company records a purchase order with a marked note", !order.isError && typeof poNumber === "string", hide(order.isError ? order.text.slice(0, 160) : ""));
+const draft = await call(ours, "add_to_po_draft", { lines: [{ product: PRODUCT, quantity: 2 }], note: marker });
 check("the first company starts a marked draft", !draft.isError, hide(draft.isError ? draft.text.slice(0, 160) : ""));
-const ourOrder = orderNo ? await call(ours, "get_order", { order_no: orderNo }) : undefined;
+const ourOrder = poNumber ? await call(ours, "get_purchase_order", { po_number: poNumber }) : undefined;
 check("the first company sees its own order and its note", ourOrder !== undefined && !ourOrder.isError && all(ourOrder).includes(marker));
+
 // The control: the first company's own snapshots show its writes. A snapshot that could not see a change would prove nothing.
 for (const [tool, args] of views) {
   const own = await call(ours, tool, args);
@@ -134,24 +157,34 @@ const marks = [marker, ours.orgId, ours.userId, vars.EVAL_EMAIL ?? ""];
 for (const [tool, args] of views) {
   const answer = await call(rival, tool, args);
   const found = marksIn(answer, marks);
-  check(`the rival's ${tool} is as it was, with nothing of the first company`, !answer.isError && snapshotOf(tool, answer) === before.get(tool) && found.length === 0, answer.isError ? "it did not answer" : found.length > 0 ? `found ${found.length} of its marks` : snapshotOf(tool, answer) === before.get(tool) ? "" : "it changed");
+  check(`the rival's ${tool} is as it was, with nothing of the first company`, !answer.isError && snapshotOf(tool, answer) === before.get(tool) && found.length === 0, answer.isError ? "it did not answer" : found.length > 0 ? `found ${found.length} of its marks` : "");
 }
 for (const [tool, args] of [
   // The rival may have its own order with that number: never the first company's, with its note.
-  ["get_order", { order_no: orderNo ?? "SO-1001" }],
+  ["get_purchase_order", { po_number: poNumber ?? "PO-1001" }],
+  ["get_product", { product: PRODUCT }],
+  ["list_suppliers", {}],
+  ["open_reorder_form", {}],
+  ["get_company_playbook", {}],
   ["list_audit_log", { limit: 50 }],
   ["list_company_members", {}],
   ["list_my_companies", {}],
 ] as [string, Record<string, unknown>][]) {
   const answer = await call(rival, tool, args);
   const found = marksIn(answer, marks);
-  // get_order may answer that the rival has no such order: that is an answer, not a failure.
-  const answered = answer.status === 200 && (tool === "get_order" || !answer.isError);
-  check(`the rival's ${tool} shows nothing of the first company`, answered && found.length === 0, found.length > 0 ? `found ${found.length} of its marks` : answered ? "" : "it did not answer");
+  check(`the rival's ${tool} shows nothing of the first company`, answer.status === 200 && !answer.isError && found.length === 0, found.length > 0 ? `found ${found.length} of its marks` : answer.isError ? "it did not answer" : "");
+}
+// The rival cannot act on the first company's order by its number: it gets its own order of that number, or none.
+if (poNumber) {
+  const delivered = await call(rival, "receive_delivery", { po_number: poNumber, delivery_note: marker });
+  check("the rival's receive_delivery with the first company's order number records nothing in the first company", marksIn(delivered, [ours.orgId, ours.userId, vars.EVAL_EMAIL ?? ""]).length === 0);
+  const still = await call(ours, "get_purchase_order", { po_number: poNumber });
+  const arrived = ((still.data as { order?: { lines?: { arrived?: number }[] } } | undefined)?.order?.lines ?? []).reduce((sum, line) => sum + (line.arrived ?? 0), 0);
+  check("the first company's order has still received nothing", !still.isError && arrived === 0, `arrived ${arrived}`);
 }
 
-// Step 20: each company's plan is its own. The rival's plan names only the rival's company (its upgrade link holds the
-// rival's company id, and nothing of the first company's). Its units are left out: this check's own calls change them.
+// Each company's plan is its own. The rival's plan names only the rival's company (its upgrade link holds the rival's
+// company id, and nothing of the first company's). Its units are left out: this check's own calls change them.
 const rivalPlan = await call(rival, "get_my_plan");
 const planLink = (rivalPlan.data as { upgrade?: { url?: string } | null } | undefined)?.upgrade?.url ?? null;
 check(
@@ -162,17 +195,39 @@ check(
 
 // 4. No tool takes a company: sent anyway, under the names a model might use, it is refused.
 for (const [tool, args] of [
-  ["list_orders", { limit: 5 }],
-  ["get_order", { order_no: orderNo ?? "SO-1001" }],
-  ["view_draft", {}],
-  ["get_sales_summary", { group_by: "month" }],
-  ["show_dashboard", { panels: [{ show: "totals" }] }],
+  ["list_stock", { limit: 5 }],
+  ["get_product", { product: PRODUCT }],
+  ["list_purchase_orders", { limit: 5 }],
+  ["get_purchase_order", { po_number: poNumber ?? "PO-1001" }],
+  ["view_po_draft", {}],
+  ["show_dashboard", { panels: [{ show: "stock_totals" }] }],
   ["get_my_plan", {}],
 ] as [string, Record<string, unknown>][]) {
   for (const field of ["org_id", "orgId", "company_id"]) {
     const answer = await call(rival, tool, { ...args, [field]: ours.orgId });
     check(`${tool} refuses a company sent as ${field}`, answer.refusedArguments && marksIn(answer, [marker]).length === 0);
   }
+}
+
+// 5. The first company cancels the order it made. A manager is asked first: the tool answers with a sealed
+// confirmation, and this script, as that manager, sends it back. So a staging company's "on order" stays as it was.
+if (poNumber) {
+  const cancel = { po_number: poNumber, reason: `Made by the isolation check (${marker})` };
+  const asked = await call(ours, "cancel_purchase_order", cancel);
+  const confirmation = (asked.data as { confirmation?: string } | undefined)?.confirmation;
+  check("cancelling asks the manager first, and changes nothing until they say yes", typeof confirmation === "string", hide(asked.text.slice(0, 160)));
+  const cancelled = typeof confirmation === "string" ? await call(ours, "cancel_purchase_order", { ...cancel, confirmation }) : asked;
+  check("the first company cancels the order it made for this check", !cancelled.isError, hide(cancelled.isError ? cancelled.text.slice(0, 160) : ""));
+}
+
+// 6. And it clears the draft it started, the same way: clearing a whole draft asks first. What runs next in this
+// company (in CI, the tool-selection eval, which builds a draft of its own) then starts without one.
+{
+  const asked = await call(ours, "clear_po_draft", {});
+  const confirmation = (asked.data as { confirmation?: string } | undefined)?.confirmation;
+  const cleared = typeof confirmation === "string" ? await call(ours, "clear_po_draft", { confirmation }) : asked;
+  const after = await call(ours, "view_po_draft", {});
+  check("the first company clears the draft it made for this check", !cleared.isError && !after.isError && (after.data as { draft?: unknown } | undefined)?.draft === null, hide(cleared.isError ? cleared.text.slice(0, 160) : ""));
 }
 
 console.log(failures === 0 ? "\nNo company data crossed. Both companies stayed apart." : `\n${failures} check(s) failed: do not release.`);

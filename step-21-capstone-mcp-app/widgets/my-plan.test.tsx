@@ -1,4 +1,4 @@
-// The plan screen (step 20), drawn to HTML without a browser: what it shows,
+// The plan screen, drawn to HTML without a browser: what it shows,
 // that it holds no checkout, and that the upgrade link only ever goes to the
 // chat app to open, or is shown as text to copy.
 
@@ -51,10 +51,10 @@ describe("the plan screen", () => {
   });
 
   it("offers nothing when the server sends no upgrade: a member, the largest plan, or an app that may not be offered one", () => {
-    const html = draw(plan({ upgrade: null, note: "An admin of your company can change its plan." }));
+    const html = draw(plan({ upgrade: null, note: "A manager of your company can change its plan." }));
     expect(html).not.toContain("<button");
     expect(html).not.toContain("Stripe");
-    expect(html).toContain("An admin of your company can change its plan.");
+    expect(html).toContain("A manager of your company can change its plan.");
   });
 
   it("writes what it was sent as text, never as markup", () => {

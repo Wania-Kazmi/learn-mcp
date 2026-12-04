@@ -1,4 +1,4 @@
-// Custom spans (step 17): what Cloudflare's traces cannot see by themselves.
+// Custom spans: what Cloudflare's traces cannot see by themselves.
 //
 // WHY. With tracing on (observability.traces in wrangler.jsonc), Cloudflare
 // traces each request and, on its own, every fetch, D1 query, Durable Object

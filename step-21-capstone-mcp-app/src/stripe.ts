@@ -1,4 +1,4 @@
-// Stripe, in TEST MODE ONLY (step 20): the one thing this server asks of it,
+// Stripe, in TEST MODE ONLY: the one thing this server asks of it,
 // and how it checks what Stripe sends back.
 //
 // THE ONLY FILE THAT READS STRIPE'S SECRETS (ARCHITECTURE.md, rule 3):

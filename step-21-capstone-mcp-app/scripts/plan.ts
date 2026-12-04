@@ -1,4 +1,4 @@
-// npm run plan -- set <company id> <free|pro|team>            gives a company a plan, as its operator (step 20)
+// npm run plan -- set <company id> <free|pro|team>            gives a company a plan, as its operator
 // npm run plan -- use-up --env=production [--as=eval|rival]   spends a test person's company's units of the month
 //
 // TWO TOOLS FOR THE OPERATOR, NEVER FOR A CUSTOMER.
@@ -66,7 +66,7 @@ if (command === "set") {
   const person = who === "eval" ? { email: vars.EVAL_EMAIL ?? "", password: vars.EVAL_PASSWORD ?? "" } : { email: vars.RIVAL_EMAIL ?? "", password: vars.RIVAL_PASSWORD ?? "" };
   let as: Connection = await connect(base, person, "stockroom:read", vars.EVAL_CLIENT_ID ?? "");
   console.log(`Spending this month's units of the ${who} person's company on ${base} ...`);
-  const DASHBOARD = { panels: [{ show: "totals" }, { show: "by_month" }] };
+  const DASHBOARD = { panels: [{ show: "stock_totals" }, { show: "low_stock" }] };
   for (let call = 1; call <= 4_000; call++) {
     // A token lasts 10 minutes: a long run connects again.
     if (call % 60 === 0) as = await connect(base, person, "stockroom:read", vars.EVAL_CLIENT_ID ?? "");
@@ -75,6 +75,12 @@ if (command === "set") {
     if (reply.result?.isError && /units of its \w+ plan/.test(text)) {
       console.log(`Done after ${call - 1} dashboards: the plan now refuses, as a customer would see it:\n  ${text.replace(/https?:\/\/\S+/g, "<the upgrade link>")}`);
       process.exit(0);
+    }
+    // Any other refusal means this script and the server no longer fit (a view the server does not have, say). A
+    // call that is refused for its arguments spends nothing, so going on would wait for hours and use nothing up.
+    if (reply.result?.isError || reply.error) {
+      console.error(`The server refused the dashboard, and not for the plan: ${(text || reply.error?.message || `HTTP ${reply.status}`).slice(0, 300)}`);
+      process.exit(1);
     }
     if (reply.status === 429) await wait(60_000);
     // 8 units a dashboard, at most 120 units a minute: one every 4.5 seconds stays under it.

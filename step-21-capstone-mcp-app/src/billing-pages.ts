@@ -1,4 +1,4 @@
-// The pages of paying (step 20), outside the chat:
+// The pages of paying, outside the chat:
 //
 //   /billing/checkout    the door to Stripe's page, behind an upgrade link (see billing-links.ts)
 //   /billing/done        where Stripe sends the person back after paying
@@ -47,12 +47,12 @@ export async function showCheckout(request: Request, env: Env): Promise<Response
 
   const link = await readCheckoutLink(company, session.user.id, sealed);
   if (link.kind === "not-for-this-person") {
-    return messagePage("This upgrade link was made for someone else", "Sign in as the admin who asked for it, or ask for a new link in the chat.", 403);
+    return messagePage("This upgrade link was made for someone else", "Sign in as the manager who asked for it, or ask for a new link in the chat.", 403);
   }
   if (link.kind === "expired") return messagePage("This upgrade link has run out", "Ask for a new one in the chat: a link works for 30 minutes.");
   // An admin when the link was made may not be one now.
   if ((await currentRole(env.DB, company, session.user.id)) !== "admin") {
-    return messagePage("Only an admin can change the plan", "Ask an admin of your company to upgrade it.", 403);
+    return messagePage("Only a manager can change the plan", "Ask a manager of your company to upgrade it.", 403);
   }
 
   const current = await readPlan(company);

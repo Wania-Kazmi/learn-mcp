@@ -1,4 +1,4 @@
-// One open line to the sales database, borrowed for one tool call.
+// One open line to the database on Neon, borrowed for one tool call.
 //
 // A Worker starts fresh for every request, so it cannot keep a pool of
 // database connections itself. Cloudflare Hyperdrive does that for it:
@@ -7,7 +7,7 @@
 // of that service, not of Neon. The Worker never holds the database password.
 //
 // Hyperdrive was set up to connect as "stockroom_server", the database user
-// that cannot skip row-level security (see db/migrations/0007_server_role.sql).
+// that cannot skip row-level security (see db/migrations/0001_roles_and_base.sql).
 // So the deployed Worker has no way to connect as anybody else.
 //
 // ONLY for-tenant.ts MAY IMPORT THIS FILE. A query sent on a connection that
@@ -40,7 +40,7 @@ const ANSWER_TIME_LIMIT_MS = 10_000;
 
 /**
  * What a connection is for: a tool's or a job's own work, or writing one row
- * of the audit log (step 16, see audit.ts). The server treats both the same.
+ * of the audit log (see audit.ts). The server treats both the same.
  * The label is there for the tests, which check exactly what a tool sends to
  * the database, and keep the audit's own statements apart from it.
  */

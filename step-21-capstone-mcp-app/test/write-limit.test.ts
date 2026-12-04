@@ -15,7 +15,7 @@ import { MAY_OR_MAY_NOT_BE_RECORDED, NOTHING_WAS_RECORDED } from "../src/widget-
 import { LIMIT_NOT_CHECKED, checkWriteLimit, tooManyWrites } from "../src/write-limit";
 import { memberOf, userWithSampleData } from "./companies";
 import { GOOD_ARGUMENTS } from "./every-tool";
-import { mcpClient, textOf } from "./mcp";
+import { dataOf, mcpClient, textOf } from "./mcp";
 import { sent, sql, tenantFor } from "./sales-db";
 import { withTheRealWriteLimit } from "./write-limit";
 
@@ -30,8 +30,8 @@ const fill = (who: { orgId: string; userId: string }, calls = WRITES_A_MINUTE, s
   });
 /** How many calls of this person count right now. */
 const counted = (who: { orgId: string; userId: string }) => runInDurableObject(stateOf(who), (_instance: UserState, state) => (state.storage.kv.get<number[]>("writes") ?? []).length);
-const ordersIn = async (orgId: string) => Number((await sql("select count(*)::int as n from orders where org_id = $1", [orgId]))[0]?.n);
-const add = (who: Who, quantity: number) => mcpClient(who.accessToken).callTool("add_to_draft", { items: [{ product: "Cooking Oil 5L", quantity }] });
+const ordersIn = async (orgId: string) => Number((await sql("select count(*)::int as n from purchase_orders where org_id = $1", [orgId]))[0]?.n);
+const add = (who: Who, quantity: number) => mcpClient(who.accessToken).callTool("add_to_po_draft", { lines: [{ product: "DET-3", quantity }] });
 
 const TURNED_AWAY = /^Too many changes in one minute: one person may make at most 20 calls that change something in a minute\. Nothing was recorded or changed\. Try again in (\d+) seconds?\.$/;
 const secondsIn = (text: string): number => Number(TURNED_AWAY.exec(text)?.[1] ?? Number.NaN);
@@ -60,12 +60,12 @@ describe("at most twenty calls that write in a minute", () => {
       expect(refused.result.structuredContent).toBeUndefined();
       // Nothing was asked of the database, and the draft is what the twentieth call left.
       expect(sent.slice(start)).toEqual([]);
-      const draft = await mcpClient(rep.accessToken).callTool("view_draft");
-      expect(textOf(draft)).toContain(`Cooking Oil 5L | ${WRITES_A_MINUTE} |`);
+      const draft = await mcpClient(rep.accessToken).callTool("view_po_draft");
+      expect(dataOf<{ draft: { lines: { sku: string; quantity: number }[] } }>(draft).draft.lines).toMatchObject([{ sku: "DET-3", quantity: WRITES_A_MINUTE }]);
       // The log says how the call ended, with the company first.
       const line = log.mock.calls.map((call) => String(call[0])).find((candidate) => candidate.includes('"outcome":"limited"')) ?? "";
       expect(line).toMatch(new RegExp(`^\\{"event":"tool_call","tenant":"org:${rep.orgId}","user":"${rep.userId}"`));
-      expect(line).toContain('"tool":"add_to_draft"');
+      expect(line).toContain('"tool":"add_to_po_draft"');
     } finally {
       log.mockRestore();
     }
@@ -89,18 +89,22 @@ describe("at most twenty calls that write in a minute", () => {
     expect(await counted(rep)).toBe(1);
   });
 
-  it("leaves room for a whole order: fifty products go on a draft in one counted call", async () => {
+  it("leaves room for a whole order: every product of a supplier goes on a draft in one counted call", async () => {
     const rep = await userWithSampleData("Limit Big Draft");
-    // Every product of the sample catalogue, and more of the same in other quantities would not fit, so the
-    // draft holds the ten products there are. What counts is that one call put them all on it.
-    const catalogue = (await sql("select name from products where org_id = $1 order by name", [rep.orgId])).map((row) => String(row.name));
-    const reply = await mcpClient(rep.accessToken).callTool("add_to_draft", { customer: "Lahore Traders", items: catalogue.map((product, index) => ({ product, quantity: index + 1 })) });
+    // A draft is for one supplier, so it holds every product the sample buys from one. What counts is that one
+    // call put them all on it.
+    const bought = (
+      await sql("select p.sku from products p join suppliers s on s.org_id = p.org_id and s.supplier_id = p.supplier_id where p.org_id = $1 and s.name = 'Ravi Rice Mills' order by p.sku", [rep.orgId])
+    ).map((row) => String(row.sku));
+    expect(bought.length).toBeGreaterThan(2);
+
+    const reply = await mcpClient(rep.accessToken).callTool("add_to_po_draft", { lines: bought.map((product, index) => ({ product, quantity: index + 1 })) });
     expect(reply.result.isError, textOf(reply)).toBeFalsy();
-    expect(textOf(reply)).toContain(`Put ${catalogue.length} products on your draft order for Lahore Traders (Faisalabad).`);
+    expect(textOf(reply)).toContain(`Put ${bought.length} products on your draft purchase order for Ravi Rice Mills.`);
     expect(await counted(rep)).toBe(1);
 
     // Submitting it is the second counted call, and leaves eighteen for the rest of the minute.
-    expect((await mcpClient(rep.accessToken).callTool("submit_draft")).result.isError).toBeFalsy();
+    expect((await mcpClient(rep.accessToken).callTool("submit_po_draft")).result.isError).toBeFalsy();
     expect(await counted(rep)).toBe(2);
   });
 
@@ -108,8 +112,8 @@ describe("at most twenty calls that write in a minute", () => {
     const rep = await userWithSampleData("Limit Reads");
     const client = mcpClient(rep.accessToken);
     for (let call = 0; call < 12; call += 1) {
-      await client.callTool("view_draft");
-      await client.callTool("list_orders", { limit: 1 });
+      await client.callTool("view_po_draft");
+      await client.callTool("list_purchase_orders", { limit: 1 });
       await client.callTool("get_company_playbook");
     }
     expect(await counted(rep)).toBe(0);
@@ -120,7 +124,7 @@ describe("at most twenty calls that write in a minute", () => {
   it("is checked before anything else: a call the caller's role does not allow is counted too", async () => {
     const admin = await userWithSampleData("Limit Roles");
     const member = await memberOf(admin, "Limit Roles");
-    const settings = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 20_000 };
+    const settings = { currency: "PKR", approval_threshold: 20_000 };
 
     // Refused for the role, and counted: a script that hammers on a tool it may not use is slowed down like any other.
     const forbidden = await mcpClient(member.accessToken).callTool("update_company_settings", settings);
@@ -163,15 +167,22 @@ describe("which tools are limited", () => {
         expect(textOf(reply), tool.name).not.toContain("Too many changes");
       }
     }
-    // The tools that change something, or start something outside (upgrade_plan, step 20). A new one must be
-    // on this list, or the test above fails for it.
+    // The tools that change something, or start something outside (upgrade_plan). A new one must be on this
+    // list, or the test above fails for it.
     expect(writes.sort()).toEqual([
-      "add_to_draft",
-      "clear_draft",
-      "create_order",
+      "add_to_po_draft",
+      "approve_purchase_order",
+      "cancel_purchase_order",
+      "clear_po_draft",
+      "create_purchase_order",
       "invite_member",
+      "receive_delivery",
+      "record_stock_count",
+      "record_stock_movement",
       "remove_member",
-      "submit_draft",
+      "save_product",
+      "save_supplier",
+      "submit_po_draft",
       "update_company_playbook",
       "update_company_settings",
       "upgrade_plan",
@@ -180,8 +191,8 @@ describe("which tools are limited", () => {
     expect(await counted(rep)).toBe(WRITES_A_MINUTE);
   });
 
-  it("says in words the order form understands that nothing was recorded", () => {
-    // The order form (step 9) presses "Record" again only after an answer that says nothing was recorded.
+  it("says in words the reorder form understands that nothing was recorded", () => {
+    // The reorder form presses "Record" again only after an answer that says nothing was recorded.
     for (const words of [tooManyWrites(7), LIMIT_NOT_CHECKED]) {
       expect(NOTHING_WAS_RECORDED.some((marker) => words.includes(marker)), words).toBe(true);
       expect(words).not.toContain(MAY_OR_MAY_NOT_BE_RECORDED);
@@ -232,20 +243,19 @@ describe("when the count cannot be asked", () => {
   it("does not go ahead, says that nothing was done, and logs why without the error's own words", async () => {
     const rep = await userWithSampleData("Limit Out Of Reach");
     const before = await ordersIn(rep.orgId);
-    // One ordinary call first, so that the front door has looked up where this company's data lives.
-    await mcpClient(rep.accessToken).callTool("get_company_settings");
+
     const unreachable = vi.spyOn(myStateModule, "myState").mockImplementation(() => {
       throw new Error("the object could not be reached at 203.0.113.5");
     });
     const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const start = sent.length;
     try {
-      const reply = await mcpClient(rep.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] });
+      const reply = await mcpClient(rep.accessToken).callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] });
 
       expect(reply.result.isError).toBe(true);
       expect(textOf(reply)).toBe(LIMIT_NOT_CHECKED);
       expect(sent.slice(start)).toEqual([]);
-      const line = failed.mock.calls.map((call) => String(call[0])).find((candidate) => candidate.includes('"tool":"create_order"')) ?? "";
+      const line = failed.mock.calls.map((call) => String(call[0])).find((candidate) => candidate.includes('"tool":"create_purchase_order"')) ?? "";
       expect(line).toMatch(new RegExp(`^\\{"event":"tool_call","tenant":"org:${rep.orgId}"`));
       expect(line).toContain('"outcome":"failed"');
       expect(line).toContain('"limit":"not-checked"');

@@ -6,7 +6,7 @@
 //
 //   host to screen   the result of the tool call that opened the screen
 //   screen to host   "call this tool for me", "tell the model this",
-//                    "open this link in the person's browser" (step 20)
+//                    "open this link in the person's browser"
 //
 // When a screen asks for a tool call, the host makes it the way it makes
 // every call: to /mcp, with the signed-in user's own token. The server
@@ -41,7 +41,7 @@ export type Host<T> = {
   /** Sends a message into the chat as the person. Returns false when the chat app did not take it. */
   say(words: string): Promise<boolean>;
   /**
-   * Asks the chat app to open a link in the person's own browser, outside the chat (step 20). The frame cannot open one
+   * Asks the chat app to open a link in the person's own browser, outside the chat. The frame cannot open one
    * itself. Returns false when the chat app did not. The chat app shows the person where it leads before it opens it.
    */
   openLink(url: string): Promise<boolean>;

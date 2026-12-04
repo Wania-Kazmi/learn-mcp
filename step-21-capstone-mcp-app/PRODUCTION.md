@@ -1,38 +1,30 @@
-# The production setup (step 20, copied into step 21)
+# The production setup: staging and production
 
-> **Step 21 starts as a copy of step 20's code, and this page is still step 20's, with only the Worker's name changed.** Nothing named here has been made for step 21 yet: no Worker, sign-in database, Hyperdrive configuration, cache or queue, and the Neon branches named are step 20's. The page is rewritten when Stockroom Inventory gets resources of its own.
+Stockroom Inventory runs as two environments that share nothing: **staging**, where every change is checked first, and **production**, which customers use. This page says what runs where, what each needs, and how a change reaches customers. How a release is made and undone is in [RELEASES.md](RELEASES.md); how to try it in each chat app, in [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md).
 
-Stockroom's sales server runs as one environment: production. This page is the plan: what runs where, what it needs, and how a change reaches customers. How a release is made and undone is in [RELEASES.md](RELEASES.md); how to test it in each chat app, in [CLIENT-TEST-PLAN.md](CLIENT-TEST-PLAN.md).
+## What runs where
 
-## One environment, not two
+| | Dev | Staging | Production |
+|---|---|---|---|
+| **What it is for** | Building and trying things on your own computer | Checking a release before customers get it: the smoke check, the cross-company check, the burst check and the eval | Paying customers |
+| **Runs** | `npm run dev` (`wrangler dev`) | Worker `learn-mcp-step-21-staging` | Worker `learn-mcp-step-21` |
+| **Address** | `http://localhost:8787/mcp` | `https://learn-mcp-step-21-staging.<subdomain>.workers.dev/mcp` | `https://learn-mcp-step-21.<subdomain>.workers.dev/mcp` |
+| **Deployed by** | nobody | CI, on every push to `main` that passed the tests (once deploys are switched on) | CI, after a person approves in GitHub |
+| **Sign-in database (D1)** | a local copy, in `.wrangler/` | `learn-mcp-step-21-staging-auth` | `learn-mcp-step-21-auth` |
+| **Stock and orders (Neon, project `learn-mcp-4`)** | branch `step-21-dev` | branch `step-21-staging` | branch `step-21` |
+| **Hyperdrive** (query cache off) | none: `wrangler dev` connects with the line in `.env` | `learn-mcp-step-21-staging` | `learn-mcp-step-21` |
+| **Durable Object** (drafts, counts, plan units) | local | its own, inside the Worker | its own, inside the Worker |
+| **Call limit** (rate-limit namespace) | local | `2102` | `2101` |
+| **Secrets** | `.dev.vars` | `npx wrangler secret put <NAME> --env staging` | `npx wrangler secret put <NAME> --env=""` |
+| **Stripe** (test mode) | the same sandbox | its own webhook endpoint and signing secret | its own webhook endpoint and signing secret |
 
-Step 18 ran staging and production as two Workers that share nothing. Step 19 ran production only, and the reason was a limit, not a design: its Cloudflare account's Free plan allows 10 Hyperdrive configurations, and each environment needs 2 (one for the shared database, one for the enterprise company's own). Step 20 is a copy of step 19 and keeps its one environment. Steps 18 and 19 stay live for their grading.
+In `wrangler.jsonc`, production is the top level and staging is `env.staging`, which repeats every binding with staging's own ids. Wrangler passes no binding, variable or secret from the top level to an environment, so nothing of production can reach staging by being left out. `test/environments.test.ts` checks that the two share no sign-in database, no Hyperdrive configuration, no call counter and no address, and that neither has a queue, a Workflow, a KV namespace or an AI binding: the server only answers requests.
 
-What staging did, this step does on its own server instead, as steps 17 and 19 did: the live checks run right after each release, in two companies of their own (the eval user's and the rival's, made by `npm run evals:user`), and a risky release goes out to a share of the traffic first (see [RELEASES.md](RELEASES.md)).
-
-| | Dev | Production |
-|---|---|---|
-| **What it is for** | Building and trying things on your own computer | Paying customers, and the eval and rival companies of the live checks |
-| **Runs** | `npm run dev` (`wrangler dev`) | Worker `learn-mcp-step-21` |
-| **Address** | `http://localhost:8787/mcp` | `https://learn-mcp-step-21.<subdomain>.workers.dev/mcp` |
-| **Deployed by** | nobody | `npm run deploy`, by hand, from a commit CI passed |
-| **Sign-in database (D1)** | a local copy, in `.wrangler/` | `learn-mcp-step-21-auth` |
-| **Sales data (Neon, project `learn-mcp-3`)** | branch `step-20-dev` | branch `step-20` |
-| **Hyperdrive** | none: `wrangler dev` connects with the lines in `.env` | `learn-mcp-step-21` and `learn-mcp-step-21-stockroom-dedicated-1` |
-| **Workers KV** (company settings cache) | a local copy | `learn-mcp-step-21-tenant` |
-| **Queues** (imports, events, and their dead-letter queues) | local copies | `learn-mcp-step-21-order-imports`, `-order-imports-dlq`, `-events`, `-events-dlq` |
-| **Workflow** (sales reports) | local | `learn-mcp-step-21-generate-sales-report` |
-| **Durable Object** (drafts, counts) | local | its own, inside the Worker |
-| **Call limit** (rate-limit namespace) | local | `2001` |
-| **Secrets** | `.dev.vars` | `npx wrangler secret put` |
-
-## Nothing shared with step 19
-
-Step 19 is still being graded, so step 20 takes none of its resources: every name and address above is step 20's own, and a test (`test/environments.test.ts`) checks that they are all named after this step's Worker, with a call counter of its own. The Neon branch `step-20` was made from `step-19` on 2026-12-03 and then given a database owner password of its own; the server's own user (`stockroom_server`) got a new password on 2026-12-04, when the Hyperdrive configurations were made.
+The three Neon branches were each made from the empty `main` branch, each has an owner password of its own, and each has its own password for `stockroom_server`, the database user the Worker connects as. The Worker holds no connection string: it reaches Neon only through Hyperdrive.
 
 ## The domain
 
-The server uses its free `workers.dev` address. A custom domain (such as `mcp.stockroom.example`) would keep the address the same if the hosting moved, and carry the client's own name. To add one later, the domain must be on the Cloudflare account; then add to `wrangler.jsonc`:
+Both servers use their free `workers.dev` addresses. A custom domain (such as `mcp.stockroom.example`) would keep the address the same if the hosting moved, and carry the client's own name. To add one later, the domain must be on the Cloudflare account; then add to `wrangler.jsonc`:
 
 ```jsonc
 "routes": [{ "pattern": "mcp.stockroom.example", "custom_domain": true }],
@@ -42,27 +34,37 @@ and set `BETTER_AUTH_URL` to `https://mcp.stockroom.example`, because every toke
 
 ## Secrets
 
-| Secret | Dev | Production |
+Each environment has its own four, with values of its own:
+
+| Secret | Dev | Staging and production |
 |---|---|---|
-| `BETTER_AUTH_SECRET` | `.dev.vars` | `npx wrangler secret put BETTER_AUTH_SECRET` |
-| `CONFIRMATION_SECRET` | `.dev.vars` | `npx wrangler secret put CONFIRMATION_SECRET` |
-| `STRIPE_SECRET_KEY` (step 20) | `.dev.vars`: your Stripe **test** key, pasted by you | `npx wrangler secret put STRIPE_SECRET_KEY` (the same test key) |
-| `STRIPE_WEBHOOK_SECRET` (step 20) | `.dev.vars`: any long random value, for the local tests' own events | `npx wrangler secret put STRIPE_WEBHOOK_SECRET`: the signing secret Stripe shows for the webhook endpoint |
+| `BETTER_AUTH_SECRET` | `.dev.vars` | `openssl rand -base64 32 \| npx wrangler secret put BETTER_AUTH_SECRET` (with `--env staging`, or `--env=""` for production) |
+| `CONFIRMATION_SECRET` | `.dev.vars` | the same way, another value |
+| `STRIPE_SECRET_KEY` | `.dev.vars`: your Stripe **test** key, pasted by you | `npx wrangler secret put STRIPE_SECRET_KEY` (the same test key for both: one Stripe sandbox) |
+| `STRIPE_WEBHOOK_SECRET` | `.dev.vars`: any long random value, for the local checks' own events | `npx wrangler secret put STRIPE_WEBHOOK_SECRET`: the signing secret Stripe shows for **that environment's** webhook endpoint |
 
-Values of its own, never step 19's. The database password is in no secret: Hyperdrive holds it. The two Stripe prices and the customer portal's settings are settings, not secrets: `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` and `STRIPE_PORTAL_CONFIGURATION` in `wrangler.jsonc`, written by `npm run stripe:setup`.
+The database password is in no secret: Hyperdrive holds it. The two Stripe prices and the customer portal's settings are settings, not secrets: `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` and `STRIPE_PORTAL_CONFIGURATION` in `wrangler.jsonc`, written for both environments by `npm run stripe:setup`.
 
-## Stripe (step 20)
+CI holds none of these four. It holds a Cloudflare API token and the test people's sign-in, as secrets of the two GitHub environments (see the top of `.github/workflows/step-21-ci.yml`). Staging's test people are needed for its checks. Production's one test person is optional: with it, the check after a release also signs in and reads, which is the only check there that reaches the database.
 
-Test mode only: the server refuses a live key. In Stripe's dashboard (test mode), **Developers**, **Webhooks**, one endpoint: `https://learn-mcp-step-21.<subdomain>.workers.dev/stripe/webhook`, sending `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`. Its signing secret is `STRIPE_WEBHOOK_SECRET` above. Nothing else is set up at Stripe by hand: `npm run stripe:setup` makes the prices and the customer portal's settings, and every Checkout Session is made by the server for one company (see `src/billing-pages.ts`). A company that pays already changes its plan in Stripe's customer portal, so an upgrade never starts a second subscription beside the first.
+## Stripe
+
+Test mode only: the server refuses a live key. In Stripe's dashboard (test mode), **Developers**, **Webhooks**, two endpoints, one for each server: `https://learn-mcp-step-21-staging.<subdomain>.workers.dev/stripe/webhook` and `https://learn-mcp-step-21.<subdomain>.workers.dev/stripe/webhook`, each sending `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`. Each endpoint's signing secret is that environment's `STRIPE_WEBHOOK_SECRET`.
+
+Both endpoints get every event of the sandbox. That is safe: a server acts only on a Checkout Session it recorded itself, for the company it recorded it for, and answers any other event without changing anything. A real launch would give production a Stripe account of its own, in live mode.
+
+Nothing else is set up at Stripe by hand: `npm run stripe:setup` makes the prices (lookup keys `stockroom_inventory_pro_monthly` and `stockroom_inventory_team_monthly`) and the customer portal's settings, and every Checkout Session is made by the server for one company.
 
 ## How a change reaches customers
 
 1. **Dev.** Build it, run `npm test`.
-2. **Push.** CI runs the architecture check, the type check, the bundle, the cross-tenant suite and every other test, on every push.
-3. **Release, by hand,** from a commit CI passed: the checklist in [RELEASES.md](RELEASES.md). A Neon migration goes to `step-20-dev` first, and to `step-20` just before the release.
-4. **Check it live,** right after: the smoke check, the cross-company check and the tool-selection eval, in the eval and rival companies.
-5. **Watch.** The logs and traces of step 17 (see [OBSERVABILITY.md](OBSERVABILITY.md)), with a rollback ready.
+2. **Push.** CI runs the architecture check, the type check, both bundles, the cross-tenant suite, every other test and the screens' tests, on every push.
+3. **Staging, automatically,** on a push to `main` that passed: the sign-in database's migrations, the deploy, then the checks against staging: it answers, two companies stay apart, changes that arrive together are counted and written exactly, and the model still picks the right tools (the eval, which blocks the release below 23 of 25).
+4. **Production, after approval.** GitHub asks the reviewer of the `step-21-production` environment. The same commit is deployed, and the smoke check runs against production: it answers, it asks for a token, and, with a test person there, a signed-in read reaches the database.
+5. **Watch.** The logs and traces of [OBSERVABILITY.md](OBSERVABILITY.md), with a rollback ready.
+
+A migration of the Neon database is not CI's: CI holds no database owner's password. It is applied by hand, to `step-21-dev` first, to `step-21-staging` before the push, and to `step-21` before approving production (see [RELEASES.md](RELEASES.md)).
 
 ## What the Free plans allow
 
-Step 20 lives in a Cloudflare account of its own, a fourth (`translator4`), because step 19's (`translator3`) has used all 10 of its Hyperdrive configurations. In it, step 20 uses 1 D1 database, 2 Hyperdrive configurations (2 of 10), 4 queues, 1 KV namespace and 1 Worker. On Neon, the project `learn-mcp-3` holds `main`, step 18's three branches, step 19's two, and `step-20` and `step-20-dev` (8 of 10).
+Everything here runs on free plans. In the Cloudflare account, the two environments use 2 of its 10 D1 databases and 2 of its 10 Hyperdrive configurations (with the sales server of an earlier step beside them: 3 and 4 of 10). On Neon, the project `learn-mcp-4` holds four of its 10 branches: `main` (empty), `step-21`, `step-21-staging` and `step-21-dev`. What a paying customer needs beyond that is in the price, in `NOTES.md`.

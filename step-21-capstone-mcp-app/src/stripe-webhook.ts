@@ -1,4 +1,4 @@
-// Stripe's webhook (step 20): how a company's plan changes. POST /stripe/webhook.
+// Stripe's webhook: how a company's plan changes. POST /stripe/webhook.
 //
 // Payment happens on Stripe's page, outside the chat. Stripe then tells this
 // server what happened, by a web request signed with the webhook's secret.

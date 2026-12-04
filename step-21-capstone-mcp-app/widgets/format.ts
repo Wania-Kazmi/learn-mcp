@@ -7,10 +7,15 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** 6406310 becomes "6,406,310". */
 export const whole = (value: number): string => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
-/** An amount of money: "Rs 6,406,310", and with both digits of the paisa when there are any: "Rs 51,578.30". */
-export function rupees(amount: number): string {
-  const paisa = Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2;
-  return `Rs ${amount.toLocaleString("en-US", { minimumFractionDigits: paisa, maximumFractionDigits: paisa })}`;
+/**
+ * An amount of money in the company's own currency: "PKR 1,519,425", and
+ * with both digits after the point when there are any: "PKR 51,578.30". A
+ * company that has set no currency gets the figure alone.
+ */
+export function money(amount: number, currency: string | null): string {
+  const cents = Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2;
+  const figure = amount.toLocaleString("en-US", { minimumFractionDigits: cents, maximumFractionDigits: cents });
+  return currency ? `${currency} ${figure}` : figure;
 }
 
 /**

@@ -1,6 +1,6 @@
-// npm run db:query -- "select * from customers limit 3"
-// npm run db:query -- --as-server "select count(*) from orders"
-// npm run db:query -- --as-server --company <company id> "select count(*) from orders"
+// npm run db:query -- "select * from suppliers limit 3"
+// npm run db:query -- --as-server "select count(*) from purchase_orders"
+// npm run db:query -- --as-server --company <company id> "select count(*) from purchase_orders"
 //
 // Runs SQL you type and prints the rows. It is for looking and for trying
 // things out.
@@ -23,10 +23,10 @@
 //   - A statement that ends the transaction itself (COMMIT, ROLLBACK, BEGIN
 //     and the like) is refused before anything is sent, because whatever
 //     followed it would stay.
-//   - A rollback does not undo everything. A sequence that gave out a number
-//     keeps counting from there.
+//   - A rollback undoes what the statements wrote. It cannot undo what they
+//     made happen outside the database, and this script makes nothing happen there.
 
-import { COMPANY_ID } from "./company-data.ts";
+import { COMPANY_ID } from "./sample-data.ts";
 import { transactionControlIn } from "./one-transaction.ts";
 import { clientFor, ownerAddress } from "./owner.ts";
 

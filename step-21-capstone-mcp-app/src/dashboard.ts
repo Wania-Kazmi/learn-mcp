@@ -1,93 +1,56 @@
-// The dashboard (step 19): the views a model may ask for, and how the server
-// fills each one with the caller's own figures.
+// The dashboard: the views a model may ask for, and how the server fills
+// each one with the caller's own figures.
 //
 // AN "APPROVED PARTS" SCREEN (book lesson 20.10). The model writes a short
-// description: a title, a time, and one to four views from the catalog
+// description: a title, and one to four views from the catalog
 // (DASHBOARD_VIEWS in widget-contract.ts). It never sends a figure, a query
 // or a piece of a page. The server fills each view from the company's own
 // data, as one of the parts the screen knows how to draw (widgets/parts/).
 //
-// HOW A DASHBOARD IS FILLED, with at most one database transaction:
+// HOW A DASHBOARD IS FILLED: in ONE forTenant transaction. One connection,
+// the company set once, every query inside row-level security, and every
+// panel showing the same moment: a read is one picture of the database from
+// its first statement to its last (see BEGIN_READ in for-tenant.ts). The
+// panels succeed or fail together: a failed statement ends the whole
+// transaction.
 //
-//   1. Before it, the person's draft, from their own Durable Object (only
-//      for my_draft), so that the transaction never waits on it.
-//   2. In ONE forTenant transaction, every view that reads the sales
-//      database: one connection, the company set once, every query inside
-//      row-level security. The database panels succeed or fail together: a
-//      failed statement ends the whole transaction, and rule 1 of
-//      ARCHITECTURE.md keeps savepoints out.
+// A STOCKROOM IS LOOKED AT AS IT STANDS. So a dashboard takes no period: it
+// shows today. Two views look back by themselves: the totals compare with 30
+// days ago, and the movements go back by months.
 //
-// A Durable Object that cannot be reached turns its own panel into a notice;
-// the other panels are still shown.
+// The three rules of stock.ts hold in every query here: $1 is the caller's
+// company, every join also matches org_id, and results are text or numbers.
 
 import type { Database } from "./db";
-import { NO_LINES, priceDraft, shown as shownDraft } from "./draft-tools";
-import { MOST_HISTORY_MONTHS, forecast, monthsAfter } from "./forecast";
 import { forTenant } from "./for-tenant";
-import { withMyState } from "./my-state";
-import { type DateRange, type Period, type When, addDays, completeMonthsBefore, describeRange, monthsIn, previousOf } from "./periods";
-import { MOST_ROWS, answer } from "./questions";
-import { rupees } from "./results";
-import { periodTotals, summarize } from "./summary";
+import { addDays, asDay, monthsIn } from "./periods";
+import { listPurchaseOrders, poName } from "./purchase-orders";
+import type { Cell } from "./results";
+import { type Settings, money, settingsFromDatabase } from "./settings";
+import { STOCK_FIGURES, listStock } from "./stock";
 import type { TenantContext } from "./tenant";
-import type { Draft, LastOrder } from "./user-state";
-import {
-  type ChartPart,
-  type Dashboard,
-  type DashboardView,
-  MOST_ROWS_IN_A_PANEL,
-  type Panel,
-  type TablePart,
-  VIEWS_WITH_A_CHOICE,
-} from "./widget-contract";
+import { type ChartPart, type Dashboard, type DashboardView, MOST_BARS, MOST_ROWS_IN_A_PANEL, type Panel, type TablePart, VIEWS_WITH_A_CHOICE } from "./widget-contract";
 
 /** One view the model asked for: which, as a chart or a table where there is a choice, and how many rows. */
 export type PanelRequest = { show: DashboardView; as?: "chart" | "table"; limit?: number };
-export type DashboardRequest = { title?: string; when: When; panels: PanelRequest[] };
+export type DashboardRequest = { title?: string; panels: PanelRequest[] };
 
 /** Each view's heading on the screen. */
 export const VIEW_TITLES: Record<DashboardView, string> = {
-  totals: "Sales",
-  by_month: "Revenue by month",
-  by_product: "Best products",
-  by_customer: "Best customers",
-  by_category: "Revenue by category",
-  by_city: "Revenue by city",
-  forecast: "Forecast: the next 3 months",
-  slow_products: "Slowest-selling products",
-  recent_orders: "Newest orders",
-  my_draft: "Your draft order",
+  stock_totals: "Stock",
+  low_stock: "Low stock",
+  stock_by_category: "Stock by category",
+  movements_by_month: "Goods out by month",
+  open_orders: "Purchase orders that are not finished",
+  slow_stock: "Slow-moving stock",
 };
 
-/** The views that read the time the dashboard was asked for. The others show how things stand now (and the forecast its own months). */
-const TIME_VIEWS: ReadonlySet<DashboardView> = new Set(["totals", "by_month", "by_product", "by_customer", "by_category", "by_city", "slow_products", "recent_orders"]);
-
-/** How many rows a view shows when the model does not say: every month of a quarter or a year, five of a list. */
-const USUAL_ROWS: Partial<Record<DashboardView, number>> = { by_month: 12, by_product: 5, by_customer: 5, by_category: 5, by_city: 5, slow_products: 5, recent_orders: 5 };
-
-/** A period's name, in the words of the screen. */
-const PERIOD_WORDS: Record<Period, string> = {
-  all_time: "all time",
-  this_month: "this month so far",
-  last_month: "last month",
-  last_3_months: "the last 3 months",
-  this_year: "this year so far",
-  last_year: "last year",
-  this_quarter: "this quarter so far",
-  last_quarter: "last quarter",
-};
-
-/** The period a change compares with, in words. */
-const BEFORE_WORDS: Record<Period, string> = {
-  all_time: "",
-  this_month: "the same days of last month",
-  last_month: "the month before",
-  last_3_months: "the 3 months before",
-  this_year: "the same days of last year",
-  last_year: "the year before",
-  this_quarter: "the same days of last quarter",
-  last_quarter: "the quarter before",
-};
+/** How many days back the totals compare with. */
+export const COMPARED_DAYS = 30;
+/** Stock is slow-moving when none of it went out for this many days. */
+export const SLOW_DAYS = 60;
+/** How many rows a view shows when the model does not say: half a year of months, five of a list. */
+const USUAL_ROWS: Partial<Record<DashboardView, number>> = { low_stock: 8, stock_by_category: 8, movements_by_month: 6, open_orders: 5, slow_stock: 5 };
 
 /**
  * What the shape of a request cannot say: each view at most once, and "as"
@@ -105,11 +68,6 @@ export function problemWith(panels: readonly PanelRequest[]): string | null {
   return null;
 }
 
-/** The dates a screen shows for a range: the first day, and the last day counted. */
-const shownDates = (range: DateRange) => ({ from_date: range.from, to_date: range.to ? addDays(range.to, -1) : null });
-
-/** Rupees in the words of a line. */
-const money = (value: number) => rupees(value);
 /** A number in the words of a line. */
 const number = (value: number) => value.toLocaleString("en-US");
 /** A change in percent, in whole numbers, or null when there is nothing to divide by. */
@@ -118,243 +76,234 @@ const changeIn = (value: number, before: number | null): number | null => (befor
 /** What fills one panel: the panel for the screen, and its line for the model. */
 type Filled = { panel: Panel; line: string };
 
-/** A panel the server could not fill, and why. */
-const notice = (view: DashboardView, words: string): Filled => ({ panel: { part: "notice", view, title: VIEW_TITLES[view], words }, line: `${VIEW_TITLES[view]}: ${words}` });
-
-/** What a dashboard is filled from, besides the database. */
-type Context = {
-  tenant: TenantContext;
-  range: DateRange;
-  before: DateRange | null;
-  beforeWords: string;
-  today: Date;
-  draft: DraftRead | null;
-};
-
-/** The person's draft, as their Durable Object gave it, or why it could not. */
-type DraftRead = { draft: Draft | null; lastOrder: LastOrder | null } | { unavailable: string };
-
-// ---------------------------------------------------------------------------
-// The views, each filled inside the one transaction
-// ---------------------------------------------------------------------------
-
-async function totals(db: Database, context: Context): Promise<Filled> {
-  const { tenant, range, before, beforeWords } = context;
-  const now = await periodTotals(db, tenant.orgId, range);
-  const then = before ? await periodTotals(db, tenant.orgId, before) : null;
-  const figure = (label: string, value: number, unit: "rupees" | "orders" | "units", was: number | null) => ({ label, value, unit, before: was, change: changeIn(value, was) });
-  const figures = [
-    figure("Revenue", now.revenue, "rupees", then?.revenue ?? null),
-    figure("Orders", now.orders, "orders", then?.orders ?? null),
-    figure("Units", now.units, "units", then?.units ?? null),
-    figure("Average order", now.averageOrderValue, "rupees", then?.averageOrderValue ?? null),
-  ];
-  const changes = then
-    ? figures.map((item) => `${item.label.toLowerCase()} ${item.change === null ? (item.before === 0 && item.value > 0 ? "none before" : "no change") : `${item.change > 0 ? "up" : item.change < 0 ? "down" : "no change"}${item.change !== 0 ? ` ${Math.abs(item.change)}%` : ""}`}`).join(", ")
-    : null;
-  return {
-    panel: { part: "kpis", view: "totals", title: VIEW_TITLES.totals, ...(then ? { note: `Each change compares with ${beforeWords}.` } : {}), figures },
-    line: `Sales: ${money(now.revenue)} in ${number(now.orders)} orders (${number(now.units)} units), an average order of ${money(now.averageOrderValue)}.${changes ? ` Against ${beforeWords}: ${changes}.` : ""}`,
-  };
-}
-
-/** A breakdown as a chart or a table: the rows the database gave, cut to the limit, with what was left out. */
-function breakdown(
-  view: DashboardView,
-  as: "chart" | "table",
-  rows: readonly Record<string, unknown>[],
-  label: string,
-  columns: TablePart["columns"],
-  more: { groups: number; value: number },
-  empty: string,
-): Filled {
-  const title = VIEW_TITLES[view];
-  const bars = rows.map((row) => ({ label: String(row[label] ?? ""), value: Number(row.revenue ?? 0), estimate: false }));
-  const listed = bars.map((bar) => `${bar.label} ${money(bar.value)}`).join("; ");
-  const line = rows.length === 0 ? `${title}: ${empty}` : `${title}: ${listed}${more.groups > 0 ? `; and ${number(more.groups)} more, worth ${money(more.value)} together` : ""}.`;
-  if (as === "chart") {
-    const panel: ChartPart = { part: "chart", view, title, unit: "rupees", bars, more: more.groups > 0 ? more : null, empty };
-    return { panel, line };
-  }
-  const panel: TablePart = { part: "table", view, title, columns, rows: rows.map((row) => cellsOf(row, columns)), more: more.groups, empty };
-  return { panel, line };
-}
+/** What every view is filled with: the caller, today, and the company's currency. */
+type Context = { tenant: TenantContext; today: string; settings: Settings | null };
 
 /** A row cut to the table's columns, each cell a string, a number or empty. */
 function cellsOf(row: Record<string, unknown>, columns: TablePart["columns"]): Record<string, string | number | null> {
   return Object.fromEntries(columns.map((column) => [column.key, typeof row[column.key] === "number" || typeof row[column.key] === "string" ? (row[column.key] as string | number) : null]));
 }
 
-async function byMonth(db: Database, context: Context, limit: number, as: "chart" | "table"): Promise<Filled> {
-  const { tenant, range } = context;
-  const sold = await answer(db, tenant.orgId, "monthly_revenue", range, MOST_ROWS);
-  const found = new Map(sold.rows.map((row) => [String(row.month), row]));
-  // Every month of the time asked for, a month without sales as 0. For a time open at one end, the months from the first sale to the last.
-  const all = await periodTotals(db, tenant.orgId, range);
-  // No sales at all: no row of empty months, but the words that say so.
-  const months = all.orders === 0 ? [] : (monthsIn(range, 600) ?? spanOf([...found.keys()]));
-  const shown = months.slice(-limit);
-  const rows = shown.map((month) => ({ month, orders: Number(found.get(month)?.orders ?? 0), revenue: Number(found.get(month)?.revenue ?? 0) }));
-  const shownRevenue = rows.reduce((sum, row) => sum + row.revenue, 0);
-  const more = { groups: months.length - shown.length, value: Math.max(0, Math.round((all.exactRevenue - shownRevenue) * 100) / 100) };
+// ---------------------------------------------------------------------------
+// The views, each filled inside the one transaction
+// ---------------------------------------------------------------------------
+
+/**
+ * The stock added up, now and as it stood at the start of an earlier day
+ * ($2): the units that had come in and gone out by then, at today's costs.
+ */
+export const STOCK_TOTALS_SQL = `
+  with ${STOCK_FIGURES},
+  earlier as (
+    select l.org_id, l.product_id, sum(l.quantity) as units
+    from stock_movement_lines l
+    join stock_movements m on m.org_id = l.org_id and m.movement_id = l.movement_id
+    where l.org_id = $1 and m.moved_on < $2::date
+    group by l.org_id, l.product_id
+  )
+  select (count(*) filter (where p.active))::int                                               as products,
+         coalesce(sum(coalesce(h.units, 0)), 0)::float8                                        as units,
+         coalesce(sum(coalesce(h.units, 0) * p.unit_cost), 0)::float8                          as value,
+         coalesce(sum(coalesce(e.units, 0)), 0)::float8                                        as units_before,
+         coalesce(sum(coalesce(e.units, 0) * p.unit_cost), 0)::float8                          as value_before,
+         (count(*) filter (where p.active and coalesce(h.units, 0) <= p.reorder_level))::int   as low
+  from products p
+  left join on_hand h on h.org_id = p.org_id and h.product_id = p.product_id
+  left join earlier e on e.org_id = p.org_id and e.product_id = p.product_id
+  where p.org_id = $1`;
+
+async function stockTotals(db: Database, context: Context): Promise<Filled> {
+  const { tenant, today, settings } = context;
+  const then = addDays(today, -COMPARED_DAYS);
+  const row = (await db(STOCK_TOTALS_SQL, [tenant.orgId, then])).rows[0];
+  const open = (await listPurchaseOrders(db, tenant.orgId, { status: "open", supplier: null, range: { from: null, to: null } }, null, 1)).matching;
+  const [value, units, low] = [Number(row?.value ?? 0), Number(row?.units ?? 0), Number(row?.low ?? 0)];
+  const [valueBefore, unitsBefore] = [Number(row?.value_before ?? 0), Number(row?.units_before ?? 0)];
+  const figures = [
+    { label: "Stock value", value, unit: "money" as const, before: valueBefore, change: changeIn(value, valueBefore) },
+    { label: "Units on hand", value: units, unit: "units" as const, before: unitsBefore, change: changeIn(units, unitsBefore) },
+    { label: "Products low", value: low, unit: "count" as const, before: null, change: null },
+    { label: "Orders not finished", value: open.orders, unit: "orders" as const, before: null, change: null },
+  ];
+  /** A figure against what it was, in words. */
+  const against = (now: number, was: number): string => {
+    const change = changeIn(now, was);
+    if (change === null) return now === 0 ? "as it was" : "there was none then";
+    return change === 0 ? "as it was" : `${change > 0 ? "up" : "down"} ${Math.abs(change)}%`;
+  };
+  return {
+    panel: { part: "kpis", view: "stock_totals", title: VIEW_TITLES.stock_totals, note: `Each change compares with ${COMPARED_DAYS} days ago (${then}), at today's costs.`, figures },
+    line: `Stock: ${number(units)} units on hand in ${number(Number(row?.products ?? 0))} products, worth ${money(value, settings)} at cost. Against ${COMPARED_DAYS} days ago: value ${against(value, valueBefore)}, units ${against(units, unitsBefore)}. ${number(low)} product${low === 1 ? " is" : "s are"} at or below ${low === 1 ? "its" : "their"} reorder level. ${number(open.orders)} purchase order${open.orders === 1 ? " is" : "s are"} not finished, ${number(open.waiting)} of them waiting for a manager.`,
+  };
+}
+
+async function lowStock(db: Database, context: Context, limit: number): Promise<Filled> {
+  const { tenant } = context;
+  const stock = await listStock(db, tenant.orgId, { search: null, category: null, supplier: null, onlyLow: true, includeInactive: false }, null, limit);
+  const columns: TablePart["columns"] = [
+    { key: "name", label: "Product", kind: "text" },
+    { key: "sku", label: "Code", kind: "text" },
+    { key: "on_hand", label: "On hand", kind: "number" },
+    { key: "reorder_level", label: "Reorder level", kind: "number" },
+    { key: "on_order", label: "On order", kind: "number" },
+    { key: "supplier", label: "Supplier", kind: "text" },
+  ];
+  const title = VIEW_TITLES.low_stock;
+  const empty = "No product is at or below its reorder level.";
+  const listed = stock.products.map((product) => `${product.name} ${number(product.on_hand)} on hand (level ${number(product.reorder_level)}${product.on_order > 0 ? `, ${number(product.on_order)} on order` : ", none on order"})`).join("; ");
+  const more = stock.matching.products - stock.products.length;
+  return {
+    panel: { part: "table", view: "low_stock", title, note: "At or below the reorder level. open_reorder_form shows what to order.", columns, rows: stock.products.map((product) => cellsOf(product, columns)), more, empty },
+    line: stock.products.length === 0 ? `${title}: ${empty}` : `${title}: ${listed}${more > 0 ? `; and ${number(more)} more` : ""}.`,
+  };
+}
+
+/** The stock of each category: how many products it holds, their units, and what they are worth. */
+export const STOCK_BY_CATEGORY_SQL = `
+  with ${STOCK_FIGURES}
+  select c.name                                                          as category,
+         count(*)::int                                                   as products,
+         coalesce(sum(coalesce(h.units, 0)), 0)::float8                  as units,
+         coalesce(sum(coalesce(h.units, 0) * p.unit_cost), 0)::float8    as value
+  from products p
+  join categories c on c.org_id = p.org_id and c.category_id = p.category_id
+  left join on_hand h on h.org_id = p.org_id and h.product_id = p.product_id
+  where p.org_id = $1 and p.active
+  group by c.name
+  order by 4 desc, lower(c.name)`;
+
+async function stockByCategory(db: Database, context: Context, limit: number, as: "chart" | "table"): Promise<Filled> {
+  const { tenant, settings } = context;
+  const all = (await db(STOCK_BY_CATEGORY_SQL, [tenant.orgId])).rows;
+  const rows = all.slice(0, limit);
+  const rest = all.slice(limit);
+  const more = { groups: rest.length, value: Math.round(rest.reduce((sum, row) => sum + Number(row.value ?? 0), 0) * 100) / 100 };
+  const title = VIEW_TITLES.stock_by_category;
+  const empty = "The company has no products yet.";
+  const line = rows.length === 0 ? `${title}: ${empty}` : `${title}, at cost: ${rows.map((row) => `${String(row.category)} ${money(Number(row.value ?? 0), settings)}`).join("; ")}${more.groups > 0 ? `; and ${number(more.groups)} more, worth ${money(more.value, settings)} together` : ""}.`;
+  if (as === "chart") {
+    const panel: ChartPart = { part: "chart", view: "stock_by_category", title, note: "What is on hand, at each product's cost.", unit: "money", bars: rows.map((row) => ({ label: String(row.category ?? ""), value: Number(row.value ?? 0), estimate: false })), more: more.groups > 0 ? more : null, empty };
+    return { panel, line };
+  }
+  const columns: TablePart["columns"] = [
+    { key: "category", label: "Category", kind: "text" },
+    { key: "products", label: "Products", kind: "number" },
+    { key: "units", label: "Units", kind: "number" },
+    { key: "value", label: "Worth", kind: "money" },
+  ];
+  return { panel: { part: "table", view: "stock_by_category", title, columns, rows: rows.map((row) => cellsOf(row, columns)), more: more.groups, empty }, line };
+}
+
+/**
+ * What moved in each month from $2 until before $3: the units that
+ * deliveries brought, the units that went out, and what counts and
+ * corrections changed.
+ */
+export const MOVEMENTS_BY_MONTH_SQL = `
+  select to_char(m.moved_on, 'YYYY-MM')                                                             as month,
+         coalesce(sum(l.quantity) filter (where m.kind = 'delivery'), 0)::float8                    as delivered,
+         coalesce(-sum(l.quantity) filter (where m.kind = 'goods_out'), 0)::float8                  as went_out,
+         coalesce(sum(l.quantity) filter (where m.kind in ('correction', 'count')), 0)::float8      as corrected
+  from stock_movements m
+  join stock_movement_lines l on l.org_id = m.org_id and l.movement_id = m.movement_id
+  where m.org_id = $1 and m.moved_on >= $2::date and m.moved_on < $3::date
+  group by 1
+  order by 1`;
+
+async function movementsByMonth(db: Database, context: Context, limit: number, as: "chart" | "table"): Promise<Filled> {
+  const { tenant, today } = context;
+  // The months up to and with this one: this month so far is the last bar.
+  const firstOfThis = `${today.slice(0, 7)}-01`;
+  const start = new Date(`${firstOfThis}T00:00:00Z`);
+  start.setUTCMonth(start.getUTCMonth() - (limit - 1));
+  const range = { from: asDay(start), to: addDays(today, 1) };
+  const found = new Map((await db(MOVEMENTS_BY_MONTH_SQL, [tenant.orgId, range.from, range.to])).rows.map((row) => [String(row.month), row]));
+  // Every month of that time, a month in which nothing moved as 0.
+  const months = monthsIn(range, MOST_BARS) ?? [];
+  const rows = months.map((month) => ({ month, delivered: Number(found.get(month)?.delivered ?? 0), went_out: Number(found.get(month)?.went_out ?? 0), corrected: Number(found.get(month)?.corrected ?? 0) }));
+  const title = VIEW_TITLES.movements_by_month;
+  const nothing = rows.every((row) => row.delivered === 0 && row.went_out === 0 && row.corrected === 0);
+  const empty = "Nothing moved in these months.";
+  const line = nothing ? `${title}: ${empty}` : `${title}, in units (this month so far is the last): ${rows.map((row) => `${row.month} ${number(row.went_out)} out, ${number(row.delivered)} delivered`).join("; ")}.`;
+  if (as === "chart") {
+    const panel: ChartPart = { part: "chart", view: "movements_by_month", title, note: "Units that went out. The last month is this month so far.", unit: "units", bars: nothing ? [] : rows.map((row) => ({ label: row.month, value: row.went_out, estimate: false })), more: null, empty };
+    return { panel, line };
+  }
   const columns: TablePart["columns"] = [
     { key: "month", label: "Month", kind: "month" },
-    { key: "orders", label: "Orders", kind: "number" },
-    { key: "revenue", label: "Revenue", kind: "rupees" },
+    { key: "went_out", label: "Went out", kind: "number" },
+    { key: "delivered", label: "Delivered", kind: "number" },
+    { key: "corrected", label: "Counts and corrections", kind: "number" },
   ];
-  return breakdown("by_month", as, rows, "month", columns, more, "No sales in this time.");
+  return { panel: { part: "table", view: "movements_by_month", title: "Stock movements by month", note: "In units. Counts and corrections hold opening stock too. The last month is this month so far.", columns, rows: nothing ? [] : rows.map((row) => cellsOf(row, columns)), more: 0, empty }, line };
 }
 
-/** The months from the first to the last of a list, with none missing between them. */
-function spanOf(months: readonly string[]): string[] {
-  if (months.length === 0) return [];
-  const sorted = [...months].sort();
-  const first = sorted[0] as string;
-  const last = sorted[sorted.length - 1] as string;
-  return monthsIn({ from: `${first}-01`, to: `${monthsAfter(last, 1)[0]}-01` }, 600) ?? [];
-}
-
-async function byGroup(db: Database, context: Context, view: "by_product" | "by_customer", limit: number, as: "chart" | "table"): Promise<Filled> {
-  const { tenant, range } = context;
-  const grouping = view === "by_product" ? "product" : "customer";
-  const summary = await summarize(db, tenant.orgId, grouping, range, limit);
-  const columns: TablePart["columns"] =
-    view === "by_product"
-      ? [
-          { key: "product", label: "Product", kind: "text" },
-          { key: "category", label: "Category", kind: "text" },
-          { key: "units_sold", label: "Units", kind: "number" },
-          { key: "revenue", label: "Revenue", kind: "rupees" },
-        ]
-      : [
-          { key: "customer", label: "Customer", kind: "text" },
-          { key: "city", label: "City", kind: "text" },
-          { key: "orders", label: "Orders", kind: "number" },
-          { key: "revenue", label: "Revenue", kind: "rupees" },
-        ];
-  return breakdown(view, as, summary.groups.rows, grouping, columns, { groups: summary.notShown.groups, value: summary.notShown.revenue }, "No sales in this time.");
-}
-
-async function byPlace(db: Database, context: Context, view: "by_category" | "by_city", limit: number, as: "chart" | "table"): Promise<Filled> {
-  const { tenant, range } = context;
-  const all = await answer(db, tenant.orgId, view === "by_category" ? "revenue_by_category" : "revenue_by_city", range, MOST_ROWS);
-  const rows = all.rows.slice(0, limit);
-  const rest = all.rows.slice(limit);
-  const more = { groups: rest.length, value: Math.round(rest.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0) * 100) / 100 };
-  const columns: TablePart["columns"] =
-    view === "by_category"
-      ? [
-          { key: "category", label: "Category", kind: "text" },
-          { key: "units_sold", label: "Units", kind: "number" },
-          { key: "revenue", label: "Revenue", kind: "rupees" },
-          { key: "percent_of_revenue", label: "Share (%)", kind: "number" },
-        ]
-      : [
-          { key: "city", label: "City", kind: "text" },
-          { key: "customers", label: "Customers", kind: "number" },
-          { key: "orders", label: "Orders", kind: "number" },
-          { key: "revenue", label: "Revenue", kind: "rupees" },
-        ];
-  return breakdown(view, as, rows, view === "by_category" ? "category" : "city", columns, more, "No sales in this time.");
-}
-
-async function forecastView(db: Database, context: Context, as: "chart" | "table"): Promise<Filled> {
-  const { tenant, today } = context;
-  // Always the complete months before this one, whatever time the dashboard shows: the newest history makes the best line.
-  const history = completeMonthsBefore(today, MOST_HISTORY_MONTHS);
-  const sold = await answer(db, tenant.orgId, "monthly_revenue", history, MOST_ROWS);
-  const result = forecast(sold.rows, monthsIn(history, MOST_HISTORY_MONTHS) ?? []);
-  const title = VIEW_TITLES.forecast;
-  if ("notEnough" in result) {
-    const empty = result.notEnough;
-    const panel: Panel = as === "chart" ? { part: "chart", view: "forecast", title, unit: "rupees", bars: [], more: null, empty } : { part: "table", view: "forecast", title, columns: FORECAST_COLUMNS, rows: [], more: 0, empty };
-    return { panel, line: `${title}: ${empty}` };
-  }
-  const bars = [...result.history.map((month) => ({ label: month.month, value: month.revenue, estimate: false })), ...result.estimates.map((month) => ({ label: month.month, value: month.revenue, estimate: true }))];
-  const line = `${title}, an estimate and not a promise: ${result.estimates.map((month) => `${month.month} about ${money(month.revenue)}`).join(", ")}. ${result.method}`;
-  const panel: Panel =
-    as === "chart"
-      ? { part: "chart", view: "forecast", title, note: result.method, unit: "rupees", bars, more: null, empty: "" }
-      : {
-          part: "table",
-          view: "forecast",
-          title,
-          note: result.method,
-          columns: FORECAST_COLUMNS,
-          rows: bars.map((bar) => ({ month: bar.label, revenue: bar.value, kind: bar.estimate ? "estimate" : "sold" })),
-          more: 0,
-          empty: "",
-        };
-  return { panel, line };
-}
-
-const FORECAST_COLUMNS: TablePart["columns"] = [
-  { key: "month", label: "Month", kind: "month" },
-  { key: "revenue", label: "Revenue", kind: "rupees" },
-  { key: "kind", label: "Sold or estimate", kind: "text" },
-];
-
-async function slowProducts(db: Database, context: Context, limit: number): Promise<Filled> {
-  const { tenant, range } = context;
-  const all = await answer(db, tenant.orgId, "slow_products", range, MOST_ROWS);
-  const rows = all.rows.slice(0, limit);
+async function openOrders(db: Database, context: Context, limit: number): Promise<Filled> {
+  const { tenant, settings } = context;
+  const listed = await listPurchaseOrders(db, tenant.orgId, { status: "open", supplier: null, range: { from: null, to: null } }, null, limit);
   const columns: TablePart["columns"] = [
-    { key: "product", label: "Product", kind: "text" },
-    { key: "category", label: "Category", kind: "text" },
-    { key: "units_sold", label: "Units sold", kind: "number" },
-    { key: "last_sold_on", label: "Last sold", kind: "day" },
+    { key: "po_number", label: "Order", kind: "text" },
+    { key: "supplier", label: "Supplier", kind: "text" },
+    { key: "ordered_on", label: "Asked for", kind: "day" },
+    { key: "status", label: "Status", kind: "text" },
+    { key: "arrived", label: "Arrived", kind: "number" },
+    { key: "units", label: "Ordered", kind: "number" },
+    { key: "worth", label: "Worth", kind: "money" },
   ];
-  const title = VIEW_TITLES.slow_products;
-  const listed = rows.map((row) => `${String(row.product)} ${number(Number(row.units_sold ?? 0))} units${row.last_sold_on ? ` (last sold ${String(row.last_sold_on)})` : " (never sold)"}`).join("; ");
+  const rows = listed.orders.map((order) => ({ ...order, po_number: poName(order.po_number), status: order.status.replace("_", " ") }));
+  const title = VIEW_TITLES.open_orders;
+  const empty = "Every purchase order is finished: nothing waits, and nothing is still to come.";
+  const more = Math.max(0, listed.matching.orders - rows.length);
   return {
-    panel: { part: "table", view: "slow_products", title, note: "Fewest units first, products that sold nothing too.", columns, rows: rows.map((row) => cellsOf(row, columns)), more: all.rows.length - rows.length, empty: "The company has no products." },
-    line: rows.length === 0 ? `${title}: the company has no products.` : `${title}, fewest units first: ${listed}.`,
+    panel: { part: "table", view: "open_orders", title, note: listed.matching.waiting > 0 ? `${number(listed.matching.waiting)} of them wait${listed.matching.waiting === 1 ? "s" : ""} for a manager's approval.` : undefined, columns, rows: rows.map((row) => cellsOf(row, columns)), more, empty },
+    line: rows.length === 0 ? `${title}: ${empty}` : `${title}, newest first: ${rows.map((row) => `${row.po_number} for ${row.supplier}, ${row.status}, ${money(row.worth, settings)}`).join("; ")}${more > 0 ? `; and ${number(more)} more` : ""}.`,
   };
 }
 
-async function recentOrders(db: Database, context: Context, limit: number): Promise<Filled> {
-  const { tenant, range } = context;
-  const newest = await answer(db, tenant.orgId, "recent_orders", range, limit);
-  const all = await periodTotals(db, tenant.orgId, range);
-  const columns: TablePart["columns"] = [
-    { key: "order_no", label: "Order", kind: "text" },
-    { key: "ordered_on", label: "Day", kind: "day" },
-    { key: "customer", label: "Customer", kind: "text" },
-    { key: "products", label: "Products", kind: "number" },
-    { key: "total", label: "Total", kind: "rupees" },
-  ];
-  const title = VIEW_TITLES.recent_orders;
-  const listed = newest.rows.map((row) => `${String(row.order_no)} on ${String(row.ordered_on)} for ${String(row.customer)}, ${money(Number(row.total ?? 0))}`).join("; ");
-  return {
-    panel: { part: "table", view: "recent_orders", title, columns, rows: newest.rows.map((row) => cellsOf(row, columns)), more: Math.max(0, all.orders - newest.rows.length), empty: "No orders in this time." },
-    line: newest.rows.length === 0 ? `${title}: no orders in this time.` : `${title}: ${listed}${all.orders > newest.rows.length ? `; and ${number(all.orders - newest.rows.length)} more in this time` : ""}.`,
-  };
-}
+/**
+ * Products with stock on the shelf of which none went out since $2: the
+ * ones that tie up the most money first. $3 is how many to return, and each
+ * row says how many there are in all.
+ */
+export const SLOW_STOCK_SQL = `
+  with ${STOCK_FIGURES},
+  last_out as (
+    select l.org_id, l.product_id, max(m.moved_on) as day
+    from stock_movement_lines l
+    join stock_movements m on m.org_id = l.org_id and m.movement_id = l.movement_id
+    where l.org_id = $1 and m.kind = 'goods_out'
+    group by l.org_id, l.product_id
+  )
+  select p.sku                                          as sku,
+         p.name                                         as name,
+         h.units::int                                   as on_hand,
+         (h.units * p.unit_cost)::float8                as value,
+         to_char(lo.day, 'YYYY-MM-DD')                  as last_out_on,
+         (count(*) over ())::int                        as in_all
+  from products p
+  join on_hand h on h.org_id = p.org_id and h.product_id = p.product_id
+  left join last_out lo on lo.org_id = p.org_id and lo.product_id = p.product_id
+  where p.org_id = $1 and h.units > 0 and (lo.day is null or lo.day < $2::date)
+  order by 4 desc, lower(p.name)
+  limit $3`;
 
-async function myDraft(db: Database, context: Context): Promise<Filled> {
-  const read = context.draft;
-  if (!read || "unavailable" in read) return notice("my_draft", read && "unavailable" in read ? read.unavailable : "Your draft could not be read just now.");
-  const title = VIEW_TITLES.my_draft;
+async function slowStock(db: Database, context: Context, limit: number): Promise<Filled> {
+  const { tenant, today, settings } = context;
+  const rows = (await db(SLOW_STOCK_SQL, [tenant.orgId, addDays(today, -SLOW_DAYS), limit])).rows;
   const columns: TablePart["columns"] = [
-    { key: "product", label: "Product", kind: "text" },
-    { key: "quantity", label: "Quantity", kind: "number" },
-    { key: "unit_price", label: "Price today", kind: "rupees" },
-    { key: "line_total", label: "Comes to", kind: "rupees" },
+    { key: "name", label: "Product", kind: "text" },
+    { key: "sku", label: "Code", kind: "text" },
+    { key: "on_hand", label: "On hand", kind: "number" },
+    { key: "value", label: "Worth", kind: "money" },
+    { key: "last_out_on", label: "Last went out", kind: "day" },
   ];
-  const { draft } = read;
-  if (!draft || draft.lines.length === 0) {
-    const empty = draft ? `Your draft ${draft.customer ? `for ${draft.customer.name} ` : ""}has no products yet. add_to_draft adds them.` : "You have no draft order. add_to_draft starts one.";
-    return { panel: { part: "table", view: "my_draft", title, columns, rows: [], more: 0, empty }, line: `${title}: ${empty}` };
-  }
-  const priced = draft.lines.length === 0 ? NO_LINES : await priceDraft(db, context.tenant.orgId, draft);
-  const shown = shownDraft(draft);
-  const forWhom = draft.customer ? `For ${draft.customer.name} (${draft.customer.city}).` : "No customer yet.";
-  const total = priced.total === null ? "A product on it can no longer be priced." : `${money(priced.total)} at today's prices.`;
-  const state = shown.beingSubmitted ? "It was sent to be recorded: view_draft says how that went." : "It is not an order yet: submit_draft records it.";
-  const rows = priced.lines.slice(0, MOST_ROWS_IN_A_PANEL);
+  const title = VIEW_TITLES.slow_stock;
+  const empty = `Every product with stock on the shelf had goods out in the last ${SLOW_DAYS} days.`;
+  const listed = rows.map((row) => `${String(row.name)}: ${number(Number(row.on_hand))} on hand worth ${money(Number(row.value), settings)}, ${row.last_out_on ? `last went out on ${String(row.last_out_on)}` : "never went out"}`).join("; ");
+  const more = Math.max(0, Number(rows[0]?.in_all ?? 0) - rows.length);
   return {
-    panel: { part: "table", view: "my_draft", title, note: `${forWhom} ${total} ${state}`, columns, rows: rows.map((line) => cellsOf(line, columns)), more: priced.lines.length - rows.length, empty: "" },
-    line: `${title}: ${forWhom} ${priced.lines.length} product${priced.lines.length === 1 ? "" : "s"}, ${total} ${state}`,
+    panel: { part: "table", view: "slow_stock", title, note: `Stock on the shelf of which none went out for ${SLOW_DAYS} days or more, the most money first.`, columns, rows: rows.map((row: Record<string, Cell>) => cellsOf(row, columns)), more, empty },
+    line: rows.length === 0 ? `${title}: ${empty}` : `${title} (none went out for ${SLOW_DAYS} days or more): ${listed}${more > 0 ? `; and ${number(more)} more` : ""}.`,
   };
 }
 
@@ -362,77 +311,50 @@ async function myDraft(db: Database, context: Context): Promise<Filled> {
 // Filling a dashboard
 // ---------------------------------------------------------------------------
 
-/**
- * Fills a dashboard for the caller: the time, the period before, and every
- * panel, in the order asked for. `range` is the time already worked out from
- * the request (rangeOf in periods.ts).
- */
-export async function fillDashboard(tenant: TenantContext, request: DashboardRequest, range: DateRange, today: Date): Promise<{ dashboard: Dashboard; text: string }> {
-  // A dashboard of the person's work in progress (the draft, the forecast) reads no time: it has no period before either.
-  const usesTime = request.panels.some((panel) => TIME_VIEWS.has(panel.show));
-  const before = usesTime ? previousOf(request.when, range, today) : null;
-  const period = request.when.from_date !== undefined || request.when.to_date !== undefined ? null : (request.when.period ?? "all_time");
-  const beforeWords = before === null ? "" : period ? BEFORE_WORDS[period] : "the same number of days before";
-  const wants = (view: DashboardView) => request.panels.some((panel) => panel.show === view);
-
-  // 1. The draft, before the transaction.
-  let draft: DraftRead | null = null;
-  if (wants("my_draft")) {
-    try {
-      draft = await withMyState<{ draft: Draft | null; lastOrder: LastOrder | null }>(tenant, async (state, caller) => await state.view(caller));
-    } catch {
-      draft = { unavailable: "Your draft could not be read just now. view_draft tries again." };
-    }
-  }
-  const context: Context = { tenant, range, before, beforeWords, today, draft };
-
-  // 2. Every database view, in one transaction.
-  const panels = await forTenant(tenant, async (db) => {
+/** Fills a dashboard for the caller: every panel, in the order asked for, in one transaction. */
+export async function fillDashboard(tenant: TenantContext, request: DashboardRequest, now: Date): Promise<{ dashboard: Dashboard; text: string }> {
+  const today = asDay(now);
+  const { panels, settings } = await forTenant(tenant, async (db) => {
+    const context: Context = { tenant, today, settings: await settingsFromDatabase(db, tenant.orgId) };
     const out: Filled[] = [];
     for (const panel of request.panels) {
       const limit = Math.min(panel.limit ?? USUAL_ROWS[panel.show] ?? MOST_ROWS_IN_A_PANEL, MOST_ROWS_IN_A_PANEL);
       const as = panel.as ?? "chart";
       switch (panel.show) {
-        case "totals":
-          out.push(await totals(db, context));
+        case "stock_totals":
+          out.push(await stockTotals(db, context));
           break;
-        case "by_month":
-          out.push(await byMonth(db, context, limit, as));
+        case "low_stock":
+          out.push(await lowStock(db, context, limit));
           break;
-        case "by_product":
-        case "by_customer":
-          out.push(await byGroup(db, context, panel.show, limit, as));
+        case "stock_by_category":
+          out.push(await stockByCategory(db, context, limit, as));
           break;
-        case "by_category":
-        case "by_city":
-          out.push(await byPlace(db, context, panel.show, limit, as));
+        case "movements_by_month":
+          out.push(await movementsByMonth(db, context, limit, as));
           break;
-        case "forecast":
-          out.push(await forecastView(db, context, as));
+        case "open_orders":
+          out.push(await openOrders(db, context, limit));
           break;
-        case "slow_products":
-          out.push(await slowProducts(db, context, limit));
-          break;
-        case "recent_orders":
-          out.push(await recentOrders(db, context, limit));
-          break;
-        case "my_draft":
-          out.push(await myDraft(db, context));
+        case "slow_stock":
+          out.push(await slowStock(db, context, limit));
           break;
       }
     }
-    return out;
+    return { panels: out, settings: context.settings };
   });
 
-  const window = {
-    ...shownDates(range),
-    words: !usesTime ? "as it stands now" : period ? PERIOD_WORDS[period] : "the dates asked for",
-    before: before ? { ...shownDates(before), words: beforeWords } : null,
+  const compares = request.panels.some((panel) => panel.show === "stock_totals");
+  const title = request.title ?? "The stockroom today";
+  const text = [`Dashboard "${title}", as the stock stands on ${today}:`, ...panels.map((item) => `- ${item.line}`)].join("\n");
+  return {
+    dashboard: { title, as_of: { day: today, compared_with: compares ? addDays(today, -COMPARED_DAYS) : null }, currency: settings?.currency ?? null, panels: panels.map((item) => item.panel) },
+    text,
   };
-  const title = request.title ?? `Dashboard, ${window.words}`;
-  const text = [
-    `Dashboard "${title}", ${window.words} (${describeRange(range)})${before ? `, compared with ${beforeWords} (${describeRange(before)})` : ""}:`,
-    ...panels.map((item) => `- ${item.line}`),
-  ].join("\n");
-  return { dashboard: { title, window, panels: panels.map((item) => item.panel) }, text };
 }
+
+/**
+ * Every query in this file, by name. A test sends each one and checks that it
+ * names the caller's company, so a new query cannot be added without that check.
+ */
+export const DASHBOARD_QUERIES = { STOCK_TOTALS_SQL, STOCK_BY_CATEGORY_SQL, MOVEMENTS_BY_MONTH_SQL, SLOW_STOCK_SQL };

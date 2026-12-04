@@ -23,10 +23,10 @@
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { DEMO_COMPANY, copyCompany } from "../scripts/company-data.ts";
 import { OWNER_ROLE, startLocalPostgres } from "../scripts/local-postgres.ts";
 import { applyMigrations } from "../scripts/migrations.ts";
 import { SERVER_ROLE, checkRoles } from "../scripts/role-check.ts";
+import { type SampleName, emptyCompany, seedSample } from "../scripts/sample-data.ts";
 
 /** What a test may ask the test database to do. */
 export type TestDatabaseRequest =
@@ -39,8 +39,8 @@ export type TestDatabaseRequest =
   | { action: "query"; sql: string; params?: unknown[]; connection?: number }
   // Give the connection back.
   | { action: "close"; connection: number }
-  // Copy the sample data into a company.
-  | { action: "seed"; orgId: string }
+  // Write a sample company into a company (scripts/sample-data.ts). With "again", its stockroom is emptied first.
+  | { action: "seed"; orgId: string; sample: SampleName; asOf: string; manager?: string; staff?: string; again?: boolean }
   // Run the migrations again, and say which ones were applied.
   | { action: "migrate" }
   // Run the role check (scripts/role-check.ts).
@@ -51,7 +51,7 @@ const IDLE_LIMIT_MS = 20_000;
 
 /** Starts the test database and returns its address. */
 export async function startTestDatabase(): Promise<string> {
-  // The Postgres itself, with pgvector and the migrations applied (see scripts/local-postgres.ts).
+  // The Postgres itself, with the migrations applied (see scripts/local-postgres.ts).
   const { db, migrations, become } = await startLocalPostgres();
 
   // THE ONE CONNECTION. Whoever holds it has the database to themselves until
@@ -153,7 +153,10 @@ export async function startTestDatabase(): Promise<string> {
       }
 
       case "seed":
-        return once(async () => ({ outcome: await copyCompany(db, DEMO_COMPANY, request.orgId) }));
+        return once(async () => {
+          if (request.again) await emptyCompany(db, request.orgId);
+          return { outcome: await seedSample(db, request.orgId, request.sample, { asOf: request.asOf, manager: request.manager, staff: request.staff }) };
+        });
 
       case "migrate":
         return once(async () => ({ applied: await applyMigrations(db, migrations) }));

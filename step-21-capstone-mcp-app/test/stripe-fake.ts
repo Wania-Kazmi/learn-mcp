@@ -1,4 +1,4 @@
-// Stripe, as the tests see it (step 20): no key, no network.
+// Stripe, as the tests see it: no key, no network.
 //
 // The server talks to Stripe in two ways (see src/stripe.ts): it asks for a
 // Checkout Session, and it receives signed events at /stripe/webhook. The

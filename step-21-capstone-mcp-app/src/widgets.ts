@@ -6,7 +6,7 @@
 //      with ui://. Its type, "text/html;profile=mcp-app", tells a chat app
 //      that this is a page to show in a frame, not text to read.
 //   2. A TOOL says which screen goes with it, in _meta.ui.resourceUri (see
-//      list-orders-tool.ts). The tool still returns its result as before.
+//      stock-tools.ts). The tool still returns its result as before.
 //   3. The chat app calls the tool, reads the resource, shows the page in a
 //      locked-down frame, and hands the tool's result to the page.
 //
@@ -35,16 +35,25 @@ export const screenUri = (screen: ScreenName): string => `ui://stockroom/${WIDGE
 
 /** What a chat app is told about each screen when it lists them. */
 const ABOUT: Record<ScreenName, { name: string; description: string }> = {
-  "orders-table": { name: "Orders table", description: "A table of the company's orders, with a button for the next page. It is the screen of list_orders." },
-  "sales-chart": { name: "Sales chart", description: "Sales totals, and a bar for each month, product or customer. It is the screen of get_sales_summary." },
-  "order-form": { name: "Order form", description: "A form to enter a new order and record it with create_order. It is the screen of open_order_form." },
+  "stock-table": {
+    name: "Stock table",
+    description: "The company's products with what is on hand and on order of each, what is low and what the stock is worth, with a button for the next page. It is the screen of list_stock.",
+  },
+  "reorder-form": {
+    name: "Reorder form",
+    description: "A supplier's products with what it is time to reorder, the quantities to adjust, what the order comes to and whether it would wait for a manager, and a button that records it as a purchase order. It is the screen of open_reorder_form.",
+  },
+  "purchase-order": {
+    name: "Purchase order",
+    description: "One purchase order: its lines with what was ordered and what has arrived, what it is worth, who asked for it, who approved or cancelled it, and its deliveries. It is the screen of get_purchase_order.",
+  },
   dashboard: {
     name: "Dashboard",
     description: "One to four panels the model chose and the server filled with the company's own figures: KPI cards with the change against the period before, charts and tables. It is the screen of show_dashboard.",
   },
   "my-plan": {
     name: "Your plan",
-    description: "The company's plan, this month's units used and left, when they start again, and what the plan includes; for an admin, a button that opens Stripe's page outside the chat. It is the screen of get_my_plan.",
+    description: "The company's plan, this month's units used and left, when they start again, and what the plan includes; for a manager, a button that opens Stripe's page outside the chat. It is the screen of get_my_plan.",
   },
 };
 
@@ -64,8 +73,8 @@ const HOW_TO_SHOW = { ui: { prefersBorder: true } };
 const A_BUILD = /^[0-9a-f]{10}$/;
 
 /**
- * Registers the four screens on a server. They need no tenant: a page is
- * the same for everybody.
+ * Registers the screens on a server. They need no tenant: a page is the
+ * same for everybody.
  *
  * AN ADDRESS FROM AN EARLIER BUILD STILL WORKS. A chat app remembers the
  * list of tools for a while, and with it the address of each tool's screen.
@@ -90,7 +99,7 @@ export function registerScreens(server: McpServer): void {
 
     server.registerResource(
       `${ABOUT[screen].name}, at the address of an earlier build`,
-      // "list: undefined": the earlier addresses are answered, not listed. The list holds today's four.
+      // "list: undefined": the earlier addresses are answered, not listed. The list holds today's screens.
       new ResourceTemplate(`ui://stockroom/{build}/${screen}.html`, { list: undefined }),
       { description: `${ABOUT[screen].description} This is the same page, for a chat app that still holds the address of an earlier build.`, mimeType: RESOURCE_MIME_TYPE, _meta: HOW_TO_SHOW },
       async (address, { build }) => {

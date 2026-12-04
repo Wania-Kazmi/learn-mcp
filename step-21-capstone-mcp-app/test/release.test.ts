@@ -1,4 +1,4 @@
-// The release number (step 18, see RELEASES.md): one number, said the same in
+// The release number (see RELEASES.md): one number, said the same in
 // src/release.ts, package.json and CHANGELOG.md, and told to chat apps.
 
 import { describe, expect, it } from "vitest";

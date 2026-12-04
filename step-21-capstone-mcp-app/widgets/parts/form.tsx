@@ -1,61 +1,72 @@
-// The form part: the order form, drawn on the screen of open_order_form
-// (screens/order-form.tsx). It is the one approved part the dashboard never
-// shows: a form ACTS, so it keeps its own tool and its own checks (step 19).
+// The form part: the reorder form, drawn on the screen of open_reorder_form
+// (screens/reorder-form.tsx). It is the one approved part the dashboard never
+// shows: a form ACTS, so it keeps its own tool and its own checks.
 //
-// The tool sends the company's customers and products. The person picks a
-// customer, the products and the quantities, and sees what it comes to. The
-// button asks the chat app to call create_order with exactly that.
+// The tool sends the company's suppliers, each with the products it is time
+// to reorder. The person picks a supplier, changes the quantities, and sees
+// what the order comes to and whether it would wait for a manager. The
+// button asks the chat app to call create_purchase_order with exactly that.
 //
-// THE FORM IS A CONVENIENCE, NOT THE GUARD. create_order looks the customer
-// and every product up again in the caller's own company, takes the prices
-// from the database and not from this page, and refuses what is wrong. A
-// price changed on this page would change nothing: the tool takes no price.
+// THE FORM IS A CONVENIENCE, NOT THE GUARD. create_purchase_order looks the
+// supplier and every product up again in the caller's own company, copies
+// each cost from the database and not from this page, and decides by the
+// company's own limit whether the order needs a manager. A cost or a limit
+// changed on this page would change nothing: the tool takes neither.
 //
 // ONE PRESS RECORDS ONE ORDER. The button is off while the call is on its
 // way, and the form gives way to the recorded order when it comes back. When
 // no answer comes back at all, the form does not say "nothing happened",
 // because it cannot know that: the order may be there. It keeps the button
-// off and looks for that very order in the company's records, by its
-// customer, its day and its lines (see attemptOf and findTheOrder in
-// draft.ts). Only when it is not there does the form offer to record it.
+// off until the person has looked at today's orders for that supplier, which
+// only reads. Only then does the form offer to record it.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { MOST_LINES_ON_AN_ORDER, MOST_UNITS_ON_A_LINE, type OrderFormData, type RecordedOrder, orderFormSchema, recordedOrderSchema } from "../../src/widget-contract";
-import { type Draft, type Looked, attemptOf, customerLabels, customerOf, draftTotal, findTheOrder, inWords, lineTotal, newDraft, problemsOf, sentOf, toRecord } from "../draft";
-import { day, rupees, whole } from "../format";
+import { useEffect, useRef, useState } from "react";
+import { type OrdersPage, type ReorderForm, changedPurchaseOrderSchema, ordersPageSchema } from "../../src/widget-contract";
+import { type Answered, orAskInChat } from "../answers";
+import { count, money, whole } from "../format";
 import type { Host } from "../host";
+import { type Recorded, type Typed, attemptOf, inWords, orderOf, standingOf, startingQuantities, termsOf, toRecord, whatToExpect, worthOf, whereToLook } from "../reorder";
 import { Notice } from "../ui";
 
-/** The form itself, drawn from the company's customers and products. */
-export function Form({ form: latest, host }: { form: OrderFormData; host: Host<OrderFormData> }) {
-  // The customers and products the form is working with. A newer answer from
+type FormHost = Pick<Host<unknown>, "call" | "can" | "say" | "tellModel">;
+
+/** The form itself, drawn from the company's suppliers and their products. */
+export function Form({ form: latest, host }: { form: ReorderForm; host: FormHost }) {
+  // The suppliers and products the form is working with. A newer answer from
   // the tool replaces them only while nothing is on its way or in doubt (see
   // the effect below), so the order on screen always has its own choices.
   const [form, setForm] = useState(latest);
-  const [draft, setDraft] = useState<Draft>(() => newDraft(latest));
+  const [at, setAt] = useState(0);
+  const supplier = form.suppliers[at];
+  const [typed, setTyped] = useState<Typed>(() => (supplier ? startingQuantities(supplier) : {}));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [recorded, setRecorded] = useState<RecordedOrder | null>(null);
+  const [recorded, setRecorded] = useState<Recorded | null>(null);
   // The tool recorded the order, but this screen could not read it: the tool's own words.
   const [recordedUnread, setRecordedUnread] = useState<string | null>(null);
   // Nobody knows whether the order was recorded. While this is set, the button stays off.
   const [unsure, setUnsure] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
-  const [looked, setLooked] = useState<Looked | null>(null);
+  const [looked, setLooked] = useState<Answered<OrdersPage> | null>(null);
   const [handedOver, setHandedOver] = useState(false);
   // True from the press until the answer, so a second press in between does nothing.
   const onItsWay = useRef(false);
-  const labels = useMemo(() => customerLabels(form), [form]);
+
+  const choose = (index: number, from: ReorderForm = form) => {
+    const chosen = from.suppliers[index];
+    setAt(index);
+    setTyped(chosen ? startingQuantities(chosen) : {});
+    setProblem(null);
+    setHandedOver(false);
+  };
 
   const startAgain = () => {
     setRecorded(null);
     setRecordedUnread(null);
     setUnsure(null);
     setLooked(null);
-    setProblem(null);
-    setHandedOver(false);
     setForm(latest);
-    setDraft(newDraft({ ...latest, customer: null }));
+    choose(0, latest);
   };
 
   // A new answer from the tool is a new form: it replaces what is on screen.
@@ -64,25 +75,24 @@ export function Form({ form: latest, host }: { form: OrderFormData; host: Host<O
   useEffect(() => {
     if (latest === form || !idle) return;
     setForm(latest);
-    setDraft(newDraft(latest));
-    setProblem(null);
-    setHandedOver(false);
+    choose(0, latest);
+    // "choose" reads nothing that changes between two answers of the tool.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   }, [latest, form, idle]);
 
-  if (form.customers.length === 0 || form.products.length === 0) {
+  if (!supplier) {
     return (
       <>
-        <h1>New order</h1>
-        {form.customers.length === 0 && form.customerSearch !== null ? (
-          // The company has customers. None of them fits the name the form was opened with.
-          <Notice kind="hint">No customer's name contains "{form.customerSearch}". Ask in the chat to open the form again with another name, or with none.</Notice>
-        ) : (
-          <Notice kind="hint">Your company has no {form.customers.length === 0 ? "customers" : "products"} yet, so there is nothing to order.</Notice>
-        )}
+        <h1>Reorder</h1>
+        <Notice kind="hint">
+          {form.supplier_search !== null
+            ? `No supplier your company still buys from has a name that contains "${form.supplier_search}". Ask in the chat to open the form again with another name, or with none.`
+            : "Your company has no supplier with products to reorder yet. A manager adds suppliers and products first."}
+        </Notice>
       </>
     );
   }
-  if (recorded) return <Receipt order={recorded} onAnother={startAgain} />;
+  if (recorded) return <Receipt recorded={recorded} onAnother={startAgain} />;
   if (recordedUnread) {
     return (
       <>
@@ -98,68 +108,64 @@ export function Form({ form: latest, host }: { form: OrderFormData; host: Host<O
     );
   }
 
-  const problems = problemsOf(draft, form);
-  const customer = customerOf(draft, form);
-  const setLine = (index: number, change: Partial<Draft["lines"][number]>) =>
-    setDraft((before) => ({ ...before, lines: before.lines.map((line, at) => (at === index ? { ...line, ...change } : line)) }));
+  const { lines, problems } = orderOf(supplier, typed);
+  const worth = worthOf(lines);
+  const { currency } = form;
 
-  /** `afterLooking`: the form has looked for the order and it is not there, so the doubt is over. */
+  /** `afterLooking`: the person has looked for the order and it is not there, so the doubt is over. */
   async function record(afterLooking = false) {
-    if (onItsWay.current || (unsure !== null && !afterLooking) || problems.length > 0) return;
+    if (!supplier || onItsWay.current || (unsure !== null && !afterLooking) || problems.length > 0) return;
     onItsWay.current = true;
     setBusy(true);
     setUnsure(null);
     setLooked(null);
     setProblem(null);
     // "patient": a call that records something is waited for much longer than one that reads.
-    const attempt = attemptOf(await host.call("create_order", toRecord(draft), recordedOrderSchema, { patient: true }));
+    const attempt = attemptOf(await host.call("create_purchase_order", toRecord(supplier, lines), changedPurchaseOrderSchema, { patient: true }));
     onItsWay.current = false;
     setBusy(false);
 
     // The model did not make this call, so it is told how it ended.
-    const whose = `for ${customer?.name ?? draft.customer}, dated ${draft.orderedOn}`;
     if (attempt.ended === "recorded") {
-      const { order } = attempt;
-      setRecorded(order);
-      await host.tellModel(`On the order form, the user recorded order ${order.order_no} for ${order.customer}, dated ${order.ordered_on}, worth ${rupees(order.total)}.`);
+      const { order } = attempt.order;
+      setRecorded(attempt.order);
+      await host.tellModel(`On the reorder form, the user recorded purchase order ${order.po_number} for ${order.supplier}, worth ${money(order.worth, attempt.order.currency)}. ${standingOf(order, attempt.order.currency)}`);
     } else if (attempt.ended === "recorded-unread") {
       setRecordedUnread(attempt.words);
-      await host.tellModel(`On the order form, the user recorded an order ${whose}. list_orders with that customer and that day shows it.`);
+      await host.tellModel(`On the reorder form, the user recorded a purchase order for ${supplier.supplier}. list_purchase_orders with that supplier shows it.`);
     } else if (attempt.ended === "not-recorded") {
       setProblem(attempt.words);
     } else {
       setUnsure(attempt.words);
       await host.tellModel(
-        `On the order form, the user pressed the button to record an order ${whose}. It is not known whether it was recorded: it may or may not have been. Before recording it again, look for it with list_orders for that customer, with from_date and to_date both set to ${draft.orderedOn}.`,
+        `On the reorder form, the user pressed the button to record a purchase order for ${supplier.supplier}. It is not known whether it was recorded: it may or may not have been. Before recording it again, look for it with list_purchase_orders for that supplier and today.`,
       );
     }
   }
 
-  /** Looks for the order in doubt in the company's records. Only reads. */
+  /** Looks at the newest orders for this supplier, where the order in doubt would be (see whereToLook). Only reads. */
   async function lookForIt() {
-    const sent = sentOf(draft, form);
-    if (!sent || looking) return;
+    if (!supplier || looking) return;
     setLooking(true);
-    setLooked(await findTheOrder(sent, host.call));
+    setLooked(await host.call("list_purchase_orders", whereToLook(supplier, form), ordersPageSchema));
     setLooking(false);
   }
 
-  /** The person says the order that was found is the one: the doubt is over, and the form ends where a recorded order always ends. */
-  async function itIsThere() {
-    const order = looked?.found === "there" ? looked.orders[0] : undefined;
-    if (!order) return;
+  /** The person says one of the orders that were found is theirs: the doubt is over, and nothing is recorded again. */
+  const itIsThere = async () => {
     setUnsure(null);
     setLooked(null);
-    setRecorded({ ...order, largeSale: null, salesThreshold: null });
-    await host.tellModel(`On the order form, the order for ${order.customer}, dated ${order.ordered_on}, turned out to be recorded: it is order ${order.order_no}, worth ${rupees(order.total)}. Do not record it again.`);
-  }
+    setTyped(startingQuantities(supplier));
+    await host.tellModel(`On the reorder form, the purchase order for ${supplier.supplier} turned out to be recorded already. Do not record it again.`);
+  };
 
+  /** Where the screen may not call a tool, the order goes into the chat in words, as if the person had typed it. */
   async function handOver() {
-    if (onItsWay.current || handedOver || problems.length > 0) return;
+    if (!supplier || onItsWay.current || handedOver || problems.length > 0) return;
     onItsWay.current = true;
     setBusy(true);
     setProblem(null);
-    const sent = await host.say(inWords(draft, form));
+    const sent = await host.say(inWords(supplier, lines));
     onItsWay.current = false;
     setBusy(false);
     if (sent) setHandedOver(true);
@@ -171,231 +177,237 @@ export function Form({ form: latest, host }: { form: OrderFormData; host: Host<O
   // no error to see. So the button below is a plain button with a click
   // handler, and nothing here depends on a form being submitted.
   return (
-    <section aria-label="New order">
-      <h1>New order</h1>
+    <section aria-label="Reorder">
+      <h1>Reorder</h1>
+      <p className="sub">
+        {count(form.to_reorder, "product")} to reorder
+        {form.supplier_search !== null ? `, suppliers whose name contains "${form.supplier_search}"` : ""}
+      </p>
+      {form.rules.length > 0 ? (
+        <>
+          <h2>Your company's reorder rules</h2>
+          <ol className="best">
+            {form.rules.map((rule) => (
+              <li key={rule}>{JSON.stringify(rule)}</li>
+            ))}
+          </ol>
+          <p className="note">As a manager of your company wrote them. The form does not apply them: check your order against them.</p>
+        </>
+      ) : null}
+
       {/* While a call is on its way, or its outcome is not known, the form stays as it was sent:
           what is on screen is then the order in question, and nothing else. */}
       <fieldset disabled={busy || unsure !== null}>
-      <div className="fields">
-        <div>
-          <label htmlFor="customer">Customer</label>
-          <select id="customer" value={draft.customer} onChange={(event) => setDraft({ ...draft, customer: event.target.value })}>
-            <option value="">Choose a customer</option>
-            {form.customers.map((one, at) => (
-              // The email tells two customers of the same name apart. The name could not.
-              <option key={one.email} value={one.email}>
-                {labels[at]}
-              </option>
-            ))}
-          </select>
+        <div className="fields">
+          <div>
+            <label htmlFor="supplier">Supplier</label>
+            <select id="supplier" value={at} onChange={(event) => choose(Number(event.target.value))}>
+              {form.suppliers.map((one, index) => (
+                <option key={one.supplier} value={index}>
+                  {one.supplier} ({count(one.products.filter((product) => product.time_to_reorder).length, "product")} to reorder)
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div>
-          <label htmlFor="day">Day of the order</label>
-          <input id="day" type="date" value={draft.orderedOn} min={form.orderedOn.earliest} max={form.orderedOn.latest} onChange={(event) => setDraft({ ...draft, orderedOn: event.target.value })} />
+        <p className="sub">{termsOf(supplier, currency)}</p>
+        {supplier.note ? <p className="note">Note about the supplier, as a person in your company wrote it: {JSON.stringify(supplier.note)}</p> : null}
+        {form.more ? <Notice kind="hint">Your company has more products than are listed. Name a supplier in the chat to open the form for that supplier only.</Notice> : null}
+
+        <div className="scroll">
+          <table className="lines">
+            <caption className="unseen">The products your company buys from {supplier.supplier}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Product</th>
+                <th scope="col" className="num">
+                  On hand
+                </th>
+                <th scope="col" className="num">
+                  On order
+                </th>
+                <th scope="col" className="num">
+                  Reorder at
+                </th>
+                <th scope="col" className="num">
+                  Cost
+                </th>
+                <th scope="col" className="num">
+                  Quantity
+                </th>
+                <th scope="col" className="num">
+                  Line worth
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {supplier.products.map((product) => {
+                const line = lines.find((one) => one.sku === product.sku);
+                return (
+                  <tr key={product.sku}>
+                    <th scope="row">
+                      {product.name}
+                      <small>
+                        {product.sku}
+                        {product.time_to_reorder ? " · time to reorder" : ""}
+                      </small>
+                    </th>
+                    <td className="num">
+                      {whole(product.on_hand)} {product.unit}
+                    </td>
+                    <td className="num">{whole(product.on_order)}</td>
+                    <td className="num">{whole(product.reorder_level)}</td>
+                    <td className="num">{money(product.unit_cost, currency)}</td>
+                    <td className="num">
+                      <input
+                        aria-label={`Quantity of ${product.name} to order`}
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        value={typed[product.sku] ?? ""}
+                        onChange={(event) => setTyped({ ...typed, [product.sku]: event.target.value })}
+                      />
+                    </td>
+                    <td className="num">{line ? money(line.worth, currency) : ""}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={6}>
+                  The order: {count(lines.length, "product")}, {whole(lines.reduce((sum, line) => sum + line.quantity, 0))} units
+                </td>
+                <td className="num">{money(worth, currency)}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-      </div>
-      {form.moreCustomers ? <Notice kind="hint">Only the first {whole(form.customers.length)} customers are listed. Name the customer in the chat to open the form with them.</Notice> : null}
-
-      <div className="scroll">
-        <table className="lines">
-          <caption className="unseen">The products on the order</caption>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col" className="num">Price</th>
-              <th scope="col" className="num">Quantity</th>
-              <th scope="col" className="num">Line total</th>
-              <th scope="col">
-                <span className="unseen">Remove</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {draft.lines.map((line, index) => {
-              const product = form.products.find((candidate) => candidate.name === line.product);
-              const total = lineTotal(line, form);
-              return (
-                // A line has no name of its own until a product is chosen, so its place is its key.
-                <tr key={index}>
-                  <td>
-                    <select aria-label={`Product on line ${index + 1}`} value={line.product} onChange={(event) => setLine(index, { product: event.target.value })}>
-                      <option value="">Choose a product</option>
-                      {form.products.map((candidate) => (
-                        <option key={candidate.name} value={candidate.name}>
-                          {candidate.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="num">{product ? rupees(product.list_price) : ""}</td>
-                  <td className="num">
-                    <input aria-label={`Quantity on line ${index + 1}`} type="number" inputMode="numeric" min={1} max={MOST_UNITS_ON_A_LINE} step={1} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} />
-                  </td>
-                  <td className="num">{total === null ? "" : rupees(total)}</td>
-                  <td>
-                    <button type="button" aria-label={`Remove line ${index + 1}`} disabled={draft.lines.length === 1} onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, at) => at !== index) })}>
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={3}>Total at today's list prices</td>
-              <td className="num">{rupees(draftTotal(draft, form))}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      {form.moreProducts ? <Notice kind="hint">Only the first {whole(form.products.length)} products are listed.</Notice> : null}
-
-      <div className="foot">
-        <button type="button" disabled={draft.lines.length >= MOST_LINES_ON_AN_ORDER} onClick={() => setDraft({ ...draft, lines: [...draft.lines, { product: "", quantity: "1" }] })}>
-          Add a product
-        </button>
-        <span className="grow" />
-        {host.can.callTools ? (
-          <button type="button" className="main" disabled={busy || unsure !== null || problems.length > 0} onClick={() => void record()}>
-            {busy ? "Recording…" : "Record the order"}
-          </button>
-        ) : host.can.sendMessage ? (
-          <button type="button" className="main" disabled={busy || handedOver || problems.length > 0} onClick={() => void handOver()}>
-            {busy ? "Sending…" : handedOver ? "Sent to the chat" : "Send to the chat to record"}
-          </button>
-        ) : null}
-      </div>
       </fieldset>
 
+      {lines.length > 0 ? (
+        <ul className="todo">
+          {whatToExpect(worth, supplier, form.approval.limit, currency).map((words) => (
+            <li key={words}>{words}</li>
+          ))}
+          <li>The costs are today's, as the form was sent them. The server copies each product's cost again when it records the order.</li>
+        </ul>
+      ) : null}
       {problems.length > 0 ? (
-        <ul className="todo" aria-label="Still to do before the order can be recorded">
-          {problems.map((todo) => (
-            <li key={todo}>{todo}</li>
+        <ul className="todo">
+          {problems.map((words) => (
+            <li key={words}>{words}</li>
           ))}
         </ul>
       ) : null}
-      {!host.can.callTools && !host.can.sendMessage ? <Notice kind="hint">This chat app does not let a screen record an order. Type the order in the chat instead.</Notice> : null}
+
+      <div className="foot">
+        <span className="grow" />
+        {host.can.callTools ? (
+          <button type="button" className="main" onClick={() => record()} disabled={busy || unsure !== null || problems.length > 0}>
+            {busy ? "Recording…" : `Record the order for ${supplier.supplier}`}
+          </button>
+        ) : host.can.sendMessage ? (
+          <button type="button" className="main" onClick={handOver} disabled={busy || handedOver || problems.length > 0}>
+            {handedOver ? "The order is in the chat" : "Put the order into the chat"}
+          </button>
+        ) : null}
+      </div>
+      {!host.can.callTools && !host.can.sendMessage && problems.length === 0 ? <Notice kind="hint">This chat app does not let a screen record an order. Type it in the chat: {inWords(supplier, lines)}</Notice> : null}
+      {handedOver ? <Notice kind="done">The order is in the chat, in words. Nothing is recorded until the assistant records it there.</Notice> : null}
       {problem ? <Notice kind="problem">{problem}</Notice> : null}
-      {unsure !== null ? <Unsure words={unsure} looking={looking} looked={looked} onLook={() => void lookForIt()} onThere={() => void itIsThere()} onRecord={() => void record(true)} onLeave={startAgain} /> : null}
+      {unsure !== null ? (
+        <Unsure words={unsure} supplier={supplier.supplier} currency={currency} looking={looking} looked={looked} canLook={host.can.callTools} onLook={lookForIt} onThere={itIsThere} onRecord={() => record(true)} />
+      ) : null}
     </section>
   );
 }
 
-/**
- * What the form shows when nobody knows whether the order was recorded: the
- * reason, and a button that looks for the order in the company's records.
- *
- * Recording it again is offered only once the form has looked. What the
- * button then says depends on what was found, so that a person always knows
- * what they are deciding:
- *
- *   no such order           "Record it now"
- *   an order just like it   "That is it", or "It is an earlier order: record
- *                           this one too". The form cannot tell a second
- *                           order from the first when both have the same
- *                           lines. The person can.
- *   could not look          "It is not there: record it", after being sent
- *                           to the chat to look there.
- */
+/** What the form shows when nobody knows whether the order was recorded: the way to find out, and only then the way to record it. */
 export function Unsure(props: {
   words: string;
+  supplier: string;
+  currency: string | null;
   looking: boolean;
-  /** What looking found: nothing yet, an order like it, no such order, or "this screen cannot tell" with the reason. */
-  looked: Looked | null;
+  looked: Answered<OrdersPage> | null;
+  canLook: boolean;
   onLook: () => void;
   onThere: () => void;
   onRecord: () => void;
-  onLeave: () => void;
 }) {
-  const { words, looking, looked } = props;
-  const there = looked?.found === "there" ? looked.orders : [];
+  const { words, supplier, currency, looking, looked, canLook, onLook, onThere, onRecord } = props;
+  const found = looked?.kind === "data" ? looked.data.orders : null;
   return (
-    <div className="unsure" role="group" aria-label="Was the order recorded?">
+    <section className="unsure" aria-label="An order that may or may not be recorded">
       <Notice kind="problem">{words}</Notice>
-      {looked === null ? <p className="sub">Look for it before you record it again, or it could be recorded twice. If you pressed the button only a moment ago, wait a little first.</p> : null}
-      {looked?.found === "not-there" ? <Notice kind="hint">This customer has no order of that day with these products and quantities. It was not recorded.</Notice> : null}
-      {there.length === 1 ? (
-        <Notice kind="done">
-          Order {there[0]?.order_no} of this customer, dated {day(there[0]?.ordered_on ?? "")}, has exactly these products and quantities, and is worth {rupees(there[0]?.total ?? 0)}. Unless you had recorded the same order before, that is this one.
-        </Notice>
-      ) : null}
-      {there.length > 1 ? (
-        <Notice kind="done">
-          {whole(there.length)} orders of this customer, dated {day(there[0]?.ordered_on ?? "")}, have exactly these products and quantities: {there.map((order) => order.order_no).join(", ")}. The newest is {there[0]?.order_no}. Unless you had recorded
-          the same order {whole(there.length)} times before, that is this one.
-        </Notice>
-      ) : null}
-      {looked?.found === "cannot-tell" ? (
-        <Notice kind="problem">{looked.words} Ask in the chat for this customer's orders of that day, and look there before you record it again.</Notice>
-      ) : null}
-      <div className="foot">
-        <button type="button" disabled={looking} onClick={props.onLook}>
-          {looking ? "Looking…" : looked === null ? "Look for this order" : "Look again"}
+      <p className="sub">Look at today's orders for {supplier} before you record it again: the same order twice is two orders.</p>
+      {canLook ? (
+        <button type="button" onClick={onLook} disabled={looking}>
+          {looking ? "Looking…" : `Show today's orders for ${supplier}`}
         </button>
-        <span className="grow" />
-        <button type="button" onClick={props.onLeave}>
-          Leave it: start a new order
-        </button>
-        {there.length > 0 ? (
-          <button type="button" className="main" disabled={looking} onClick={props.onThere}>
-            That is it: show order {there[0]?.order_no}
+      ) : (
+        <Notice kind="hint">Ask in the chat for today's purchase orders for {supplier}.</Notice>
+      )}
+      {looked && looked.kind !== "data" ? <Notice kind="problem">{orAskInChat(looked)}</Notice> : null}
+      {found && found.length === 0 ? (
+        <>
+          <Notice kind="hint">No order for {supplier} is recorded today. The order was not recorded.</Notice>
+          <button type="button" className="main" onClick={onRecord}>
+            Record the order now
           </button>
-        ) : null}
-        {/* Off until the form has looked. Then it says what the person is deciding. */}
-        <button type="button" className={looked?.found === "not-there" ? "main" : undefined} disabled={looked === null || looking} onClick={props.onRecord}>
-          {there.length > 0 ? "It is an earlier order: record this one too" : looked?.found === "cannot-tell" ? "It is not there: record it" : "Record it now"}
-        </button>
-      </div>
-    </div>
+        </>
+      ) : null}
+      {found && found.length > 0 ? (
+        <>
+          <ul className="best">
+            {found.map((order) => (
+              <li key={order.po_number}>
+                {order.po_number}: {count(order.products, "product")}, {whole(order.units)} units <span className="amount">{money(order.worth, currency)}</span>, asked for by {order.requested_by}
+              </li>
+            ))}
+          </ul>
+          <div className="foot">
+            <button type="button" onClick={onThere}>
+              One of these is my order
+            </button>
+            <button type="button" onClick={onRecord}>
+              None of these is it: record the order
+            </button>
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 
-/** The order as the server recorded it: its number, its lines at the prices the server took, and its total. */
-export function Receipt({ order, onAnother }: { order: RecordedOrder; onAnother: () => void }) {
+/** The recorded order, in place of the form. */
+export function Receipt({ recorded, onAnother }: { recorded: Recorded; onAnother: () => void }) {
+  const { order, currency, warnings } = recorded;
   return (
-    <>
-      <h1>Order {order.order_no} is recorded</h1>
+    <section aria-label="The recorded order">
+      <h1>{order.po_number} is recorded</h1>
       <p className="sub">
-        {order.customer} ({order.city}), {day(order.ordered_on)}
+        {order.supplier}, worth {money(order.worth, currency)}. {standingOf(order, currency)}
       </p>
-      <div className="scroll">
-        <table>
-          <caption className="unseen">The lines of the recorded order</caption>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col" className="num">Quantity</th>
-              <th scope="col" className="num">Price</th>
-              <th scope="col" className="num">Line total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {order.lines.map((line) => (
-              <tr key={line.product}>
-                <th scope="row">{line.product}</th>
-                <td className="num">{whole(line.quantity)}</td>
-                <td className="num">{rupees(line.unit_price)}</td>
-                <td className="num">{rupees(line.line_total)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={3}>Total</td>
-              <td className="num">{rupees(order.total)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      {order.largeSale ? <Notice kind="done">This is a large sale for your company: it is over {rupees(order.salesThreshold ?? 0)}.</Notice> : null}
+      <ul className="best">
+        {order.lines.map((line) => (
+          <li key={line.sku}>
+            {whole(line.ordered)} {line.unit} of {line.name} <span className="amount">{money(line.line_worth, currency)}</span>
+          </li>
+        ))}
+      </ul>
+      {warnings.map((words) => (
+        <Notice key={words} kind="hint">
+          {words}
+        </Notice>
+      ))}
       <div className="foot">
         <span className="grow" />
         <button type="button" onClick={onAnother}>
           Enter another order
         </button>
       </div>
-    </>
+    </section>
   );
 }

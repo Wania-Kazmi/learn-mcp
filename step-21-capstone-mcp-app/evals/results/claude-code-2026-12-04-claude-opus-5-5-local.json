@@ -1,0 +1,896 @@
+{
+  "run": "2026-12-04",
+  "via": "claude-code",
+  "model": "claude-opus-5-5",
+  "claude_code": "2.1.336",
+  "server": "http://localhost:8787/mcp",
+  "passed": 25,
+  "of": 25,
+  "cases": [
+    {
+      "id": "what-is-low",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "only_low": true,
+            "limit": 50
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 9.498,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1513,
+        "cacheRead": 37560,
+        "output": 341
+      },
+      "cost_at_api_prices": 0.026452000000000003
+    },
+    {
+      "id": "stock-of-one-product",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "basmati"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_product",
+          "input": {
+            "product": "RICE-BAS-5"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 14.541,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 2156,
+        "cacheRead": 57203,
+        "output": 401
+      },
+      "cost_at_api_prices": 0.0367326
+    },
+    {
+      "id": "a-suppliers-terms",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_suppliers",
+          "input": {
+            "search": "Ravi Rice Mills"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.876,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1348,
+        "cacheRead": 37583,
+        "output": 194
+      },
+      "cost_at_api_prices": 0.0221966
+    },
+    {
+      "id": "goods-out",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "oil"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "record_stock_movement",
+          "input": {
+            "kind": "goods_out",
+            "lines": [
+              {
+                "product": "OIL-5L",
+                "units": 12
+              }
+            ],
+            "note": "To Saddar branch"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "before": "called record_stock_movement, to put back what an earlier run of this case changed",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 23.726,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1399,
+        "cacheRead": 57504,
+        "output": 311
+      },
+      "cost_at_api_prices": 0.0289368
+    },
+    {
+      "id": "write-off",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "sugar"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "record_stock_movement",
+          "input": {
+            "kind": "correction",
+            "lines": [
+              {
+                "product": "SUGAR-5",
+                "units": -3
+              }
+            ],
+            "note": "3 bags got wet in the rain, written off"
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 19.185,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1357,
+        "cacheRead": 57540,
+        "output": 441
+      },
+      "cost_at_api_prices": 0.031208
+    },
+    {
+      "id": "stock-count",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "detergent"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "dish soap"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "record_stock_count",
+          "input": {
+            "lines": [
+              {
+                "product": "DET-3",
+                "counted": 41
+              },
+              {
+                "product": "SOAP-DISH-1",
+                "counted": 18
+              }
+            ]
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 20.417,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1682,
+        "cacheRead": 57902,
+        "output": 602
+      },
+      "cost_at_api_prices": 0.0371004
+    },
+    {
+      "id": "a-delivery-arrives",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_purchase_order",
+          "input": {
+            "po_number": "PO-1050"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "receive_delivery",
+          "input": {
+            "po_number": "PO-1050",
+            "delivery_note": "KSH-182688",
+            "lines": [
+              {
+                "product": "CHILLI-400",
+                "quantity": 60
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "before": "made PO-1050 for Khyber Spice House, for the delivery to arrive on, in the place of PO-1043 and its delivery note",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 21.336,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 2094,
+        "cacheRead": 57348,
+        "output": 425
+      },
+      "cost_at_api_prices": 0.0367456
+    },
+    {
+      "id": "what-went-out-last-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "kind": "goods_out",
+            "period": "last_month",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock",
+          "input": {
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "FLOUR-10",
+            "kind": "goods_out",
+            "period": "last_month",
+            "limit": 1
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "TURM-400",
+            "kind": "goods_out",
+            "period": "last_month",
+            "limit": 1
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "MATCH-10",
+            "kind": "goods_out",
+            "period": "last_month",
+            "limit": 1
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "HONEY-500",
+            "kind": "goods_out",
+            "period": "last_month",
+            "limit": 1
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 30.123,
+      "usage": {
+        "input": 8,
+        "cacheWrite": 11200,
+        "cacheRead": 89797,
+        "output": 1976
+      },
+      "cost_at_api_prices": 0.1471114
+    },
+    {
+      "id": "weekly-review",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "open_reorder_form",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "list_purchase_orders",
+          "input": {
+            "status": "open",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_suppliers",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "RICE-BAS-5",
+            "kind": "goods_out",
+            "from_date": "2026-11-06",
+            "to_date": "2026-12-04",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "list_stock_movements",
+          "input": {
+            "product": "FLOUR-10",
+            "kind": "goods_out",
+            "from_date": "2026-11-06",
+            "to_date": "2026-12-04",
+            "limit": 50
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_purchase_order",
+          "input": {
+            "po_number": "PO-1044"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 36.557,
+      "usage": {
+        "input": 8,
+        "cacheWrite": 8680,
+        "cacheRead": 81234,
+        "output": 2443
+      },
+      "cost_at_api_prices": 0.1345788
+    },
+    {
+      "id": "reorder-form-for-one-supplier",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "open_reorder_form",
+          "input": {
+            "supplier": "Ravi Rice Mills"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.736,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1844,
+        "cacheRead": 37585,
+        "output": 665
+      },
+      "cost_at_api_prices": 0.035585000000000006
+    },
+    {
+      "id": "order-from-one-supplier",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "create_purchase_order",
+          "input": {
+            "supplier": "Ravi Rice Mills",
+            "lines": [
+              {
+                "product": "Wheat Flour 10kg",
+                "quantity": 50
+              },
+              {
+                "product": "Daal Chana 1kg",
+                "quantity": 40
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 14.563,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1741,
+        "cacheRead": 37597,
+        "output": 792
+      },
+      "cost_at_api_prices": 0.037303399999999994
+    },
+    {
+      "id": "start-a-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_stock",
+          "input": {
+            "search": "tea"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "add_to_po_draft",
+          "input": {
+            "lines": [
+              {
+                "product": "TEA-BLK-950",
+                "quantity": 30
+              },
+              {
+                "product": "TEA-GRN-100",
+                "quantity": 10
+              }
+            ]
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 16.57,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1849,
+        "cacheRead": 57395,
+        "output": 629
+      },
+      "cost_at_api_prices": 0.038875
+    },
+    {
+      "id": "see-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "view_po_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.944,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1421,
+        "cacheRead": 37563,
+        "output": 457
+      },
+      "cost_at_api_prices": 0.0280366
+    },
+    {
+      "id": "take-a-line-off-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "view_po_draft",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "clear_po_draft",
+          "input": {
+            "product": "TEA-GRN-100"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.397,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1641,
+        "cacheRead": 57235,
+        "output": 380
+      },
+      "cost_at_api_prices": 0.032199000000000005
+    },
+    {
+      "id": "record-the-draft",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "submit_po_draft",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.268,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1492,
+        "cacheRead": 37566,
+        "output": 326
+      },
+      "cost_at_api_prices": 0.0259852
+    },
+    {
+      "id": "orders-still-to-come",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_purchase_orders",
+          "input": {
+            "status": "open",
+            "limit": 50
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.714,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2178,
+        "cacheRead": 37568,
+        "output": 758
+      },
+      "cost_at_api_prices": 0.0401136
+    },
+    {
+      "id": "one-order-by-number",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_purchase_order",
+          "input": {
+            "po_number": "PO-1044"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 10.613,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1478,
+        "cacheRead": 37564,
+        "output": 469
+      },
+      "cost_at_api_prices": 0.028732799999999996
+    },
+    {
+      "id": "approve-an-order",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "approve_purchase_order",
+          "input": {
+            "po_number": "PO-1044"
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 11.754,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1215,
+        "cacheRead": 37562,
+        "output": 188
+      },
+      "cost_at_api_prices": 0.0210084
+    },
+    {
+      "id": "cancel-an-order",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "cancel_purchase_order",
+          "input": {
+            "po_number": "PO-1044",
+            "reason": "Ravi Rice Mills raised its prices"
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 12.243,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1272,
+        "cacheRead": 37582,
+        "output": 247
+      },
+      "cost_at_api_prices": 0.0226484
+    },
+    {
+      "id": "add-a-product",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "save_product",
+          "input": {
+            "sku": "HONEY-500",
+            "name": "Honey 500g",
+            "category": "Spices",
+            "supplier": "Khyber Spice House",
+            "unit": "jar",
+            "unit_cost": 850,
+            "reorder_level": 20,
+            "reorder_quantity": 60
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "get_product",
+          "input": {
+            "product": "HONEY-500"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 20.285,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1564,
+        "cacheRead": 57719,
+        "output": 727
+      },
+      "cost_at_api_prices": 0.038619799999999996
+    },
+    {
+      "id": "a-supplier-delivers-slower",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "list_suppliers",
+          "input": {
+            "search": "Indus Oil"
+          },
+          "answer": "ok"
+        },
+        {
+          "name": "save_supplier",
+          "input": {
+            "name": "Indus Oil Traders",
+            "lead_time_days": 5
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "before": "called save_supplier, to put back what an earlier run of this case changed",
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 18.186,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1636,
+        "cacheRead": 57222,
+        "output": 366
+      },
+      "cost_at_api_prices": 0.031876400000000006
+    },
+    {
+      "id": "raise-the-approval-limit",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_company_settings",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "update_company_settings",
+          "input": {
+            "currency": "PKR",
+            "approval_threshold": 150000
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 16.384,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 1071,
+        "cacheRead": 57297,
+        "output": 291
+      },
+      "cost_at_api_prices": 0.025871400000000003
+    },
+    {
+      "id": "add-a-reorder-rule",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_company_playbook",
+          "input": {},
+          "answer": "ok"
+        },
+        {
+          "name": "update_company_playbook",
+          "input": {
+            "expected_version": 1,
+            "reorder_rules": [
+              "Never let rice or flour drop below two weeks of sales.",
+              "One order for each supplier in a week, not several small ones.",
+              "Do not order oil in the last week of a month: its price changes on the 1st.",
+              "Order spices early: Khyber Spice House needs a week to deliver.",
+              "Never order ghee in the last week of Ramadan."
+            ],
+            "stock_terms": [
+              "A bag of rice or flour is one sealed sack, never loose kilos.",
+              "Short means a delivery had fewer units than its delivery note says.",
+              "Written off means damaged or expired stock that was thrown away."
+            ],
+            "sign_off_steps": [
+              "The store keeper checks the suggested order against the shelf.",
+              "A manager approves every order above the limit.",
+              "The owner sees the weekly review on Saturday."
+            ]
+          },
+          "answer": "error"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 22.761,
+      "usage": {
+        "input": 6,
+        "cacheWrite": 2207,
+        "cacheRead": 57606,
+        "output": 569
+      },
+      "cost_at_api_prices": 0.0405812
+    },
+    {
+      "id": "stockroom-at-a-glance",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "show_dashboard",
+          "input": {
+            "panels": [
+              {
+                "show": "stock_totals"
+              },
+              {
+                "show": "low_stock",
+                "limit": 8
+              },
+              {
+                "show": "open_orders",
+                "limit": 8
+              }
+            ],
+            "title": "The stockroom at a glance"
+          },
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 13.649,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 2662,
+        "cacheRead": 37580,
+        "output": 753
+      },
+      "cost_at_api_prices": 0.043888
+    },
+    {
+      "id": "plan-this-month",
+      "pass": true,
+      "reasons": [],
+      "calls": [
+        {
+          "name": "get_my_plan",
+          "input": {},
+          "answer": "ok"
+        }
+      ],
+      "tries": 1,
+      "stop_reason": "end_turn",
+      "answered_by": "claude-opus-5-5",
+      "seconds": 7.615,
+      "usage": {
+        "input": 4,
+        "cacheWrite": 1462,
+        "cacheRead": 37565,
+        "output": 270
+      },
+      "cost_at_api_prices": 0.024625
+    }
+  ]
+}

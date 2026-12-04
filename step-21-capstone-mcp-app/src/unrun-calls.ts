@@ -1,17 +1,19 @@
-// Tool calls the MCP SDK answers by itself, without the tool running (step 17).
+// Tool calls the MCP SDK answers by itself, without the tool running.
 //
 // WHY. Every tool call writes one log line, from the wrapper every tool runs in
 // (tool-call.ts). But the SDK answers some calls before or after the tool:
 //   - arguments that do not fit the tool's input schema are refused before it runs;
 //   - a tool the server does not have is refused with a protocol error;
+//   - an answer to a confirmation form whose sealed state does not fit (changed, run out, or made for somebody
+//     else) is refused with a protocol error;
 //   - an answer that does not fit the tool's own output schema is replaced by an error.
-// For the first two the tool's line is never written; for the third it says
+// For the first three the tool's line is never written; for the last it says
 // "ok" while the chat app is told something went wrong. So the door reads the
 // SDK's answer (see index.ts) and writes the line itself, from what this file
 // finds in it. Only the kind is kept: the SDK's own words quote what was sent.
 
 /** Why the SDK answered a tool call by itself. */
-export type Unrun = "InvalidArguments" | "UnknownTool" | "InvalidOutput";
+export type Unrun = "InvalidArguments" | "UnknownTool" | "InvalidRequestState" | "InvalidOutput";
 
 /**
  * The one JSON-RPC message of an answer, which comes as plain JSON (the
@@ -29,7 +31,7 @@ export function messageOf(body: string): unknown {
   return data === undefined ? undefined : JSON.parse(data);
 }
 
-type Answer = { result?: { isError?: unknown; content?: { text?: unknown }[] }; error?: { code?: unknown; message?: unknown } };
+type Answer = { result?: { isError?: unknown; content?: { text?: unknown }[] }; error?: { code?: unknown; message?: unknown; data?: { reason?: unknown } } };
 
 /** Why the SDK answered this tool call by itself, or null when the tool ran and answered. */
 export function unrunCall(body: string): Unrun | null {
@@ -43,6 +45,9 @@ export function unrunCall(body: string): Unrun | null {
   }
   if (typeof answer !== "object" || answer === null) return null;
   if (answer.error?.code === -32602 && typeof answer.error.message === "string" && /^Tool .* not found$/s.test(answer.error.message)) return "UnknownTool";
+  // The SDK names the reason in the error's data: the state of a confirmation form did not pass this server's check
+  // of it (see confirmationCodec in confirmations.ts), so the tool was never asked.
+  if (answer.error?.code === -32602 && answer.error.data?.reason === "invalid_request_state") return "InvalidRequestState";
   const words = answer.result?.isError === true ? answer.result.content?.[0]?.text : undefined;
   if (typeof words !== "string") return null;
   if (words.startsWith("Input validation error:")) return "InvalidArguments";

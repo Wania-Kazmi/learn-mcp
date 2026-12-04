@@ -1,31 +1,32 @@
-// A limit on all of a person's calls (step 16).
+// A limit on all of a person's calls.
 //
-// WHY. The limit of step 11 counts only the calls that change something, 20 a
-// minute. Reading is cheap one call at a time, but not in thousands: each is
-// a database query. One person
-// (or one stolen token) sending reads in a loop would use up the Free plan's
-// daily allowances for every company. So every call to /mcp is counted too.
+// WHY. The write limit (write-limit.ts) counts only the calls that change
+// something, 20 a minute. Reading is cheap one call at a time, but not in
+// thousands: each is a database query. One person (or one stolen token)
+// sending reads in a loop would use up the Free plan's daily allowances for
+// every company. So every call to /mcp is counted too.
 //
 // HOW. Cloudflare's rate limiting binding (MCP_CALLS in wrangler.jsonc): 120
 // units a minute for each person in each company, counted at the door, after
 // the token and before the scope and the MCP server. The 120 is set there, in
-// the binding's "limit", and nowhere in the code. A call that searches by
-// meaning costs more units than one that reads a row, because it costs more.
+// the binding's "limit", and nowhere in the code. A call that adds up the
+// whole stockroom costs more units than one that reads a row, because it
+// costs more.
 //
 // WHAT IT IS NOT. The binding counts in each Cloudflare location, and its
 // counts are approximate: a burst can pass a little over the limit before the
 // counters meet. It is a brake on abuse, not an exact quota. The exact limits
-// that matter stay where they are: 20 changes a minute in the person's own
-// Durable Object, 50 reports a day per company in the database.
+// that matter stay where they are, in a Durable Object: 20 changes a minute
+// for each person, and the units of the company's plan for the month.
 
 import { env } from "cloudflare:workers";
 import { type TenantContext, tenantKey } from "./tenant";
 
-/** Calls that cost more than one unit: those that add up many rows. */
+/** Calls that cost more than one unit: those that add up the whole stockroom. */
 export const CALL_WEIGHTS: Record<string, number> = {
-  get_sales_summary: 2,
-  answer_business_question: 2,
-  // Up to four panels, each adding up as much as a summary.
+  // Every product of every supplier, with its figures.
+  open_reorder_form: 2,
+  // Up to four panels, each adding up as much as the reorder form.
   show_dashboard: 8,
 };
 

@@ -1,4 +1,4 @@
-// The limit on all of a person's calls (step 16, see src/call-limit.ts): the
+// The limit on all of a person's calls (see src/call-limit.ts): the
 // real limit, with Cloudflare's rate limiting binding as the test runtime
 // gives it. The other test files run with it out of the way (test/call-limit.ts).
 
@@ -50,7 +50,7 @@ describe("the limit on all of a person's calls", () => {
     const admin = await userWithSampleData("Call Limit Refused");
     // The same person's app that may only read, sending what it may not.
     const reader = await connect(admin.browser, { scope: "openid stockroom:read" });
-    const order = { name: "create_order", arguments: { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] } };
+    const order = { name: "create_purchase_order", arguments: { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] } };
     await startOfAFreshEnoughMinute();
     const statuses = await Promise.all(Array.from({ length: UNITS_A_MINUTE }, async () => (await mcpClient(reader.accessToken).raw("tools/call", order)).status));
     expect(statuses.filter((status) => status !== 403)).toEqual([]);
@@ -65,7 +65,7 @@ describe("the limit on all of a person's calls", () => {
     const dashboards = UNITS_A_MINUTE / UNITS_A_DASHBOARD;
     await startOfAFreshEnoughMinute();
     const statuses = await Promise.all(
-      Array.from({ length: dashboards }, async () => (await client.raw("tools/call", { name: "show_dashboard", arguments: { panels: [{ show: "totals" }] } })).status),
+      Array.from({ length: dashboards }, async () => (await client.raw("tools/call", { name: "show_dashboard", arguments: { panels: [{ show: "stock_totals" }] } })).status),
     );
     expect(statuses.filter((status) => status !== 200)).toEqual([]);
     // The dashboards used up the minute: the very next call, of any kind, waits.

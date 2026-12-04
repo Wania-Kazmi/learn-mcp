@@ -99,7 +99,7 @@ export function tenantKey(ctx: Pick<TenantContext, "orgId">, ...parts: string[])
 }
 
 /**
- * The name of a Durable Object (from step 11): one person's own state in one
+ * The name of a Durable Object: one person's own state in one
  * company, "org:<orgId>:user:<userId>", or state for the whole company,
  * "org:<orgId>". It is built from the verified ids, never from a tool's input.
  */

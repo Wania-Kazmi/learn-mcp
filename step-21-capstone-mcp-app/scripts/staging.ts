@@ -1,5 +1,5 @@
 // Reaching the staging server from a script, as a person and a chat app would
-// (step 17): sign up or sign in with an email and a password, connect an app
+//: sign up or sign in with an email and a password, connect an app
 // with the OAuth flow a chat app runs (PKCE, the consent page answered yes),
 // and call /mcp with the access token it gets.
 //
@@ -19,7 +19,7 @@ const b64url = (bytes: Buffer): string => bytes.toString("base64url");
 /**
  * The values of these keys in .dev.vars, and nothing else of the file. A key
  * the file does not have is taken from the environment, as CI passes its
- * secrets (step 18). .dev.vars holds secrets: never print what this returns.
+ * secrets. .dev.vars holds secrets: never print what this returns.
  */
 export function readDevVars(names: readonly string[], file = ".dev.vars"): Record<string, string | undefined> {
   let text = "";
@@ -50,7 +50,7 @@ export { environmentOf };
 /**
  * The address of the server a script works on, and which environment it is.
  * EVAL_SERVER_URL is for a server not in wrangler.jsonc, such as one on your
- * own computer; otherwise --env says which (step 18). A script that writes
+ * own computer; otherwise --env says which. A script that writes
  * data is never pointed at production unasked: with neither, it stops.
  */
 export function serverOf(args: readonly string[], serverUrl: string | undefined): { url: string; environment: Environment | "local" } {

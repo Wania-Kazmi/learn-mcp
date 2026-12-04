@@ -4,7 +4,7 @@
 // dates. The server turns a name into dates itself, so the model never does
 // date arithmetic and never needs to know what day it is today.
 
-// The quarters (step 19) come last, so that a message listing the names still
+// The quarters come last, so that a message listing the names still
 // starts the way it always did. They are calendar quarters (January to March,
 // April to June ...), whatever month a company's own financial year starts in.
 export const PERIODS = [
@@ -111,7 +111,7 @@ export function rangeOf(when: When, today: Date): { range: DateRange } | { probl
 }
 
 /**
- * The period just before a range, to compare it with (step 19: the
+ * The period just before a range, to compare it with (the
  * dashboard's change figures). Null when there is nothing to compare with.
  *
  *   - A complete period (last_month, last_3_months, last_quarter, last_year)

@@ -9,14 +9,14 @@ import { createRoot } from "react-dom/client";
 import { SCREENS, type ScreenName } from "../src/widget-contract";
 import { DashboardScreen } from "./screens/dashboard";
 import { MyPlanScreen } from "./screens/my-plan";
-import { OrderForm } from "./screens/order-form";
-import { OrdersTable } from "./screens/orders-table";
-import { SalesChart } from "./screens/sales-chart";
+import { PurchaseOrderScreen } from "./screens/purchase-order";
+import { ReorderFormScreen } from "./screens/reorder-form";
+import { StockTableScreen } from "./screens/stock-table";
 
 const SCREEN = {
-  "orders-table": OrdersTable,
-  "sales-chart": SalesChart,
-  "order-form": OrderForm,
+  "stock-table": StockTableScreen,
+  "reorder-form": ReorderFormScreen,
+  "purchase-order": PurchaseOrderScreen,
   dashboard: DashboardScreen,
   "my-plan": MyPlanScreen,
 } satisfies Record<ScreenName, () => unknown>;

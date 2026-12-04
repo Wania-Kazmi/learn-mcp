@@ -3,170 +3,134 @@
 // is proved in tests/tenancy/cross-tenant.test.ts.
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { changedPurchaseOrderSchema } from "../src/widget-contract";
 import { type User, memberOf, userWithSampleData } from "./companies";
+import { type Connection, newUser } from "./connect";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { sql, sqlAsServer } from "./sales-db";
 
-type Settings = { currency: string; fiscalYearStartMonth: number; salesThreshold: number; monthlySalesTarget: number | null; updatedAt: string };
-const GOOD = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+type Settings = { currency: string; approvalThreshold: number | null; updatedAt: string };
+const GOOD = { currency: "PKR", approval_threshold: 50_000 };
 
-let admin: User;
+let manager: User;
+let staff: Connection;
 
 beforeAll(async () => {
-  admin = await userWithSampleData("Settings Admin");
+  // A new company: no stock, and no settings yet.
+  manager = await newUser("Settings Manager");
+  staff = await memberOf(manager, "Settings Manager");
 });
 
 const get = async (user: { accessToken: string }) => mcpClient(user.accessToken).callTool("get_company_settings");
 const set = (user: { accessToken: string }, values: Record<string, unknown>) => mcpClient(user.accessToken).callTool("update_company_settings", values);
-const stored = (orgId: string) => sql("select currency, fiscal_year_start_month, sales_threshold::float8 as sales_threshold, updated_by from company_settings where org_id = $1", [orgId]);
+const stored = (orgId: string) => sql("select currency, approval_threshold::float8 as approval_threshold, updated_by from company_settings where org_id = $1", [orgId]);
 
 describe("a company's settings", () => {
-  it("says so when no admin has set them yet", async () => {
-    const reply = await get(admin);
-
+  it("says so when no manager has set them yet, and what that means for its orders", async () => {
+    const reply = await get(staff);
     expect(reply.result.isError).toBeFalsy();
-    expect(dataOf<{ settings: Settings | null }>(reply).settings).toBeNull();
-    expect(textOf(reply)).toContain("Your company has no settings yet");
-    expect(await stored(admin.orgId)).toEqual([]);
+    expect(reply.result.structuredContent).toEqual({ settings: null });
+    expect(textOf(reply)).toBe("Your company has no settings yet, so every purchase order waits for a manager's approval. A manager of your company can set them with update_company_settings.");
   });
 
-  it("lets an admin set them, and records who did", async () => {
-    const reply = await set(admin, GOOD);
+  it("asks the manager before a company's first settings set an approval limit, then sets them and records who did", async () => {
+    // Until a limit is set, every order waits for a manager. A limit lets smaller orders through without one, so
+    // the first one is a manager's own yes too, not something a model can set in passing.
+    const first = await mcpClient(manager.accessToken, { elicitation: true, confirm: "ask" }).callTool("update_company_settings", GOOD);
+    expect(first.result.resultType).toBe("input_required");
+    expect(first.result.inputRequests?.confirm?.params.message).toBe(
+      "This sets your company's first settings, for everybody in it: the currency from none to PKR; the amount from which a purchase order waits for a manager from none (every order waits for a manager) to 50,000. From then on, a purchase order worth 50,000 or more waits for a manager's approval; one worth less is approved at once, without anybody being asked. To go ahead, type the word change: change",
+    );
+    expect(await stored(manager.orgId)).toEqual([]);
+
+    // The test client says yes for the manager.
+    const reply = await set(manager, GOOD);
 
     expect(reply.result.isError, textOf(reply)).toBeFalsy();
-    const { settings } = dataOf<{ settings: Settings }>(reply);
-    expect(settings).toMatchObject({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50_000 });
-    expect(settings.updatedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    expect(textOf(reply)).toContain("Fiscal year starts in: July");
-    expect(textOf(reply)).toContain("more than: 50,000");
-    // The person comes from the token, never from the input.
-    expect(await stored(admin.orgId)).toEqual([{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000, updated_by: admin.userId }]);
-
-    expect(dataOf<{ settings: Settings }>(await get(admin)).settings).toEqual(settings);
+    expect(dataOf<{ settings: Settings }>(reply).settings).toMatchObject({ currency: "PKR", approvalThreshold: 50_000 });
+    expect(textOf(reply)).toContain("- Approval: a purchase order worth 50,000 or more waits for a manager's approval; one worth less is approved at once");
+    expect(await stored(manager.orgId)).toEqual([{ currency: "PKR", approval_threshold: 50_000, updated_by: manager.userId }]);
   });
 
-  it("keeps the monthly sales target when it is left out, removes it with null, and refuses one of 0 or less", async () => {
-    const admin = await userWithSampleData("Settings Target");
-    const base = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
-    expect(dataOf<{ settings: Settings }>(await set(admin, base)).settings.monthlySalesTarget).toBeNull();
-    expect(dataOf<{ settings: Settings }>(await set(admin, { ...base, monthly_sales_target: 2_500_000.5 })).settings.monthlySalesTarget).toBe(2_500_000.5);
-    // Changing the currency, with the target left out, keeps it.
-    const kept = await set(admin, { ...base, currency: "USD" });
-    expect(dataOf<{ settings: Settings }>(kept).settings).toMatchObject({ currency: "USD", monthlySalesTarget: 2_500_000.5 });
-    expect(textOf(kept)).toContain("Monthly sales target: 2,500,000.5");
-    expect(dataOf<{ settings: Settings }>(await set(admin, { ...base, monthly_sales_target: null })).settings.monthlySalesTarget).toBeNull();
-    for (const bad of [0, -5, 1.234]) {
-      const refused = await set(admin, { ...base, monthly_sales_target: bad });
-      expect(refused.result.isError, String(bad)).toBe(true);
-      expect(textOf(refused), String(bad)).toContain("monthly_sales_target must be a number above 0");
-    }
+  it("takes first settings that set no limit without asking: every order still waits for a manager", async () => {
+    const other = await newUser("Settings No Limit");
+    const reply = await mcpClient(other.accessToken, { elicitation: true, confirm: "ask" }).callTool("update_company_settings", { currency: "PKR", approval_threshold: null });
+    expect(reply.result.resultType).not.toBe("input_required");
+    expect(reply.result.isError, textOf(reply)).toBeFalsy();
+    expect(await stored(other.orgId)).toEqual([{ currency: "PKR", approval_threshold: null, updated_by: other.userId }]);
   });
 
-  it("replaces all three values at once, and doing it twice changes nothing more", async () => {
-    const first = dataOf<{ settings: Settings }>(await set(admin, { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1234.5 })).settings;
-    const second = dataOf<{ settings: Settings }>(await set(admin, { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1234.5 })).settings;
+  it("asks the manager first before it changes settings that are there, and says what changes", async () => {
+    const first = await mcpClient(manager.accessToken, { elicitation: true, confirm: "ask" }).callTool("update_company_settings", { currency: "USD", approval_threshold: null });
+    expect(first.result.resultType).toBe("input_required");
+    expect(first.result.inputRequests?.confirm?.params.message).toBe(
+      "This changes your company's settings, for everybody in it: the currency from PKR to USD; the amount from which a purchase order waits for a manager from 50,000 to none (every order waits for a manager). To go ahead, type the word change: change",
+    );
+    expect(await stored(manager.orgId)).toMatchObject([{ currency: "PKR", approval_threshold: 50_000 }]);
 
-    expect({ ...second, updatedAt: "" }).toEqual({ currency: "USD", fiscalYearStartMonth: 1, salesThreshold: 1234.5, monthlySalesTarget: null, updatedAt: "" });
-    expect({ ...first, updatedAt: "" }).toEqual({ ...second, updatedAt: "" });
-    // One row for a company, however often it is set.
-    expect(await stored(admin.orgId)).toHaveLength(1);
+    const done = await set(manager, { currency: "USD", approval_threshold: null });
+    expect(dataOf<{ settings: Settings }>(done).settings).toMatchObject({ currency: "USD", approvalThreshold: null });
+    expect(textOf(done)).toContain("- Approval: every purchase order waits for a manager's approval (no limit is set)");
+    // The same values again change nothing, and ask nobody.
+    const again = await mcpClient(manager.accessToken, { elicitation: true, confirm: "ask" }).callTool("update_company_settings", { currency: "USD", approval_threshold: null });
+    expect(again.result.resultType).not.toBe("input_required");
+    expect(again.result.isError).toBeFalsy();
+    await set(manager, GOOD);
   });
 
-  it("shows a member the settings, but does not let them change any", async () => {
-    await set(admin, GOOD);
-    const member = await memberOf(admin, "Settings Admin");
-
-    expect(dataOf<{ settings: Settings }>(await get(member)).settings).toMatchObject({ currency: "PKR", salesThreshold: 50_000 });
-
-    const reply = await set(member, { currency: "EUR", fiscal_year_start_month: 4, sales_threshold: 1 });
-    expect(reply.result.isError).toBe(true);
-    expect(textOf(reply)).toContain("Not allowed (403 Forbidden): only an admin of your company can change its settings");
-    expect(reply.result.structuredContent).toBeUndefined();
-    expect(await stored(admin.orgId)).toEqual([{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000, updated_by: admin.userId }]);
+  it("shows the staff the settings, but does not let them change any", async () => {
+    expect(dataOf<{ settings: Settings }>(await get(staff)).settings).toMatchObject({ currency: "PKR", approvalThreshold: 50_000 });
+    const refused = await set(staff, { currency: "USD", approval_threshold: 1 });
+    expect(refused.result.isError).toBe(true);
+    expect(textOf(refused)).toBe(
+      "Not allowed (403 Forbidden): only a manager of your company can change its settings, and you are one of its staff. Calling this tool again will give the same answer. A manager of your company can do it, or can make you a manager.",
+    );
+    expect(await stored(manager.orgId)).toMatchObject([{ currency: "PKR", approval_threshold: 50_000 }]);
   });
 
-  it("takes all three values, each of the right kind, and nothing else", async () => {
-    await set(admin, GOOD);
-    const bad: [values: Record<string, unknown>, says: string][] = [
-      [{}, "currency must be one of"],
-      [{ ...GOOD, currency: "pkr" }, "currency must be one of: PKR, USD, AED, SAR, GBP, EUR"],
-      [{ ...GOOD, currency: "XYZ" }, "currency must be one of"],
-      [{ ...GOOD, currency: 5 }, "currency must be one of"],
-      [{ currency: "PKR", sales_threshold: 5 }, "fiscal_year_start_month must be a whole number from 1 (January) to 12 (December)"],
-      [{ ...GOOD, fiscal_year_start_month: 0 }, "fiscal_year_start_month must be a whole number"],
-      [{ ...GOOD, fiscal_year_start_month: 13 }, "fiscal_year_start_month must be a whole number"],
-      [{ ...GOOD, fiscal_year_start_month: 7.5 }, "fiscal_year_start_month must be a whole number"],
-      [{ ...GOOD, fiscal_year_start_month: "July" }, "fiscal_year_start_month must be a whole number"],
-      [{ currency: "PKR", fiscal_year_start_month: 7 }, "sales_threshold must be a number from 0 to 1,000,000,000"],
-      [{ ...GOOD, sales_threshold: -1 }, "sales_threshold must be a number from 0"],
-      [{ ...GOOD, sales_threshold: 1_000_000_000.01 }, "sales_threshold must be a number from 0"],
-      [{ ...GOOD, sales_threshold: 10.001 }, "at most two decimals"],
-      [{ ...GOOD, sales_threshold: "50000" }, "sales_threshold must be a number from 0"],
-      [{ ...GOOD, sales_threshold: Number.NaN }, "sales_threshold must be a number from 0"],
-      [{ ...GOOD, updated_by: "somebody-else" }, "does not take: updated_by"],
-      [{ ...GOOD, org_id: "another-company" }, "does not take: org_id"],
+  it("takes a currency and a limit of the right kind, and nothing else", async () => {
+    const bad: [Record<string, unknown>, string][] = [
+      [{ ...GOOD, currency: "rupees" }, "currency must be one of: PKR, USD, AED, SAR, GBP, EUR."],
+      [{ ...GOOD, approval_threshold: 0 }, "approval_threshold must be a number above 0"],
+      [{ ...GOOD, approval_threshold: -5 }, "approval_threshold must be a number above 0"],
+      [{ ...GOOD, approval_threshold: 10.005 }, "with at most two decimals"],
+      [{ ...GOOD, approval_threshold: 2_000_000_000 }, "up to 1,000,000,000"],
+      [{ ...GOOD, approval_threshold: "a lot" }, "approval_threshold must be a number"],
+      [{ currency: "PKR" }, "approval_threshold must be a number"],
+      [{ ...GOOD, org_id: "somebody-else" }, "update_company_settings does not take: org_id."],
+      [{ ...GOOD, sales_threshold: 5 }, "update_company_settings does not take: sales_threshold."],
     ];
-
-    for (const [values, says] of bad) {
-      const reply = await set(admin, values);
+    for (const [values, words] of bad) {
+      const reply = await set(manager, values);
       expect(reply.result.isError, JSON.stringify(values)).toBe(true);
-      expect(textOf(reply), JSON.stringify(values)).toContain(says);
+      expect(textOf(reply), JSON.stringify(values)).toContain(words);
     }
-    // Nothing was changed by any of them.
-    expect(await stored(admin.orgId)).toEqual([{ currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000, updated_by: admin.userId }]);
-  });
-
-  it("accepts the edges: zero, the highest amount, two decimals, every month and every currency", async () => {
-    for (const [values, threshold] of [
-      [{ ...GOOD, sales_threshold: 0 }, 0],
-      [{ ...GOOD, sales_threshold: 1_000_000_000 }, 1_000_000_000],
-      [{ ...GOOD, sales_threshold: 0.01 }, 0.01],
-      // 0.1 + 0.2 is 0.30000000000000004 in a computer. It is still thirty paisa.
-      [{ ...GOOD, sales_threshold: 0.1 + 0.2 }, 0.3],
-      [{ ...GOOD, sales_threshold: 19.99, fiscal_year_start_month: 12, currency: "EUR" }, 19.99],
-      [{ ...GOOD, sales_threshold: 5, fiscal_year_start_month: 1, currency: "AED" }, 5],
-    ] as const) {
-      const reply = await set(admin, values);
-      expect(reply.result.isError, textOf(reply)).toBeFalsy();
-      expect(dataOf<{ settings: Settings }>(reply).settings.salesThreshold).toBe(threshold);
-      expect(Number((await stored(admin.orgId))[0]?.sales_threshold)).toBe(threshold);
+    expect(await stored(manager.orgId)).toMatchObject([{ currency: "PKR", approval_threshold: 50_000 }]);
+    // The edges are fine: two decimals, the highest amount, every currency.
+    for (const values of [{ currency: "AED", approval_threshold: 0.01 }, { currency: "EUR", approval_threshold: 1_000_000_000 }, { currency: "GBP", approval_threshold: 99.99 }]) {
+      expect((await set(manager, values)).result.isError, JSON.stringify(values)).toBeFalsy();
     }
   });
 
-  it("decides a large sale on the settings as they are now: a change counts from the very next order", async () => {
-    const order = async () =>
-      dataOf<{ order: { total: number; largeSale: boolean; salesThreshold: number } }>(
-        await mcpClient(admin.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] }),
-      ).order;
+  it("decides on the settings as they are now: a new limit counts from the very next order", async () => {
+    const shop = await userWithSampleData("Settings Shop");
+    const order = async () => changedPurchaseOrderSchema.parse((await mcpClient(shop.accessToken).callTool("create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 10 }] })).result.structuredContent).order;
 
-    await set(admin, { ...GOOD, sales_threshold: 1_000_000 });
-    expect(await order()).toMatchObject({ total: 3150, largeSale: false, salesThreshold: 1_000_000 });
-    // Nothing is remembered between two calls: the threshold is read in the order's own transaction.
-    await set(admin, { ...GOOD, sales_threshold: 0 });
-    expect(await order()).toMatchObject({ total: 3150, largeSale: true, salesThreshold: 0 });
-  });
-
-  it("says when an order is a large sale, and only then", async () => {
-    await set(admin, { ...GOOD, sales_threshold: 3150 });
-    const order = async (quantity: number) => mcpClient(admin.accessToken).callTool("create_order", { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity }] });
-
-    // Exactly the threshold is not more than the threshold.
-    const exactly = await order(1);
-    expect(dataOf<{ order: { largeSale: boolean } }>(exactly).order.largeSale).toBe(false);
-    expect(textOf(exactly)).not.toContain("large sale");
-
-    const over = await order(2);
-    expect(dataOf<{ order: { largeSale: boolean } }>(over).order.largeSale).toBe(true);
-    expect(textOf(over)).toContain("This is a large sale for your company: it is over the threshold of 3,150 in its settings.");
+    // 10 bags at 1,150 are worth 11,500: under the sample's limit of 100,000.
+    expect(await order()).toMatchObject({ worth: 11_500, status: "ordered", approval: { kind: "under_limit", limit: 100_000 } });
+    // Nothing is remembered between two calls: the limit is read in the order's own transaction.
+    await set(shop, { currency: "PKR", approval_threshold: 11_500 });
+    expect(await order()).toMatchObject({ worth: 11_500, status: "waiting", approval: null });
+    await set(shop, { currency: "PKR", approval_threshold: 11_500.01 });
+    expect(await order()).toMatchObject({ status: "ordered", approval: { kind: "under_limit", limit: 11_500.01 } });
   });
 
   it("is a table the server's user may read and write for its own company, and never delete from", async () => {
-    await set(admin, GOOD);
-    await expect(sqlAsServer(admin.orgId, "delete from company_settings where org_id = $1", [admin.orgId])).rejects.toThrow(/permission denied/);
-    await expect(sqlAsServer(admin.orgId, "truncate company_settings")).rejects.toThrow(/permission denied/);
+    await set(manager, GOOD);
+    await expect(sqlAsServer(manager.orgId, "delete from company_settings where org_id = $1", [manager.orgId])).rejects.toThrow(/permission denied/);
+    await expect(sqlAsServer(manager.orgId, "truncate company_settings")).rejects.toThrow(/permission denied/);
     // The database itself refuses what the tool's checks refuse.
-    await expect(sqlAsServer(admin.orgId, "update company_settings set fiscal_year_start_month = 13 where org_id = $1", [admin.orgId])).rejects.toThrow(/check constraint/);
-    await expect(sqlAsServer(admin.orgId, "update company_settings set sales_threshold = -1 where org_id = $1", [admin.orgId])).rejects.toThrow(/check constraint/);
-    await expect(sqlAsServer(admin.orgId, "update company_settings set currency = 'rupees' where org_id = $1", [admin.orgId])).rejects.toThrow(/check constraint/);
+    await expect(sqlAsServer(manager.orgId, "update company_settings set approval_threshold = 0 where org_id = $1", [manager.orgId])).rejects.toThrow(/check constraint/);
+    await expect(sqlAsServer(manager.orgId, "update company_settings set currency = 'rupees' where org_id = $1", [manager.orgId])).rejects.toThrow(/check constraint/);
   });
 });

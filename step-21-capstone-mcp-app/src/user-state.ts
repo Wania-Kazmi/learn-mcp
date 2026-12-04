@@ -10,11 +10,11 @@
 // between two requests (see index.ts), and the next request may be answered
 // by another copy of it. Two kinds of state do not fit anywhere else:
 //
-//   A draft order      a user builds it over several messages. It is not an
-//                      order yet, so it does not belong in the sales
-//                      database. It must be exactly what the user last made
-//                      it, which Workers KV cannot promise: KV may be a
-//                      minute behind.
+//   A draft order      a buyer builds a purchase order over several
+//                      messages. It is not an order yet, so it does not
+//                      belong in the database. It must be exactly what the
+//                      buyer last made it, which Workers KV cannot promise:
+//                      KV may be a minute behind.
 //   A count of calls   "at most 20 calls that change something a minute".
 //                      Two calls that arrive together must not both read 19.
 //
@@ -26,20 +26,20 @@
 //
 // WHAT IT KEEPS, and for how long:
 //
-//   draft       the draft order, until a day after its last change
+//   draft       the draft purchase order, until a day after its last change
 //   writes      the times of the calls that changed something, for a minute
 //   lastOrder   the number of the last order this person submitted, for a day
 //   confirmed:  the confirmations this person has used, until each would have
-//               run out anyway (step 16)
+//               run out anyway
 //
-// THE COMPANY'S OWN OBJECT (step 20). The same class also runs one object
+// THE COMPANY'S OWN OBJECT. The same class also runs one object
 // for the whole company, named "org:<orgId>": it counts the units of the
 // company's plan for the month (see plan-check.ts), one call at a time, so
 // calls that arrive together cannot pass the limit. Its methods check that it
 // is the company's object, and the person's methods that it is the person's.
 //
 // ONE TRY AT A TIME. Recording a draft takes a few seconds, and a chat app
-// can send submit_draft twice: a double press, a retry while the first call
+// can send submit_po_draft twice: a double press, a retry while the first call
 // is slow, or the same person in two chat apps, who share this one object.
 // So the object lets one try run at a time. A second call while one is under
 // way is told so, and does nothing. Without that, a second try that failed
@@ -73,7 +73,7 @@ export const WRITES_A_MINUTE = 20;
 export const MINUTE_MS = 60_000;
 /** A draft is kept for a day after its last change. */
 export const DRAFT_KEPT_MS = 24 * 60 * 60 * 1000;
-/** The most products a draft may hold: as many as one order (see create_order). */
+/** The most products a draft may hold: as many as one order (see create_purchase_order). */
 export const MOST_DRAFT_LINES = 50;
 /**
  * How long one try to record a draft may take before it is taken to have
@@ -87,10 +87,10 @@ export const TRY_GIVEN_UP_MS = 2 * MINUTE_MS;
 /** The verified person a call is made for. It must be the person the object belongs to. */
 export type Caller = { orgId: string; userId: string };
 
-/** The storage keys of used confirmations (step 16): "confirmed:" and the confirmation's random id. */
+/** The storage keys of used confirmations: "confirmed:" and the confirmation's random id. */
 const CONFIRMED = "confirmed:";
 
-/** The storage keys of the company's units (step 20), in the company's object: "units:" and the month, "units:2026-12". */
+/** The storage keys of the company's units, in the company's object: "units:" and the month, "units:2026-12". */
 const UNITS = "units:";
 
 /** What spending units came to: spent or not, and how many of the month's are used now. */
@@ -107,11 +107,14 @@ function monthBefore(month: string): string {
   return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, "0")}`;
 }
 
-export type DraftCustomer = { name: string; email: string; city: string };
-export type DraftLine = { product: string; quantity: number };
+/** The supplier a draft is for. A draft holds one supplier's products, as an order does. */
+export type DraftSupplier = { name: string };
+/** A product on a draft, by its code, with the name and the unit it had when it was put there. */
+export type DraftLine = { sku: string; name: string; unit: string; quantity: number };
 
 export type Draft = {
-  customer: DraftCustomer | null;
+  /** The supplier of the first products that were put on it. Every other product must be this supplier's too. */
+  supplier: DraftSupplier;
   lines: DraftLine[];
   /**
    * "open" while it is being built. "submitting" from the moment it is sent
@@ -124,13 +127,13 @@ export type Draft = {
   /**
    * A random id, made when the draft is started. The order that is recorded
    * from this draft stores it, and the database lets a company have one
-   * order for each key (see migration 0016). So however often submitting is
-   * tried, one draft becomes one order.
+   * order for each key (see db/migrations/0002_inventory.sql). So however
+   * often submitting is tried, one draft becomes one order.
    */
   key: string;
   /** The day of the order. It is fixed when the draft is sent to be recorded. */
   orderedOn: string | null;
-  /** A short note a person wrote for the order (step 16): data, never instructions. */
+  /** A short note a person wrote for the order: data, never instructions. */
   note?: string;
   /** When the draft was last changed, in milliseconds since 1970. */
   updatedAt: number;
@@ -149,14 +152,14 @@ export type WriteAllowance =
 export type DraftRefusal =
   /** It was sent to be recorded, and the server does not know yet how that ended. */
   | "being-submitted"
-  /** It changed after the person confirmed clearing it (step 16): what they agreed to is not what is there. */
+  /** It changed after the person confirmed clearing it: what they agreed to is not what is there. */
   | "changed-meanwhile"
   /** It would hold more products than one order may. */
   | "full"
+  /** The products are another supplier's than the draft's. */
+  | "other-supplier"
   /** The product to take off is not on it. */
   | "not-on-it"
-  /** The name, without its capitals, fits two products on it. */
-  | "which-one"
   /** There is no draft. */
   | "nothing-there";
 
@@ -166,8 +169,8 @@ export type DraftAnswer = { changed: true; draft: Draft | null } | { changed: fa
 /** The answer to "start a try to record the draft". */
 export type SubmitStart =
   /** The try may go ahead. `attempt` is its id, and `draft` is what it must record. */
-  | { ready: true; attempt: string; draft: Draft & { customer: DraftCustomer; orderedOn: string } }
-  | { ready: false; why: "no-draft" | "no-customer" | "no-lines"; draft: Draft | null; lastOrder: LastOrder | null }
+  | { ready: true; attempt: string; draft: Draft & { orderedOn: string } }
+  | { ready: false; why: "no-draft" | "no-lines"; draft: Draft | null; lastOrder: LastOrder | null }
   /** Another try is under way, and started this many seconds ago. */
   | { ready: false; why: "under-way"; secondsAgo: number; draft: Draft; lastOrder: LastOrder | null };
 
@@ -269,26 +272,32 @@ export class UserState extends DurableObject<Env> {
   }
 
   /**
-   * Puts a customer, products, or both on the draft, and starts the draft
-   * when there is none. A product that is on it already gets the new
-   * quantity: the quantities are not added up. So sending the same thing
-   * twice, as an app may do when an answer was slow, changes nothing the
-   * second time. The whole change is made, or none of it.
+   * Puts products on the draft, and starts the draft when there is none. A
+   * product that is on it already gets the new quantity: the quantities are
+   * not added up. So sending the same thing twice, as an app may do when an
+   * answer was slow, changes nothing the second time. The whole change is
+   * made, or none of it.
+   *
+   * A draft is for one supplier: the supplier of the first products put on
+   * it. Products of another supplier are refused, here, in the same step as
+   * the change, so that two chat apps cannot mix two suppliers on one draft.
    */
-  async putOnDraft(caller: Caller, change: { customer?: DraftCustomer; lines?: DraftLine[]; note?: string }): Promise<DraftAnswer> {
+  async putOnDraft(caller: Caller, change: { supplier?: DraftSupplier; lines?: DraftLine[]; note?: string }): Promise<DraftAnswer> {
     this.#mustBelongTo(caller);
     const now = Date.now();
     const before = this.ctx.storage.kv.get<Draft>("draft") ?? null;
     if (before?.state === "submitting") return { changed: false, why: "being-submitted", draft: before };
+    // A note alone needs a draft to be a note on.
+    if (!before && !change.supplier) return { changed: false, why: "nothing-there", draft: null };
+    if (before && change.supplier && change.supplier.name !== before.supplier.name) return { changed: false, why: "other-supplier", draft: before };
 
     const draft: Draft = before
       ? { ...before, lines: [...before.lines] }
-      : { customer: null, lines: [], state: "open", attempt: null, key: crypto.randomUUID(), orderedOn: null, updatedAt: now };
-    if (change.customer) draft.customer = change.customer;
+      : { supplier: change.supplier ?? { name: "" }, lines: [], state: "open", attempt: null, key: crypto.randomUUID(), orderedOn: null, updatedAt: now };
     if (change.note !== undefined) draft.note = change.note;
     for (const line of change.lines ?? []) {
-      // Lines are kept apart by the product's own name, as the catalogue writes it.
-      const place = draft.lines.findIndex((existing) => existing.product === line.product);
+      // Lines are kept apart by the product's own code.
+      const place = draft.lines.findIndex((existing) => existing.sku === line.sku);
       if (place >= 0) draft.lines[place] = line;
       else draft.lines.push(line);
     }
@@ -301,33 +310,29 @@ export class UserState extends DurableObject<Env> {
   }
 
   /**
-   * Takes one product off the draft, or the whole draft when no product is
-   * named.
-   *
-   * A product is found by its own name first. Capitals are ignored only when
-   * that leaves exactly one line: two products can differ only in capitals,
-   * and taking off the wrong one, or both, is worse than asking.
+   * Takes one product off the draft, by its code or its name, or the whole
+   * draft when no product is named. A draft whose last product is taken off
+   * is gone: the next one may be for another supplier.
    */
   async takeOffDraft(caller: Caller, product: string | null, onlyIfUpdatedAt?: number): Promise<DraftAnswer> {
     this.#mustBelongTo(caller);
     const draft = this.ctx.storage.kv.get<Draft>("draft");
     if (!draft) return { changed: false, why: "nothing-there", draft: null };
     if (draft.state === "submitting") return { changed: false, why: "being-submitted", draft };
-    // The draft the person confirmed clearing (step 16): one that changed since is left as it is, in the same step
-    // as the check, so that nothing can come in between.
+    // The draft the person confirmed clearing: one that changed since is left as it is, in the same step as the
+    // check, so that nothing can come in between.
     if (onlyIfUpdatedAt !== undefined && draft.updatedAt !== onlyIfUpdatedAt) return { changed: false, why: "changed-meanwhile", draft };
 
-    if (product === null) {
+    if (product !== null) {
+      const line = draft.lines.find((one) => one.sku === product.toUpperCase() || one.name.toLowerCase() === product.toLowerCase());
+      if (!line) return { changed: false, why: "not-on-it", draft };
+      draft.lines = draft.lines.filter((other) => other !== line);
+    }
+    if (product === null || draft.lines.length === 0) {
       this.ctx.storage.kv.delete("draft");
       await this.#wakeMeWhenSomethingCanGo();
       return { changed: true, draft: null };
     }
-    const exact = draft.lines.filter((line) => line.product === product);
-    const loose = draft.lines.filter((line) => line.product.toLowerCase() === product.toLowerCase());
-    const line = exact.length === 1 ? exact[0] : loose.length === 1 ? loose[0] : undefined;
-    if (!line) return { changed: false, why: loose.length > 1 ? "which-one" : "not-on-it", draft };
-
-    draft.lines = draft.lines.filter((other) => other !== line);
     draft.updatedAt = Date.now();
     this.ctx.storage.kv.put("draft", draft);
     await this.#wakeMeWhenSomethingCanGo();
@@ -353,7 +358,6 @@ export class UserState extends DurableObject<Env> {
     if (!draft) return { ready: false, why: "no-draft", draft: null, lastOrder };
     const seconds = secondsUnderWay(draft, now);
     if (seconds !== null) return { ready: false, why: "under-way", secondsAgo: seconds, draft, lastOrder };
-    if (!draft.customer) return { ready: false, why: "no-customer", draft, lastOrder };
     if (draft.lines.length === 0) return { ready: false, why: "no-lines", draft, lastOrder };
 
     if (draft.state === "open") draft.orderedOn = orderedOn;
@@ -362,7 +366,7 @@ export class UserState extends DurableObject<Env> {
     draft.updatedAt = now;
     this.ctx.storage.kv.put("draft", draft);
     await this.#wakeMeWhenSomethingCanGo();
-    return { ready: true, attempt: draft.attempt.id, draft: { ...draft, customer: draft.customer, orderedOn: draft.orderedOn ?? orderedOn } };
+    return { ready: true, attempt: draft.attempt.id, draft: { ...draft, orderedOn: draft.orderedOn ?? orderedOn } };
   }
 
   /**
@@ -428,11 +432,11 @@ export class UserState extends DurableObject<Env> {
   }
 
   // -------------------------------------------------------------------------
-  // Confirmations that were used (step 16)
+  // Confirmations that were used
   // -------------------------------------------------------------------------
 
   /**
-   * Notes that a confirmation of a destructive tool was used (step 16, see
+   * Notes that a confirmation of a destructive tool was used (see
    * confirmations.ts), so that it works once. True when it had been used
    * before. The note is kept until the confirmation would have expired anyway.
    */
@@ -447,7 +451,7 @@ export class UserState extends DurableObject<Env> {
   }
 
   // -------------------------------------------------------------------------
-  // The company's units of the month (step 20, see plan-check.ts)
+  // The company's units of the month (see plan-check.ts)
   // -------------------------------------------------------------------------
 
   /**
@@ -516,7 +520,7 @@ export class UserState extends DurableObject<Env> {
       draft ? draft.updatedAt + DRAFT_KEPT_MS : null,
       newestWrite === undefined ? null : newestWrite + MINUTE_MS,
       lastOrder ? lastOrder.at + DRAFT_KEPT_MS : null,
-      // A used confirmation is remembered until it would have expired anyway (step 16).
+      // A used confirmation is remembered until it would have expired anyway.
       ...[...this.ctx.storage.kv.list<number>({ prefix: CONFIRMED })].map(([, until]) => until),
     ].filter((time) => time !== null);
 
@@ -557,7 +561,7 @@ export class UserState extends DurableObject<Env> {
     const lastOrder = this.ctx.storage.kv.get<LastOrder>("lastOrder");
     if (lastOrder && lastOrder.at + DRAFT_KEPT_MS <= now) this.ctx.storage.kv.delete("lastOrder");
 
-    // Used confirmations that would have expired by now (step 16).
+    // Used confirmations that would have expired by now.
     for (const [key, until] of [...this.ctx.storage.kv.list<number>({ prefix: CONFIRMED })]) if (until <= now) this.ctx.storage.kv.delete(key);
 
     await this.#wakeMeWhenSomethingCanGo();

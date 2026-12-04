@@ -1,4 +1,4 @@
-// Confirmations (step 16): a tool that removes, replaces or publishes
+// Confirmations: a tool that removes, replaces or publishes
 // something asks the person before it acts.
 //
 // WHY. The model calls tools, and the model can be wrong, or misled by text
@@ -153,8 +153,8 @@ export function canShowAForm(ctx: ServerContext | undefined): boolean {
 }
 
 /**
- * Whether the chat app said, on this request, that it can open a link for the person (MCP elicitation, URL mode,
- * step 20): its elicitation capability must name "url". An empty capability means form mode only.
+ * Whether the chat app said, on this request, that it can open a link for the person (MCP elicitation, URL
+ * mode): its elicitation capability must name "url". An empty capability means form mode only.
  */
 export function canOpenALink(ctx: ServerContext | undefined): boolean {
   const envelope = ctx?.mcpReq.envelope as Record<string, unknown> | undefined;

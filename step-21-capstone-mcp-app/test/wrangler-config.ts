@@ -1,4 +1,4 @@
-// wrangler.jsonc, read as an object, for tests (step 18). The file is JSON
+// wrangler.jsonc, read as an object, for tests. The file is JSON
 // with comments; this takes the comments out, and any comma before a closing
 // bracket, and parses what is left. Text inside quotes is left as it is, so a
 // "//" in an address is not taken for a comment.

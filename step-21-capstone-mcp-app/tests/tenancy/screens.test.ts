@@ -1,223 +1,142 @@
-// The screens, across companies: can a screen of one company ever show, or
-// change, anything of another?
+// What each screen is sent, and what it may send back, across two companies.
 //
-// A screen is a page in the user's browser. Nothing it holds can be trusted
-// by the server, and nothing here relies on it: the page holds no data, and
-// everything a screen asks for is an ordinary tool call, made by the chat app
-// with the signed-in user's own token and checked at the same front door.
+// A screen has no token and no say in whose data it gets. It draws the result
+// of a tool call that the chat app made with the signed-in person's own
+// token, and when it asks for a call itself, the chat app makes that call the
+// same way. So the questions here are about those calls: is what a screen is
+// handed its own company's alone, are the things it offers the caller's own
+// rights, and is what a screen sends checked again by the tool?
 //
-// Two companies in the same tables: Alpha and Bravo. Each test acts as a
-// screen of one of them would, and tries to reach the other.
+// How each screen draws what it is sent is in widgets/*.test.tsx. That a
+// screen's page holds nothing of anybody's is in cross-tenant.test.ts.
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { type OrderFormData, type OrdersPage, orderFormSchema, ordersPageSchema, recordedOrderSchema, salesSummarySchema } from "../../src/widget-contract";
-import { screenUri } from "../../src/widgets";
+import { memberOf } from "../../test/companies";
+import type { Connection } from "../../test/connect";
 import { dataOf, mcpClient, textOf } from "../../test/mcp";
-import { opened, sql, withoutRowLevelSecurity } from "../../test/sales-db";
-import { read } from "../../widgets/answers";
-import { askAgain } from "../../widgets/chart";
-import { type Draft, problemsOf, toRecord } from "../../widgets/draft";
-import { ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, type User, alphaAndBravo } from "./two-companies";
+import { DISTRIBUTOR } from "../../test/sample";
+import { sql } from "../../test/sales-db";
+import { ALPHA_ONLY, ALPHA_OWN, ALPHA_VALUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_VALUE, type User, alphaAndBravo } from "./two-companies";
+
+type Who = { accessToken: string };
+const call = (who: Who, tool: string, args: Record<string, unknown> = {}) => mcpClient(who.accessToken).callTool(tool, args);
 
 let alpha: User;
 let bravo: User;
+/** One of Alpha's staff: not a manager. */
+let staff: Connection;
 
 beforeAll(async () => {
   ({ alpha, bravo } = await alphaAndBravo());
+  staff = await memberOf(alpha, "Alpha Admin");
 });
 
-const call = (user: User, tool: string, input: Record<string, unknown> = {}) => mcpClient(user.accessToken).callTool(tool, input);
-/** The order form's data, as the form of that user's company is handed it. */
-const formOf = async (user: User, input: Record<string, unknown> = {}): Promise<OrderFormData> => {
-  const arrived = read((await call(user, "open_order_form", input)).result, orderFormSchema);
-  if (arrived.kind !== "data") throw new Error(`The form of ${user.email} has no data: ${JSON.stringify(arrived)}`);
-  return arrived.data;
-};
+describe("the stock table", () => {
+  type Page = { products: { sku: string; name: string; supplier: string }[]; nextCursor: string | null; matching: { products: number; value: number }; currency: string | null };
 
-describe("what a screen is handed", () => {
-  it("the order form: each company's own customers and products, and nobody else's", async () => {
-    const [forAlpha, forBravo] = [await formOf(alpha), await formOf(bravo)];
-
-    // Each has the sample catalogue and the one customer and product that only it has.
-    expect(forAlpha.customers.map((customer) => customer.name)).toContain(ALPHA_OWN.customer);
-    expect(forAlpha.products.map((product) => product.name)).toContain(ALPHA_OWN.product);
-    expect(forBravo.customers.map((customer) => customer.name)).toContain(`${BRAVO_OWN.customer}`);
-    expect(forBravo.products.map((product) => product.name)).toContain(BRAVO_OWN.product);
-    expect(forAlpha.customers).toHaveLength(13);
-    expect(forBravo.products).toHaveLength(16);
-
-    expect(JSON.stringify(forAlpha)).not.toMatch(BRAVO_ONLY);
-    expect(JSON.stringify(forBravo)).not.toMatch(ALPHA_ONLY);
-    // Every name on Bravo's form carries Bravo's mark, except the one that is only Bravo's.
-    for (const customer of forBravo.customers) expect(customer.name === BRAVO_OWN.customer || customer.name.endsWith("(bravo)"), customer.name).toBe(true);
-  });
-
-  it("the order form's own queries keep to the caller's company, with row-level security out of the way", async () => {
-    // The same tables hold Bravo's rows. As the owner, the database hides nothing, so only the queries' own
-    // "where org_id = $1" keeps them off Alpha's form.
-    const form = await withoutRowLevelSecurity(() => formOf(alpha));
-
-    expect(form.customers).toHaveLength(13);
-    expect(form.products).toHaveLength(16);
-    // A join that forgot the company would list a product once for each company's category of that id.
-    expect(new Set(form.products.map((product) => product.name)).size).toBe(16);
-    expect(JSON.stringify(form)).not.toMatch(BRAVO_ONLY);
-    // By a part of a name, too.
-    const some = await withoutRowLevelSecurity(() => formOf(alpha, { customer: "Traders" }));
-    expect(some.customers.map((customer) => customer.name).sort()).toEqual(["Lahore Traders", ALPHA_OWN.customer].sort());
-  });
-
-  it("the order form opened for a customer of the other company: no such customer", async () => {
-    for (const [user, theirs] of [[alpha, BRAVO_OWN.customer], [bravo, ALPHA_OWN.customer]] as const) {
-      const reply = await call(user, "open_order_form", { customer: theirs });
-      expect(dataOf<OrderFormData>(reply)).toMatchObject({ customers: [], customer: null });
-      // The same words as for a name nobody has: the reply does not say that somebody else has it.
-      expect(textOf(reply)).toBe(`Your company has no customer whose name contains "${theirs}". Call open_order_form without a customer to offer all of them.`);
-    }
-  });
-
-  it("the table and the chart: each company's own figures", async () => {
-    const figures = async (user: User) => {
-      const table = read((await call(user, "list_orders", { limit: 50 })).result, ordersPageSchema);
-      const chart = read((await call(user, "get_sales_summary", { group_by: "customer", limit: 50 })).result, salesSummarySchema);
-      if (table.kind !== "data" || chart.kind !== "data") throw new Error("a screen was handed no data");
-      return { table: table.data, chart: chart.data };
-    };
-    const [forAlpha, forBravo] = [await figures(alpha), await figures(bravo)];
-
-    expect(forAlpha.table.matching.revenue).toBe(ALPHA_REVENUE);
-    expect(forAlpha.chart.totals.revenue).toBe(ALPHA_REVENUE);
-    expect(forBravo.table.matching.revenue).toBe(BRAVO_REVENUE);
-    expect(forBravo.chart.totals.revenue).toBe(BRAVO_REVENUE);
-    expect(JSON.stringify(forAlpha)).not.toMatch(BRAVO_ONLY);
-    expect(JSON.stringify(forBravo)).not.toMatch(ALPHA_ONLY);
-  });
-
-  it("each call of a screen opens one connection, for one transaction", async () => {
-    const start = opened.length;
-    await call(bravo, "open_order_form");
-    await call(bravo, "list_orders", { limit: 5 });
-    await call(bravo, "get_sales_summary", { group_by: "month" });
-
-    expect(opened.slice(start)).toHaveLength(3);
-  });
-});
-
-describe("what a screen sends back", () => {
-  it("a cursor from the other company's table is refused", async () => {
-    const theirs = dataOf<OrdersPage>(await call(bravo, "list_orders", { limit: 5 }));
-    expect(theirs.nextCursor).toBeTruthy();
-
-    // Alpha's table sends Bravo's cursor, as a changed page could.
-    const arrived = read((await call(alpha, "list_orders", { cursor: theirs.nextCursor })).result, ordersPageSchema);
-    expect(arrived).toEqual({
-      kind: "problem",
-      why: "refused",
-      message: "cursor is not one this server gave you for this company. Call list_orders again without a cursor to start from the newest order.",
-    });
-  });
-
-  it("an order for the other company's customer or product is not recorded", async () => {
-    const counts = async () => [
-      await sql("select count(*)::int as n from orders where org_id = $1", [alpha.orgId]),
-      await sql("select count(*)::int as n from orders where org_id = $1", [bravo.orgId]),
-    ];
-    const before = await counts();
-    const theirs = await formOf(bravo);
-
-    // Alpha's form is made to send what only Bravo's form could offer.
-    const theirCustomer = await call(alpha, "create_order", { customer: BRAVO_OWN.customer, items: [{ product: "Cooking Oil 5L", quantity: 1 }] });
-    expect(theirCustomer.result.isError).toBe(true);
-    expect(textOf(theirCustomer)).toContain("Nothing was recorded");
-    const theirProduct = await call(alpha, "create_order", { customer: ALPHA_OWN.customer, items: [{ product: BRAVO_OWN.product, quantity: 1 }] });
-    expect(theirProduct.result.isError).toBe(true);
-    expect(textOf(theirProduct)).toContain("Nothing was recorded");
-    // Even a name that is on both forms, as Bravo's form spells it, is not Alpha's.
-    const marked = theirs.customers.find((customer) => customer.name.endsWith("(bravo)"))?.name ?? "";
-    expect((await call(alpha, "create_order", { customer: marked, items: [{ product: "Cooking Oil 5L", quantity: 1 }] })).result.isError).toBe(true);
-
-    // A refusal repeats the name that was sent. Apart from that echo, nothing of Bravo's is in it.
-    for (const reply of [theirCustomer, theirProduct]) {
-      const withoutTheEcho = JSON.stringify(reply.result).split(BRAVO_OWN.customer).join("").split(BRAVO_OWN.product).join("");
-      expect(withoutTheEcho).not.toMatch(BRAVO_ONLY);
-    }
-    expect(await counts()).toEqual(before);
-  });
-
-  it("an order from the form is recorded in the caller's company, at the caller's prices", async () => {
-    const ordersOf = (orgId: string) => sql("select count(*)::int as n from orders where org_id = $1", [orgId]);
-    for (const [user, own, other] of [[alpha, ALPHA_OWN, bravo], [bravo, BRAVO_OWN, alpha]] as const) {
-      const othersBefore = await ordersOf(other.orgId);
-      const form = await formOf(user);
-      // The form names a customer by email, which it was given with the caller's own customers.
-      const email = form.customers.find((customer) => customer.name === own.customer)?.email ?? "";
-      const draft: Draft = { customer: email, orderedOn: form.orderedOn.today, lines: [{ product: own.product, quantity: "2" }] };
-      expect(problemsOf(draft, form)).toEqual([]);
-
-      const recorded = read((await call(user, "create_order", toRecord(draft))).result, recordedOrderSchema);
-      expect(recorded.kind).toBe("data");
-      if (recorded.kind !== "data") continue;
-      const { order } = recorded.data;
-      // The price is the one in the caller's own catalogue. The form sent none.
-      expect(order.lines).toEqual([{ product: own.product, quantity: 2, unit_price: 5000, line_total: 10_000 }]);
-
-      // It is in the caller's company, and the other company has not gained an order. (The number alone says
-      // nothing: order numbers are counted in each company on its own, so two companies can have the same one.)
-      const here = "select count(*)::int as n from orders where org_id = $1 and order_no = $2";
-      expect(await sql(here, [user.orgId, order.order_no])).toEqual([{ n: 1 }]);
-      expect(await ordersOf(other.orgId)).toEqual(othersBefore);
-
-      // Clean up: the other suites count each company's orders.
-      await sql("delete from order_items where org_id = $1 and order_id in (select order_id from orders where org_id = $1 and order_no = $2)", [user.orgId, order.order_no]);
-      await sql("delete from orders where org_id = $1 and order_no = $2", [user.orgId, order.order_no]);
-    }
-  });
-
-  it("another split of the chart is the caller's own figures again", async () => {
-    const first = read((await call(alpha, "get_sales_summary", { group_by: "month", period: "this_year" })).result, salesSummarySchema);
-    if (first.kind !== "data") throw new Error("no chart");
-
-    for (const user of [alpha, bravo]) {
-      // The same request, whoever's screen sends it: the answer is the sender's own.
-      const again = read((await call(user, "get_sales_summary", askAgain(first.data, "customer"))).result, salesSummarySchema);
-      expect(again.kind).toBe("data");
-      if (again.kind !== "data") continue;
-      expect(JSON.stringify(again.data)).not.toMatch(user === alpha ? BRAVO_ONLY : ALPHA_ONLY);
-    }
-  });
-
-  it("a screen cannot name a company, a person or a price in anything it sends", async () => {
-    for (const [tool, input] of [
-      ["list_orders", { limit: 5 }],
-      ["get_sales_summary", { group_by: "month" }],
-      ["open_order_form", {}],
-      ["create_order", { customer: ALPHA_OWN.customer, items: [{ product: ALPHA_OWN.product, quantity: 1 }] }],
+  it("is handed its own company's products and totals, page after page", async () => {
+    for (const [who, value, theirs, own] of [
+      [alpha, ALPHA_VALUE, BRAVO_ONLY, ALPHA_OWN],
+      [bravo, BRAVO_VALUE, ALPHA_ONLY, BRAVO_OWN],
     ] as const) {
-      for (const field of ["org_id", "tenant", "user_id", "company_id"]) {
-        const reply = await call(alpha, tool, { ...input, [field]: bravo.orgId });
-        expect(reply.result.isError, `${tool} with ${field}`).toBe(true);
-        expect(textOf(reply), `${tool} with ${field}`).toContain(`does not take: ${field}`);
+      const first = dataOf<Page>(await call(who, "list_stock", { limit: 6 }));
+      expect(first.matching).toMatchObject({ products: DISTRIBUTOR.products + 1, value });
+      // "Show more" sends back the cursor of the page on screen, and nothing else.
+      const seen = [...first.products];
+      for (let cursor = first.nextCursor; cursor; ) {
+        const next = dataOf<Page>(await call(who, "list_stock", { cursor }));
+        seen.push(...next.products);
+        cursor = next.nextCursor;
       }
+      expect(seen).toHaveLength(DISTRIBUTOR.products + 1);
+      expect(seen.map((product) => product.sku)).toContain(own.sku);
+      expect(JSON.stringify(seen)).not.toMatch(theirs);
     }
   });
 });
 
-describe("the page of a screen", () => {
-  it("is the same for both companies, under today's address and under an earlier build's", async () => {
-    const page = async (user: User) => (await mcpClient(user.accessToken).ask<{ contents: { text: string }[] }>("resources/read", { uri: screenUri("order-form") })).contents[0]?.text;
-    expect(await page(alpha)).toBe(await page(bravo));
-    // An earlier build's address is answered with the same page, for one company as for the other.
-    const earlier = async (user: User) => (await mcpClient(user.accessToken).ask<{ contents: { text: string }[] }>("resources/read", { uri: "ui://stockroom/0123456789/order-form.html" })).contents[0]?.text;
-    expect(await earlier(alpha)).toBe(await page(alpha));
-    expect(await earlier(bravo)).toBe(await page(alpha));
+describe("the reorder form", () => {
+  type Form = { suppliers: { supplier: string; products: { sku: string; name: string }[] }[]; rules: string[]; approval: { limit: number | null }; currency: string | null };
+
+  it("is handed its own company's suppliers, products, reorder rules and approval limit", async () => {
+    const ours = dataOf<Form>(await call(alpha, "open_reorder_form"));
+    expect(ours.suppliers.map((supplier) => supplier.supplier)).toContain(ALPHA_OWN.supplier);
+    expect(ours.rules.length).toBeGreaterThan(0);
+    for (const rule of ours.rules) expect(rule).toMatch(/\(alphaonly playbook\)$/);
+    expect(ours.approval.limit).toBe(DISTRIBUTOR.approvalThreshold);
+    expect(JSON.stringify(ours)).not.toMatch(BRAVO_ONLY);
+
+    const theirs = dataOf<Form>(await call(bravo, "open_reorder_form"));
+    for (const supplier of theirs.suppliers) expect(supplier.supplier === BRAVO_OWN.supplier || supplier.supplier.endsWith(" (bravo)"), supplier.supplier).toBe(true);
+    for (const rule of theirs.rules) expect(rule).toMatch(/\(bravo\)$/);
+    expect(JSON.stringify(theirs)).not.toMatch(ALPHA_ONLY);
   });
 
-  it("is refused to a caller with no token, a made-up token, or a token of this server for another audience", async () => {
-    const uri = screenUri("orders-table");
-    for (const token of [null, "not-a-token", alpha.idToken]) {
-      const response = await mcpClient(token).raw("resources/read", { uri });
-      expect(response.status, String(token).slice(0, 12)).toBe(401);
-      expect(await response.text()).not.toContain("<!doctype html>");
-    }
+  it("records what the form sends in the sender's own company, at that company's own costs, whatever the page says", async () => {
+    const rows = async () => [await sql("select count(*)::int as n from purchase_orders where org_id = $1", [bravo.orgId]), await sql("select count(*)::int as n from purchase_order_lines where org_id = $1", [bravo.orgId])];
+    const before = await rows();
+    const clifton = "Clifton Household Supplies";
+
+    // What a page that somebody changed could send: a cost of its own, a worth, another company's product.
+    const withACost = await call(alpha, "create_purchase_order", { supplier: clifton, lines: [{ product: "DET-3", quantity: 2, unit_cost: 1 }] });
+    expect(textOf(withACost)).toContain("A line does not take: unit_cost.");
+    const withAWorth = await call(alpha, "create_purchase_order", { supplier: clifton, lines: [{ product: "DET-3", quantity: 2 }], worth: 1 });
+    expect(textOf(withAWorth)).toContain("create_purchase_order does not take: worth.");
+    const theirProduct = await call(alpha, "create_purchase_order", { supplier: clifton, lines: [{ product: BRAVO_OWN.sku, quantity: 2 }] });
+    expect(theirProduct.result.isError).toBe(true);
+    for (const reply of [withACost, withAWorth, theirProduct]) expect(JSON.stringify(reply.result).replaceAll(BRAVO_OWN.sku, "(typed)")).not.toMatch(BRAVO_ONLY);
+
+    // What the form really sends: the supplier's name, each product's code and a quantity. The server does the rest.
+    const recorded = dataOf<{ order: { supplier: string; worth: number; lines: { sku: string; unit_cost: number; line_worth: number }[] } }>(
+      await call(alpha, "create_purchase_order", { supplier: clifton, lines: [{ product: "DET-3", quantity: 2 }] }),
+    );
+    expect(recorded.order).toMatchObject({ supplier: clifton, worth: 2300, lines: [{ sku: "DET-3", unit_cost: 1150, line_worth: 2300 }] });
+    expect(await rows()).toEqual(before);
+  });
+});
+
+describe("the purchase order's card", () => {
+  type Card = { order: { po_number: string; supplier: string; status: string } | null; can: { approve: boolean; cancel: boolean; receive: boolean } };
+  const waiting = `PO-${DISTRIBUTOR.waitingOrder}`;
+
+  it("offers an approval to a manager only, and the tool refuses the staff whatever a card says", async () => {
+    expect(dataOf<Card>(await call(alpha, "get_purchase_order", { po_number: waiting })).can).toMatchObject({ approve: true });
+    const forStaff = dataOf<Card>(await call(staff, "get_purchase_order", { po_number: waiting }));
+    expect(forStaff.order?.status).toBe("waiting");
+    expect(forStaff.can.approve).toBe(false);
+
+    // The card's button only puts words into the chat. If the staff's assistant tries the tool all the same, the server says no.
+    const tried = await call(staff, "approve_purchase_order", { po_number: waiting });
+    expect(tried.result.isError).toBe(true);
+    expect(textOf(tried)).toContain("only a manager of your company can approve its purchase orders");
+    expect(await sql("select approved_by from purchase_orders where org_id = $1 and po_number = $2", [alpha.orgId, DISTRIBUTOR.waitingOrder])).toEqual([{ approved_by: null }]);
+  });
+
+  it("shows each company its own order under a number both have, and nothing for a number only the other has", async () => {
+    const ours = dataOf<Card>(await call(alpha, "get_purchase_order", { po_number: waiting }));
+    const theirs = dataOf<Card>(await call(bravo, "get_purchase_order", { po_number: waiting }));
+    expect(ours.order?.supplier).toBe("Ravi Rice Mills");
+    expect(theirs.order?.supplier).toBe("Ravi Rice Mills (bravo)");
+    // Each manager may approve their own.
+    expect([ours.can.approve, theirs.can.approve]).toEqual([true, true]);
+
+    const notOurs = dataOf<Card>(await call(alpha, "get_purchase_order", { po_number: "PO-9500" }));
+    expect(notOurs).toMatchObject({ order: null, can: { approve: false, cancel: false, receive: false } });
+  });
+});
+
+describe("the dashboard", () => {
+  type Panel = { view: string; figures?: { label: string; value: number }[]; rows?: Record<string, unknown>[] };
+  const panels = async (who: Who) => dataOf<{ panels: Panel[] }>(await call(who, "show_dashboard", { panels: [{ show: "stock_totals" }, { show: "open_orders" }, { show: "low_stock" }, { show: "stock_by_category", as: "table" }] })).panels;
+
+  it("is filled with its own company's figures and rows, in every view", async () => {
+    const [ours, theirs] = [await panels(alpha), await panels(bravo)];
+    const stockValue = (all: Panel[]) => all.find((panel) => panel.view === "stock_totals")?.figures?.find((figure) => figure.label === "Stock value")?.value;
+    expect(stockValue(ours)).toBe(ALPHA_VALUE);
+    expect(stockValue(theirs)).toBe(BRAVO_VALUE);
+    expect(JSON.stringify(ours)).not.toMatch(BRAVO_ONLY);
+    expect(JSON.stringify(theirs)).not.toMatch(ALPHA_ONLY);
+    // Bravo's copy is marked, so its rows show that they are Bravo's.
+    expect(JSON.stringify(theirs)).toContain("(bravo)");
   });
 });

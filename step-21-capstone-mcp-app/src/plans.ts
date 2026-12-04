@@ -1,14 +1,15 @@
-// The plans Stockroom sells (step 20), and how much of a plan a call uses.
+// The plans Stockroom sells for Inventory, and how much of a plan a call uses.
 //
-// WHAT IS COUNTED. A unit is what the call limit of step 16 already counts
-// (see call-limit.ts): 1 for most calls, 2 for a summary, 8 for a dashboard.
-// Each company has its units for each calendar month (UTC), counted in the
-// company's own Durable Object (see user-state.ts).
+// WHAT IS COUNTED. A unit is what the call limit already counts (see
+// call-limit.ts): 1 for most calls, 2 for the reorder form, 8 for a
+// dashboard. Each company has its units for each calendar month (UTC),
+// counted in the company's own Durable Object (see user-state.ts).
 //
 // WHY THESE NUMBERS (prices read 2026-12-04, see NOTES.md). A unit costs a
-// fraction of a cent on Cloudflare; what costs money is the fixed part (Workers
-// Paid, Neon). So Free covers trying the server, and one Pro customer pays for
-// the fixed part.
+// fraction of a cent on Cloudflare; what costs money is the fixed part
+// (Workers Paid, Neon). So Free covers trying the product, and one Pro
+// customer pays for the fixed part. A shop that looks at its stock and writes
+// down what moved makes some ten to forty calls a working day.
 //
 // The prices are shown, never charged, here: Stripe holds the real prices, and
 // the server only knows each paid plan's Stripe price by its id (wrangler.jsonc).
@@ -32,9 +33,9 @@ export type Plan = Readonly<{
 }>;
 
 export const PLANS: Readonly<Record<PlanName, Plan>> = {
-  free: { title: "Free", dollarsAMonth: 0, unitsAMonth: 300, forWhom: "trying Stockroom: about 150 questions a month" },
-  pro: { title: "Pro", dollarsAMonth: 29, unitsAMonth: 5_000, forWhom: "one sales team" },
-  team: { title: "Team", dollarsAMonth: 99, unitsAMonth: 25_000, forWhom: "several teams" },
+  free: { title: "Free", dollarsAMonth: 0, unitsAMonth: 300, forWhom: "trying Stockroom Inventory: about ten calls a day" },
+  pro: { title: "Pro", dollarsAMonth: 29, unitsAMonth: 5_000, forWhom: "one shop, or one stockroom team" },
+  team: { title: "Team", dollarsAMonth: 99, unitsAMonth: 25_000, forWhom: "a distributor with several teams" },
 };
 
 /** The month a moment belongs to, in UTC: "2026-12". Each company's units are counted by this. */

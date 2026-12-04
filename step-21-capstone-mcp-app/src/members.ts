@@ -31,8 +31,9 @@
 import type { InputRequiredResult, McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { refusalUnlessAdmin } from "./admin-only";
-import { roleOf } from "./companies";
+import { refusalUnlessManager } from "./admin-only";
+import { named } from "./people";
+import { asRoleInWords, roleInWords, roleOf } from "./companies";
 import { ADDS_A_RECORD, CHANGES_WHAT_WAS_THERE, READS_ONLY, type ToolResult, errorResult, result } from "./results";
 import { seal, unseal } from "./seal";
 import type { TenantContext } from "./tenant";
@@ -44,7 +45,7 @@ import { confirmFirst, confirmationInput } from "./confirmations";
 const memberSchema = z.object({
   name: z.string().describe("The member's name."),
   email: z.string().describe("The member's email address."),
-  role: z.string().describe("The member's role in this company, for example admin or member."),
+  role: z.string().describe("The person's role as the sign-in system names it: owner or admin (a manager of the company), or member (one of its staff)."),
   joinedAt: z.string().describe("When they joined the company, in UTC (ISO 8601)."),
 });
 type Member = z.infer<typeof memberSchema>;
@@ -122,7 +123,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
     {
       title: "List company members",
       description:
-        "List the people in the signed-in user's company: name, email address, role and the day they joined. Only an admin of the company may use it. A member gets an error that says so, and trying again will not change that. It always lists the company the user connected as, and it takes no company as input.",
+        "List the people in the signed-in user's company: name, email address, role and the day they joined. Only a manager of the company may use it. One of its staff gets an error that says so, and trying again will not change that. It always lists the company the user connected as, and it takes no company as input.",
       inputSchema: z.strictObject(
         {
           limit: z
@@ -158,7 +159,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
         tenant,
         async () => {
           // The role check comes first, before anything is read.
-          const refusal = refusalUnlessAdmin(tenant, "list its members");
+          const refusal = refusalUnlessManager(tenant, "list its members");
           if (refusal) return refusal;
 
           // The cursor is sealed for this person in this company (see seal.ts).
@@ -173,7 +174,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
           const count = page.members.length;
           const lines = page.members.map(
             (member) =>
-              `- ${member.name} | ${member.email} | ${member.role} | joined ${member.joinedAt.slice(0, 10)}`,
+              `- ${member.name} | ${member.email} | ${roleInWords(member.role)} | joined ${member.joinedAt.slice(0, 10)}`,
           );
           const more = page.nextCursor
             ? [`More members remain. Next page: call list_company_members with cursor "${page.nextCursor}".`]
@@ -193,14 +194,14 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
     {
       title: "Invite a member",
       description:
-        "Invite one person, by email address, to join the signed-in user's company, as a member or as an admin. Only an admin of the company may use it. A new invitation lets whoever has that address see the company's data, so the user is asked first to confirm by typing the address: never type or send it for them. The server sends no email: the tool returns a link, and the user must send that link to the person themselves. The link works once, for 48 hours, and only for somebody who signs in with that email address. Inviting an address that is already invited returns the same link again, with the role it was first given. To take an invitation back, call remove_member with the same address. It always invites into the company the user connected as.",
+        "Invite one person, by email address, to join the signed-in user's company, as one of its staff (role member) or as a manager (role admin). Only a manager of the company may use it. A new invitation lets whoever has that address see the company's data, so the user is asked first to confirm by typing the address: never type or send it for them. The server sends no email: the tool returns a link, and the user must send that link to the person themselves. The link works once, for 48 hours, and only for somebody who signs in with that email address. Inviting an address that is already invited returns the same link again, with the role it was first given. To take an invitation back, call remove_member with the same address. It always invites into the company the user connected as.",
       inputSchema: z.strictObject(
         {
           email: emailInput.describe("The email address of the person to invite."),
           role: z
             .enum(["member", "admin"], { error: "role must be member or admin." })
             .default("member")
-            .describe("What they may do once they join. A member uses the sales tools. An admin can also change settings and invite or remove people."),
+            .describe("What they may do once they join. member: one of the staff, who looks up stock, records what happens to it and asks for purchase orders. admin: a manager, who can also approve purchase orders, keep the products and suppliers, change settings and invite or remove people."),
           confirmation: confirmationInput(),
         },
         { error: onlyTakes("invite_member", ["email", "role", "confirmation"], "The company always comes from the signed-in user.") },
@@ -222,7 +223,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
         "invite_member",
         tenant,
         async () => {
-          const refusal = refusalUnlessAdmin(tenant, "invite people to it");
+          const refusal = refusalUnlessManager(tenant, "invite people to it");
           if (refusal) return refusal;
 
           if (await memberByEmail(tenant, email)) {
@@ -235,10 +236,10 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
             result(
               [
                 alreadyInvited
-                  ? `${email} already has an invitation to ${company}, as ${invitation.role}. Here is its link again.${
-                      invitation.role === role ? "" : ` It was not changed to ${role}: to change the role, take the invitation back with remove_member and invite again.`
+                  ? `${email} already has an invitation to ${company}, as ${asRoleInWords(invitation.role)}. Here is its link again.${
+                      invitation.role === role ? "" : ` It still invites them as that, not as ${asRoleInWords(role)}: to change the role, take the invitation back with remove_member and invite again.`
                     }`
-                  : `Invited ${email} to join ${company} as ${invitation.role}.`,
+                  : `Invited ${email} to join ${company} as ${asRoleInWords(invitation.role)}.`,
                 "The server sends no email. Send them this link yourself:",
                 invitationLink(invitation.id),
                 `It works once, until ${invitation.expiresAt.slice(0, 16).replace("T", " ")} UTC, and only for somebody who signs in to Stockroom with that email address.`,
@@ -277,7 +278,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
             );
           }
 
-          // The person confirms first (step 16): an invitation lets whoever has the address read the company's data,
+          // The person confirms first: an invitation lets whoever has the address read the company's data,
           // and an admin's manage it too. A model led on by text it read could otherwise invite an outsider. Asked
           // after every check that can refuse without asking anybody, and before anything is written.
           const decision = await confirmFirst(
@@ -286,8 +287,8 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
             {
               tool: "invite_member",
               args: { email, role },
-              whatHappens: `This invites ${email} to ${company} as ${role}. Whoever signs in with that address and opens the link can see the company's sales data${
-                role === "admin" ? ", and manage the company: invite and remove people, and change its settings and playbook" : ""
+              whatHappens: `This invites ${email} to ${company} as ${asRoleInWords(role)}. Whoever signs in with that address and opens the link can see the company's stock and purchase orders${
+                role === "admin" ? ", and manage the company as one of its managers: approve purchase orders, invite and remove people, and change its settings and playbook" : ""
               }. The link works once, for 48 hours.`,
               word: email,
               wordIs: "their email address",
@@ -320,7 +321,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
     {
       title: "Remove a member",
       description:
-        "Remove one person, by email address, from the signed-in user's company. Only an admin of the company may use it. Before a member is removed, the user is asked to confirm by typing the member's email address: in a form, in a chat app that can show one, or else by calling again with the confirmation the first answer gives, once the user has agreed. It takes effect at once: the removed person's very next call for this company is refused, and their app can get no new token for it. Their account and their other companies are not touched. An admin cannot remove themselves. If the address is not a member but has an invitation waiting, that invitation is taken back and its link stops working. It always removes from the company the user connected as.",
+        "Remove one person, by email address, from the signed-in user's company. Only a manager of the company may use it. Before a member is removed, the user is asked to confirm by typing the member's email address: in a form, in a chat app that can show one, or else by calling again with the confirmation the first answer gives, once the user has agreed. It takes effect at once: the removed person's very next call for this company is refused, and their app can get no new token for it. Their account and their other companies are not touched. A manager cannot remove themselves. If the address is not a member but has an invitation waiting, that invitation is taken back and its link stops working. It always removes from the company the user connected as.",
       inputSchema: z.strictObject(
         {
           email: emailInput.describe("The email address of the member to remove, as list_company_members shows it."),
@@ -345,14 +346,14 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
         "remove_member",
         tenant,
         async () => {
-          const refusal = refusalUnlessAdmin(tenant, "remove people from it");
+          const refusal = refusalUnlessManager(tenant, "remove people from it");
           if (refusal) return refusal;
 
           // The same words whether nobody has this address or somebody in
           // another company does: every query here only looks inside the tenant's company.
           const member = await memberByEmail(tenant, email);
           if (member?.userId === tenant.userId) {
-            return errorResult("You cannot remove yourself. Another admin of your company can remove you. Nobody was removed.");
+            return errorResult("You cannot remove yourself. Another manager of your company can remove you. Nobody was removed.");
           }
 
           // Read before anything is removed: if this failed afterwards, the
@@ -376,7 +377,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
             );
           }
 
-          // The person confirms first (step 16): a removal is not simply undone. Asked only now, after every check
+          // The person confirms first: a removal is not simply undone. Asked only now, after every check
           // that can refuse the call without asking anybody, and before anything is changed.
           const decision = await confirmFirst(
             ctx,
@@ -385,7 +386,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
               tool: "remove_member",
               // Bound to the member's role too, as the form names it: a member made an admin meanwhile asks again.
               args: { email, role: member.role },
-              whatHappens: `This removes ${member.name} (${member.email}, ${member.role}) from ${company} at once: their next call is refused, and their app can get no new token. Their account and their other companies stay.`,
+              whatHappens: `This removes ${named(member.name)} (${member.email}, ${roleInWords(member.role)}) from ${company} at once: their next call is refused, and their app can get no new token. Their account and their other companies stay.`,
               word: member.email,
               wordIs: "their email address",
             },
@@ -412,7 +413,7 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
 
           const answer = result(
             [
-              `Removed ${member.name} (${member.email}) from ${company}. Their next call for this company is refused, and their app can get no new token for it. Their account and their other companies are untouched.`,
+              `Removed ${named(member.name)} (${member.email}) from ${company}. Their next call for this company is refused, and their app can get no new token for it. Their account and their other companies are untouched.`,
               ...(takenBack > 0 ? [`${takenBack} waiting ${takenBack === 1 ? "invitation was" : "invitations were"} taken back as well: ${takenBack === 1 ? "its link no longer works" : "their links no longer work"}.`] : []),
             ].join("\n"),
             { removed: { name: member.name, email: member.email, role: member.role }, invitationsTakenBack: takenBack, company },

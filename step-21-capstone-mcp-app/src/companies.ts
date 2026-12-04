@@ -67,3 +67,12 @@ export function roleOf(stored: string): Role {
   const names = stored.split(",").map((name) => name.trim());
   return names.includes("admin") || names.includes("owner") ? "admin" : "member";
 }
+
+/**
+ * A role in the words people read. The sign-in system's names (owner, admin,
+ * member) stay in the data; a sentence or a list says "manager" or "staff".
+ */
+export const roleInWords = (stored: string): "manager" | "staff" => (roleOf(stored) === "admin" ? "manager" : "staff");
+
+/** The same for the middle of a sentence: "as a manager", "as one of its staff". */
+export const asRoleInWords = (stored: string): string => (roleOf(stored) === "admin" ? "a manager" : "one of its staff");

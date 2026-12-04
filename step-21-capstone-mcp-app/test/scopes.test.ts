@@ -1,4 +1,4 @@
-// Scopes (step 16): what an app may do with a person's token, checked at the
+// Scopes: what an app may do with a person's token, checked at the
 // door, before the MCP server is reached (see src/scopes.ts and index.ts).
 //
 // An app that asks for no scope gets all three, as every other test file's
@@ -12,8 +12,8 @@ import { connect, readClaims } from "./connect";
 import { dataOf, mcpClient, textOf } from "./mcp";
 import { sql } from "./sales-db";
 
-const ORDER = { customer: "Lahore Traders", items: [{ product: "Cooking Oil 5L", quantity: 1 }] };
-const SETTINGS = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+const ORDER = { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] };
+const SETTINGS = { currency: "PKR", approval_threshold: 50_000 };
 
 /** The same person, with another app that asked only for these scopes. */
 const appOf = (user: User, scope: string) => connect(user.browser, { scope });
@@ -21,7 +21,7 @@ const appOf = (user: User, scope: string) => connect(user.browser, { scope });
 /** Calls a tool and returns the HTTP answer as it is, for a test of the door itself. */
 const rawCall = (token: string, name: string, args: Record<string, unknown>) => mcpClient(token).raw("tools/call", { name, arguments: args });
 
-const ordersOf = async (orgId: string) => Number((await sql("select count(*)::int as n from orders where org_id = $1", [orgId]))[0]?.n);
+const ordersOf = async (orgId: string) => Number((await sql("select count(*)::int as n from purchase_orders where org_id = $1", [orgId]))[0]?.n);
 
 describe("what an app may do with a person's token", () => {
   it("lets an app that was allowed only to read, read; and turns it away from recording an order with 403 and the scope it needs", async () => {
@@ -29,18 +29,18 @@ describe("what an app may do with a person's token", () => {
     const reader = await appOf(admin, "openid stockroom:read");
     expect(readClaims(reader.accessToken).scope).toBe("openid stockroom:read");
 
-    const listed = await mcpClient(reader.accessToken).callTool("list_orders", {});
+    const listed = await mcpClient(reader.accessToken).callTool("list_purchase_orders", {});
     expect(listed.result.isError, textOf(listed)).toBeFalsy();
 
     const before = await ordersOf(admin.orgId);
-    const refused = await rawCall(reader.accessToken, "create_order", ORDER);
+    const refused = await rawCall(reader.accessToken, "create_purchase_order", ORDER);
     expect(refused.status).toBe(403);
     const challenge = refused.headers.get("WWW-Authenticate") ?? "";
     expect(challenge).toMatch(/^Bearer /);
     expect(challenge).toContain('error="insufficient_scope"');
     expect(challenge).toContain('scope="stockroom:write"');
     expect(challenge).toContain('resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"');
-    expect(((await refused.json()) as { error: { message: string } }).error.message).toContain("This app was not allowed to record orders");
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toContain("This app was not allowed to record stock movements, counts and deliveries, and ask for purchase orders");
     expect(await ordersOf(admin.orgId)).toBe(before);
   });
 
@@ -48,8 +48,8 @@ describe("what an app may do with a person's token", () => {
     const admin = await userWithSampleData("Scopes Writer");
     const writer = await appOf(admin, "openid stockroom:write");
     // Writing includes reading.
-    expect((await mcpClient(writer.accessToken).callTool("list_orders", {})).result.isError).toBeFalsy();
-    expect((await mcpClient(writer.accessToken).callTool("create_order", ORDER)).result.isError).toBeFalsy();
+    expect((await mcpClient(writer.accessToken).callTool("list_purchase_orders", {})).result.isError).toBeFalsy();
+    expect((await mcpClient(writer.accessToken).callTool("create_purchase_order", ORDER)).result.isError).toBeFalsy();
     // Managing the company is more than writing.
     const refused = await rawCall(writer.accessToken, "update_company_settings", SETTINGS);
     expect(refused.status).toBe(403);
@@ -57,7 +57,7 @@ describe("what an app may do with a person's token", () => {
 
     // An app allowed to manage the company may also write and read.
     const manager = await appOf(admin, "openid stockroom:admin");
-    for (const [tool, args] of [["list_orders", {}], ["create_order", ORDER], ["get_company_settings", {}], ["list_audit_log", {}]] as const) {
+    for (const [tool, args] of [["list_purchase_orders", {}], ["create_purchase_order", ORDER], ["get_company_settings", {}], ["list_audit_log", {}]] as const) {
       const reply = await mcpClient(manager.accessToken).callTool(tool, args);
       expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();
     }
@@ -66,7 +66,7 @@ describe("what an app may do with a person's token", () => {
   it("turns away an app with no scope of this server's at all, from everything", async () => {
     const admin = await userWithSampleData("Scopes None");
     const nothing = await appOf(admin, "openid profile");
-    for (const method of ["tools/list", "resources/list", "events/list"]) {
+    for (const method of ["tools/list", "resources/list", "skills/list"]) {
       const refused = await mcpClient(nothing.accessToken).raw(method, {});
       expect(refused.status, method).toBe(403);
       expect(refused.headers.get("WWW-Authenticate"), method).toContain('scope="stockroom:read"');
@@ -84,7 +84,7 @@ describe("what an app may do with a person's token", () => {
         new Request("http://localhost/mcp", {
           method: "POST",
           headers: { Host: "localhost", "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26", Authorization: `Bearer ${token}` },
-          body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_order", arguments: ORDER } }]),
+          body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_purchase_order", arguments: ORDER } }]),
         }),
       );
       expect(batch.status).toBe(400);
@@ -99,7 +99,7 @@ describe("what an app may do with a person's token", () => {
     expect(readClaims(member.accessToken).scope).toContain("stockroom:admin");
     const refused = await mcpClient(member.accessToken).callTool("update_company_settings", SETTINGS);
     expect(refused.result.isError).toBe(true);
-    expect(textOf(refused)).toContain("only an admin of your company can change its settings");
+    expect(textOf(refused)).toContain("only a manager of your company can change its settings");
   });
 
   it("writes a refused method it does not know as unknown, never as the request named it", async () => {
@@ -121,27 +121,27 @@ describe("what an app may do with a person's token", () => {
     }
   });
 
-  it("gives an app only what the person left ticked on the consent page (step 16)", async () => {
+  it("gives an app only what the person left ticked on the consent page", async () => {
     const admin = await userWithSampleData("Scopes Consent");
     const all = "openid profile stockroom:read stockroom:write stockroom:admin";
     const noManaging = await connect(admin.browser, { scope: all, consentScope: "openid profile stockroom:read stockroom:write" });
     expect(readClaims(noManaging.accessToken).scope).toBe("openid profile stockroom:read stockroom:write");
-    expect((await mcpClient(noManaging.accessToken).callTool("create_order", ORDER)).result.isError).toBeFalsy();
+    expect((await mcpClient(noManaging.accessToken).callTool("create_purchase_order", ORDER)).result.isError).toBeFalsy();
     const refused = await rawCall(noManaging.accessToken, "update_company_settings", SETTINGS);
     expect(refused.status).toBe(403);
     expect(refused.headers.get("WWW-Authenticate")).toContain('scope="stockroom:admin"');
 
     const readOnly = await connect(admin.browser, { scope: all, consentScope: "openid profile stockroom:read" });
     expect(readClaims(readOnly.accessToken).scope).toBe("openid profile stockroom:read");
-    expect((await rawCall(readOnly.accessToken, "create_order", ORDER)).status).toBe(403);
+    expect((await rawCall(readOnly.accessToken, "create_purchase_order", ORDER)).status).toBe(403);
   });
 
   it("writes a refusal for a missing scope into the company's audit log", async () => {
     const admin = await userWithSampleData("Scopes Audit");
     const reader = await appOf(admin, "openid stockroom:read");
-    expect((await rawCall(reader.accessToken, "create_order", ORDER)).status).toBe(403);
-    const log = dataOf<{ entries: { action: string; outcome: string; app: string }[] }>(await mcpClient(admin.accessToken).callTool("list_audit_log", { action: "create_order" }));
-    expect(log.entries[0]).toMatchObject({ action: "create_order", outcome: "refused", app: reader.clientId });
+    expect((await rawCall(reader.accessToken, "create_purchase_order", ORDER)).status).toBe(403);
+    const log = dataOf<{ entries: { action: string; outcome: string; app: string }[] }>(await mcpClient(admin.accessToken).callTool("list_audit_log", { action: "create_purchase_order" }));
+    expect(log.entries[0]).toMatchObject({ action: "create_purchase_order", outcome: "refused", app: reader.clientId });
   });
 });
 

@@ -13,7 +13,7 @@ export type ToolReply = {
     content: { type: string; text: string }[];
     structuredContent?: unknown;
     isError?: boolean;
-    /** "input_required" when the tool asks the person something first (step 16), in a client that can show forms. */
+    /** "input_required" when the tool asks the person something first, in a client that can show forms. */
     resultType?: string;
     inputRequests?: Record<string, { method: string; params: { message?: string; requestedSchema?: { properties?: Record<string, { title?: string; maxLength?: number }> } } }>;
     requestState?: string;
@@ -28,7 +28,7 @@ export type ToolInfo = {
   inputSchema?: unknown;
   outputSchema?: unknown;
   annotations?: Record<string, boolean>;
-  /** The screen the chat app shows with the tool's answer (step 09). */
+  /** The screen the chat app shows with the tool's answer. */
   _meta?: { ui?: { resourceUri?: string } };
 };
 
@@ -54,12 +54,12 @@ const NAME_FIELD: Record<string, string> = {
 /** What a test client says about itself on every request. */
 export type ClientOptions = {
   /**
-   * Say, in every request, that this client can show a form (MCP elicitation, form mode), as Claude does (step 16), or,
-   * with "url", that it can also open a link for the person (URL mode, step 20).
+   * Say, in every request, that this client can show a form (MCP elicitation, form mode), as Claude does, or,
+   * with "url", that it can also open a link for the person (URL mode).
    */
   elicitation?: boolean | "url";
   /**
-   * What the person does when a tool asks them to confirm first (step 16, see
+   * What the person does when a tool asks them to confirm first (see
    * src/confirmations.ts). "yes", the default: they type the word in the form,
    * or agree in the chat and the confirmation goes back. "no": they decline.
    * "ask": callTool returns the tool's first answer as it is, for a test of
@@ -160,7 +160,7 @@ export function mcpClient(tokenSource: TokenSource, options: ClientOptions = {})
 
     /**
      * Calls one tool and returns the reply. When the tool asks the person to
-     * confirm first (step 16), the person answers as `confirm` says: in the
+     * confirm first, the person answers as `confirm` says: in the
      * form, in a client that can show one, or else by sending the
      * confirmation back with a second call.
      */

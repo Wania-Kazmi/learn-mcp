@@ -1,10 +1,10 @@
-// What the server knows about a company's plan (step 20), and the queries
+// What the server knows about a company's plan, and the queries
 // that read and change it.
 //
-// WHERE. On the SHARED database, for every company, through forBilling (see
-// for-tenant.ts): what Stockroom knows about a customer, kept like the tenants
-// table. The tables are in db/migrations/0023_billing.sql, under the same
-// forced policies as every other table with company data.
+// WHERE. In the database, for every company, through forBilling (see
+// for-tenant.ts): what Stockroom knows about a customer. The tables are in
+// db/migrations/0004_billing.sql, under the same forced policies as every
+// other table with company data.
 //
 // WHO CHANGES IT. Only Stripe's webhook (see stripe-webhook.ts), after it has
 // checked Stripe's signature and found the company from the server's own

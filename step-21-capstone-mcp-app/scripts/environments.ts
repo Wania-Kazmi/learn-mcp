@@ -1,5 +1,5 @@
 // Which environment a script means, and where that environment's settings are
-// in wrangler.jsonc (step 18, see PRODUCTION.md).
+// in wrangler.jsonc (see PRODUCTION.md).
 //
 // Production is the top level of wrangler.jsonc; staging is its own entry in
 // the "env" block, with bindings of the same names. A script that reads or

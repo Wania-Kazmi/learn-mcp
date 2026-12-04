@@ -34,7 +34,7 @@ export const ADDS_A_RECORD = { readOnlyHint: false, destructiveHint: false, idem
 // twice with the same input ends in the same state (idempotent).
 export const CHANGES_WHAT_WAS_THERE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-// A tool that puts something on the user's own draft order (step 11). A
+// A tool that puts something on the user's own draft order. A
 // draft is a note the user is still writing, not a record: nothing of the
 // company's is replaced or removed, so it is not destructive. And putting
 // the same thing on it twice leaves it as it was after the first time
@@ -42,7 +42,7 @@ export const CHANGES_WHAT_WAS_THERE = { readOnlyHint: false, destructiveHint: tr
 export const SETS_ON_A_DRAFT = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 // A tool that adds a record, and adds it once however often it is called
-// (step 11: submitting a draft). It changes and removes nothing that was
+// (submitting a draft). It changes and removes nothing that was
 // there. The draft carries a key, so a second call for the same draft finds
 // the first order and adds nothing (idempotent).
 export const ADDS_ONCE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };

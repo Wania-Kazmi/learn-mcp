@@ -1,4 +1,4 @@
-// The plan screen (step 20): the screen of get_my_plan.
+// The plan screen: the screen of get_my_plan.
 //
 // It SHOWS where the company stands, and decides nothing: which plan it is
 // on, this month's units, when they start again, and what the plan includes.
@@ -85,7 +85,7 @@ function Upgrade({ upgrade, host }: { upgrade: NonNullable<MyPlan["upgrade"]>; h
   if (!host.can.openLinks) {
     return (
       <Notice kind="hint">
-        {offer} To upgrade, an admin opens this link outside the chat (it works for {upgrade.minutes} minutes, for you only): {upgrade.url}
+        {offer} To upgrade, a manager opens this link outside the chat (it works for {upgrade.minutes} minutes, for you only): {upgrade.url}
       </Notice>
     );
   }

@@ -22,7 +22,7 @@
 //
 // THIS SERVER HAS TWO SKILLS:
 //
-//   monthly-sales-review   the same for every company. Its files are in the
+//   weekly-reorder-review  the same for every company. Its files are in the
 //                          repo (skills/) and hold no company's data.
 //   company-playbook       written for the caller's company from its row in
 //                          the database (see playbook-skill.ts). A company

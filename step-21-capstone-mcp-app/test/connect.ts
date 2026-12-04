@@ -172,12 +172,12 @@ export type ConnectOptions = {
    */
   whileConsentIsOpen?: () => Promise<void>;
   /**
-   * The scopes the app asks for, separated by spaces (step 16). Leave it out to
+   * The scopes the app asks for, separated by spaces. Leave it out to
    * ask for none, and get what an app gets by default: all of them.
    */
   scope?: string;
   /**
-   * The scopes the person leaves ticked on the consent page (step 16), as the
+   * The scopes the person leaves ticked on the consent page, as the
    * page sends them. Leave it out when they untick nothing.
    */
   consentScope?: string;

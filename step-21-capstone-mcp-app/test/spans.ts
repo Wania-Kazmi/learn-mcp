@@ -1,4 +1,4 @@
-// A recorder of the spans the server opens (step 17), for tests. It stands in
+// A recorder of the spans the server opens, for tests. It stands in
 // for Cloudflare's tracing (see src/spans.ts): each span keeps its name, its
 // attributes, its status and the span it was opened in. The span of the
 // request itself, which Cloudflare opens and the door describes, is kept as

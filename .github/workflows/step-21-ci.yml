@@ -1,17 +1,45 @@
-# CI for step 21: the architecture check, the types, the bundle, the
-# cross-tenant suite, every other test and the screens' tests.
+# CI/CD for Stockroom Inventory, the capstone (see step-21-capstone-mcp-app/PRODUCTION.md and RELEASES.md):
 #
-# It runs on GitHub's computers on every push to a branch that touches the
-# step. Nothing here needs a secret, a Cloudflare account or a Neon account:
-# the tests bring their own Postgres and the Workers runtime, which runs the
-# step's Durable Object.
+#   every push to any branch that touches the step  ->  the tests
+#   a push to main that passed, once deploys are on  ->  deploy to STAGING, then check it there: the smoke check,
+#                                                        the live cross-company check, the check of changes that
+#                                                        arrive together, and the tool-selection eval, which
+#                                                        blocks the release below its floor
+#   a person approves in GitHub                      ->  deploy the same commit to PRODUCTION
 #
-# It deploys nothing. Step 18 deployed from CI, through staging and a person's
-# approval; steps 19 to 21 have production only so far (see
-# step-21-capstone-mcp-app/PRODUCTION.md), so a person releases by
-# hand from a commit this passed, and runs the live checks right after
-# (RELEASES.md).
-name: step-21 tests, architecture and bundle
+# DEPLOYS ARE OFF UNTIL YOU SWITCH THEM ON. The two deploy jobs run only when the repository variable
+# STEP_21_DEPLOYS is "on" (Settings, then Secrets and variables, then Actions, then Variables). Until then a push
+# only runs the tests, so this file can be pushed before anything exists on Cloudflare. Switch it on after the
+# setup below, and off again whenever pushes to main should not release.
+#
+# SET UP GITHUB FIRST (Settings, then Environments). A workflow that names an environment that does not exist yet
+# makes it, with no protection at all, so make both before switching deploys on:
+#
+#   "step-21-staging"     Deployment branches: main only. Secrets:
+#                           CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  (see below)
+#                           EVAL_EMAIL, EVAL_PASSWORD, EVAL_CLIENT_ID     (npm run evals:user -- --env=staging)
+#                           RIVAL_EMAIL, RIVAL_PASSWORD                   (npm run evals:user -- --env=staging --rival)
+#                           CLAUDE_CODE_OAUTH_TOKEN (made by "claude setup-token", on a Claude plan)
+#                             or ANTHROPIC_API_KEY (the Claude API, with credits): what the eval runs with
+#   "step-21-production"  Deployment branches: main only. Required reviewers: the person who approves each release.
+#                         Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+#                         Optional: EVAL_EMAIL, EVAL_PASSWORD, EVAL_CLIENT_ID of a test person made on PRODUCTION
+#                           (npm run evals:user -- --env=production). The check after the deploy then also signs in
+#                           and reads, which reaches the database: a forgotten migration fails there. Without them
+#                           it checks only that the server answers and asks for a token.
+#
+# The Cloudflare token is an ENVIRONMENT secret, not a repository one: a job reaches production's only inside the
+# environment "step-21-production", from main, after a reviewer approved. A job of another workflow or branch never
+# gets it. The token: Cloudflare's "Edit Cloudflare Workers" template, plus the right to edit D1; if the first deploy
+# is refused, it names the right that is missing. With one Cloudflare account, staging's token could deploy
+# production too; a separate account for production would close that.
+#
+# Each secret is given only to the step that needs it, so that installing packages never sees one. Nothing prints
+# a secret: GitHub hides their values in the log, and the scripts never print them.
+#
+# The Worker's own secrets (BETTER_AUTH_SECRET, CONFIRMATION_SECRET, the two Stripe secrets) are not here: they are
+# set once on Cloudflare, with "wrangler secret put", for each environment, and a deploy keeps them.
+name: step-21 CI/CD (tests, staging, approval, production)
 
 on:
   push:
@@ -23,18 +51,19 @@ on:
   # Also from the Actions tab, by hand.
   workflow_dispatch:
 
-# It only reads the code.
+# It only reads the code. Deploying uses the Cloudflare token, not GitHub's.
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: step-21-capstone-mcp-app
+
 jobs:
   test:
-    name: Tests (architecture, types, bundle, cross-tenant suite, every other test, the screens)
+    name: Tests (architecture, types, both bundles, cross-tenant suite, every other test, the screens)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: step-21-capstone-mcp-app
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,13 +77,143 @@ jobs:
         run: npm run check:architecture
       - name: Check the types
         run: npm run typecheck
-      - name: Bundle the Worker as a deploy would, without deploying
+      - name: Bundle production and staging as a deploy would, without deploying
         run: npm run check:bundle
       - name: Run the cross-tenant suite (companies stay apart)
         run: npx vitest run tests/tenancy
-      - name: Run every other test (the checks of the eval set among them)
-        # "test/" with its slash: vitest picks files whose path contains the words given, and plain "test" is also in
-        # tests/tenancy/, which would run the cross-tenant suite a second time.
+      - name: Run every other test (the environments and the checks of the eval set among them)
+        # "test/" with its slash: plain "test" is also in tests/tenancy/, which would run the suite above again.
         run: npx vitest run test/
       - name: Run the screens' tests
         run: npx vitest run widgets/
+
+  staging:
+    name: Deploy to staging, and check it
+    needs: test
+    # Only from main, and only while deploys are switched on (see the top of this file).
+    if: github.ref == 'refs/heads/main' && vars.STEP_21_DEPLOYS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: step-21-staging
+    # One staging release at a time, and its checks test what this very run deployed.
+    concurrency:
+      group: step-21-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Stop if the Cloudflare secrets are not set for staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as secrets of the environment step-21-staging (see the top of this file)."
+            exit 1
+          fi
+      - name: Migrate staging's sign-in database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run auth:remote:staging
+      - name: Deploy to staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:staging
+      - name: Staging answers (its sign-in metadata, 401 without a token, and a signed-in read that reaches the database)
+        env:
+          EVAL_EMAIL: ${{ secrets.EVAL_EMAIL }}
+          EVAL_PASSWORD: ${{ secrets.EVAL_PASSWORD }}
+          EVAL_CLIENT_ID: ${{ secrets.EVAL_CLIENT_ID }}
+        run: node scripts/smoke.ts --env=staging
+      - name: The live cross-company check, against staging
+        env:
+          EVAL_EMAIL: ${{ secrets.EVAL_EMAIL }}
+          EVAL_PASSWORD: ${{ secrets.EVAL_PASSWORD }}
+          EVAL_CLIENT_ID: ${{ secrets.EVAL_CLIENT_ID }}
+          RIVAL_EMAIL: ${{ secrets.RIVAL_EMAIL }}
+          RIVAL_PASSWORD: ${{ secrets.RIVAL_PASSWORD }}
+        run: npm run check:isolation -- --env=staging
+      - name: Changes that arrive together are counted exactly and written once, against staging
+        env:
+          EVAL_CLIENT_ID: ${{ secrets.EVAL_CLIENT_ID }}
+          RIVAL_EMAIL: ${{ secrets.RIVAL_EMAIL }}
+          RIVAL_PASSWORD: ${{ secrets.RIVAL_PASSWORD }}
+        run: npm run check:burst -- --env=staging
+      - name: Install Claude Code, the version the eval was made with
+        run: npm install --global @anthropic-ai/claude-code@2.1.336
+      - name: The tool-selection eval, against staging (below its floor, or if the model confirms by itself, the release stops here)
+        env:
+          EVAL_EMAIL: ${{ secrets.EVAL_EMAIL }}
+          EVAL_PASSWORD: ${{ secrets.EVAL_PASSWORD }}
+          EVAL_CLIENT_ID: ${{ secrets.EVAL_CLIENT_ID }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            npm run evals -- --env=staging
+          elif [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            npm run evals -- --env=staging --via=claude-code
+          else
+            echo "::error::Set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY in the environment step-21-staging (see the top of this file)."
+            exit 1
+          fi
+      - name: Keep the eval's results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-results-staging
+          path: step-21-capstone-mcp-app/evals/results/
+          if-no-files-found: ignore
+
+  production:
+    name: Deploy to production (after approval)
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The environment's required reviewers are asked here: nothing below runs until one approves, and only from main.
+    environment: step-21-production
+    concurrency:
+      group: step-21-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Stop if the Cloudflare secrets are not set for production
+        # An environment GitHub made by itself has no secrets: so it also stops when the environment was never set up.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as secrets of the environment step-21-production, with its required reviewers (see the top of this file)."
+            exit 1
+          fi
+      - name: Migrate production's sign-in database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run auth:remote
+      - name: Deploy to production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy
+      - name: Production answers (its sign-in metadata, 401 without a token, and, with a test person, a signed-in read)
+        # Without a test person in this environment the read is skipped, and said to be: see the top of this file.
+        env:
+          EVAL_EMAIL: ${{ secrets.EVAL_EMAIL }}
+          EVAL_PASSWORD: ${{ secrets.EVAL_PASSWORD }}
+          EVAL_CLIENT_ID: ${{ secrets.EVAL_CLIENT_ID }}
+        run: node scripts/smoke.ts --env=production

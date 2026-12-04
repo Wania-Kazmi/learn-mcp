@@ -1,6 +1,6 @@
 // What a query looks like to a tool, and the check on what comes back.
 //
-// Sign-in data stays in D1 (see auth.ts). The sales data lives in Postgres on
+// Sign-in data stays in D1 (see auth.ts). The stock lives in Postgres on
 // Neon. A tool never opens a connection itself: it is handed a Database by
 // forTenant (see for-tenant.ts), which has already put it inside a
 // transaction for one company.

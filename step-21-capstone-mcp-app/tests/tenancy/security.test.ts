@@ -1,4 +1,4 @@
-// Cross-tenant attacks on what step 16 added (SECURITY.md, R3): the audit log
+// Cross-tenant attacks on the security features (SECURITY.md): the audit log
 // and the confirmations, between two companies in the same tables (Alpha and
 // Bravo).
 
@@ -9,7 +9,7 @@ import { type User, alphaAndBravo } from "./two-companies";
 
 type Page = { entries: { user_id: string; action: string }[]; nextCursor?: string };
 const logOf = async (who: User, args: Record<string, unknown> = {}) => dataOf<Page>(await mcpClient(who.accessToken).callTool("list_audit_log", { limit: 50, ...args }));
-const SETTINGS = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50_000 };
+const SETTINGS = { currency: "PKR", approval_threshold: 50_000 };
 const CHANGE = { ...SETTINGS, currency: "USD" };
 
 let alpha: User;
@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 describe("the audit log", () => {
   it("shows each company its own people's calls only, each kept under its own company", async () => {
-    for (const who of [alpha, bravo]) await mcpClient(who.accessToken).callTool("list_orders", {});
+    for (const who of [alpha, bravo]) await mcpClient(who.accessToken).callTool("list_stock", {});
     for (const who of [alpha, bravo]) {
       const people = new Set((await logOf(who)).entries.map((entry) => entry.user_id));
       expect([...people]).toEqual([who.userId]);
@@ -42,7 +42,7 @@ describe("the audit log", () => {
   });
 
   it("refuses one company's page cursor in the other", async () => {
-    for (let call = 0; call < 3; call++) await mcpClient(alpha.accessToken).callTool("list_orders", {});
+    for (let call = 0; call < 3; call++) await mcpClient(alpha.accessToken).callTool("list_stock", {});
     const cursor = (await logOf(alpha, { limit: 1 })).nextCursor;
     expect(cursor).toBeTruthy();
     const refused = await mcpClient(bravo.accessToken).callTool("list_audit_log", { cursor });

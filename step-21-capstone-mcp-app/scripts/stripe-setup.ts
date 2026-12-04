@@ -1,6 +1,6 @@
 // npm run stripe:setup
 //
-// Makes the two paid plans' prices in Stripe's TEST mode (step 20), and writes
+// Makes the two paid plans' prices in Stripe's TEST mode, and writes
 // their ids into wrangler.jsonc, where the server reads them (STRIPE_PRICE_PRO
 // and STRIPE_PRICE_TEAM). Run it once; running it again finds the same prices
 // by their lookup keys and makes nothing new.
@@ -35,7 +35,8 @@ if (!/^(sk|rk)_test_[A-Za-z0-9]{8,250}$/.test(key)) {
 }
 
 /** The lookup key of a plan's monthly price: how this script finds the price again. */
-const lookupKeyOf = (plan: PaidPlan) => `stockroom_${plan}_monthly`;
+// Keys of this product's own: Stockroom's sales server has prices in the same Stripe sandbox, under other keys.
+const lookupKeyOf = (plan: PaidPlan) => `stockroom_inventory_${plan}_monthly`;
 
 async function stripe(path: string, init: { method?: string; form?: URLSearchParams } = {}): Promise<Record<string, unknown>> {
   const answer = await fetch(`${API}${path}`, {
@@ -68,7 +69,7 @@ for (const plan of PAID_PLANS) {
     continue;
   }
   const form = new URLSearchParams({
-    "product_data[name]": `Stockroom ${PLANS[plan].title}`,
+    "product_data[name]": `Stockroom Inventory ${PLANS[plan].title}`,
     unit_amount: String(cents),
     currency: "usd",
     "recurring[interval]": "month",
@@ -83,10 +84,10 @@ for (const plan of PAID_PLANS) {
   console.log(`${PLANS[plan].title}: made the price ${made.id} ($${PLANS[plan].dollarsAMonth} a month, test mode).`);
 }
 
-// THE CUSTOMER PORTAL'S SETTINGS (step 20). A company that pays already changes its plan there (Pro and Team, with the
+// THE CUSTOMER PORTAL'S SETTINGS. A company that pays already changes its plan there (Pro and Team, with the
 // difference prorated), its card, or cancels at the end of the paid month (see src/billing-pages.ts): a second Checkout
 // would start a second subscription. The settings are kept as one configuration, found again by its name.
-const PORTAL_NAME = "Stockroom plans";
+const PORTAL_NAME = "Stockroom Inventory plans";
 const portalForm = new URLSearchParams({
   name: PORTAL_NAME,
   "features[payment_method_update][enabled]": "true",
@@ -111,10 +112,13 @@ console.log(`The customer portal: ${existingPortal ? "brought up to date" : "mad
 const configPath = "wrangler.jsonc";
 let config = readFileSync(configPath, "utf8");
 const settings: [string, string][] = [...PAID_PLANS.map((plan): [string, string] => [`STRIPE_PRICE_${plan.toUpperCase()}`, ids[plan]]), ["STRIPE_PORTAL_CONFIGURATION", String(portal.id)]];
+// Production and staging use this one Stripe sandbox, so each of them gets the same ids: every place
+// in the file that names one of the three settings is written.
 for (const [name, value] of settings) {
-  const line = new RegExp(`("${name}":\\s*)"[^"]*"`);
-  if (!line.test(config)) throw new Error(`${configPath} has no "${name}" under vars.`);
+  const line = new RegExp(`("${name}":\\s*)"[^"]*"`, "g");
+  const places = config.match(line)?.length ?? 0;
+  if (places === 0) throw new Error(`${configPath} has no "${name}" under vars.`);
   config = config.replace(line, `$1"${value}"`);
 }
 writeFileSync(configPath, config);
-console.log(`Wrote the two price ids and the portal's configuration id into ${configPath}. Nothing secret was printed.`);
+console.log(`Wrote the two price ids and the portal's configuration id into ${configPath}, for production and for staging. Nothing secret was printed.`);

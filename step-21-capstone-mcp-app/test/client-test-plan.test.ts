@@ -1,4 +1,4 @@
-// The cross-client test plan (CLIENT-TEST-PLAN.md, step 18) covers every tool
+// The cross-client test plan (CLIENT-TEST-PLAN.md) covers every tool
 // and every screen of the server, so a new tool cannot be left out of it.
 
 import { describe, expect, it } from "vitest";

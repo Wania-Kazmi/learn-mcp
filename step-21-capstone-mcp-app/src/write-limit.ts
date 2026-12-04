@@ -6,7 +6,7 @@
 //
 // WHY NOT KV. Workers KV may be up to a minute behind, and a count that is a
 // minute behind limits nothing. WHY NOT THE DATABASE. A counter that every
-// write of every user must lock would put that load on the sales database.
+// write of every user must lock would put that load on the database.
 //
 // Cloudflare also has a built-in rate-limiting binding. It is simpler and
 // good for "roughly this many". It is counted in each Cloudflare location on

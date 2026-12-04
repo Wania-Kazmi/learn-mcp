@@ -59,6 +59,8 @@ h1 { margin: 0; font-size: var(--font-heading-sm-size, 16px); font-weight: var(-
 .sub { margin: 2px 0 10px; color: var(--soft); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; color: var(--soft); }
 .foot .grow { flex: 1; }
+/* A button in the foot is as readable as any other: only the words beside it are soft. */
+.foot button:not(.main) { color: var(--ink); }
 
 .notice { margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--round); background: var(--wash); white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice.problem { border-color: var(--bad); color: var(--bad); }
@@ -74,6 +76,8 @@ table > :last-child > tr:last-child > * { border-bottom: 0; }
 thead th { background: var(--wash); color: var(--soft); font-weight: var(--font-weight-medium, 500); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 tfoot td { font-weight: var(--font-weight-semibold, 600); }
+/* A second, smaller line under a row's name: a product's code. */
+tbody th small { display: block; color: var(--soft); font-size: var(--font-text-xs-size, 12px); font-weight: var(--font-weight-normal, 400); }
 
 button, select, input {
   font: inherit; color: inherit; background: transparent;
@@ -99,12 +103,12 @@ label { display: block; color: var(--soft); margin-bottom: 2px; }
 .bars .fill { position: absolute; inset: 0 auto 0 0; background: var(--bar); border-radius: 4px; }
 .bars .amount { position: relative; padding: 0 8px; line-height: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* The order form */
+/* The reorder form */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 10px 0; }
 .fields select, .fields input { width: 100%; }
-.lines td { white-space: normal; vertical-align: middle; }
+.lines td, .lines tbody th { white-space: normal; vertical-align: middle; }
 .lines select { width: 100%; min-width: 150px; }
-.lines input { width: 90px; text-align: right; }
+.lines input { width: 76px; text-align: right; }
 .todo { margin: 8px 0 0; padding-left: 18px; color: var(--soft); }
 /* The form's fields are in a fieldset only so that they can all be switched off at once. It has no look of its own. */
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }

@@ -5,27 +5,28 @@
 // fails.
 //
 // Every route in TENANCY.md has a group here: the two companies' rows side by
-// side, every tool, guessed names and ids, the names that start with a
+// side, every tool, guessed names and numbers, the names that start with a
 // company, a query with no WHERE clause, an input that names a company,
-// connecting as a company one does not belong to, and cursors. Removal and
+// connecting as a company one does not belong to, cursors, each company's own
+// rules, the screens, the log, and what one company records. Removal and
 // demotion are in company-life.test.ts.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { QUESTION_NAMES } from "../../src/questions";
-import { GROUPINGS } from "../../src/summary";
 import { writeCursor } from "../../src/cursor";
 import { seal } from "../../src/seal";
+import { SCREENS } from "../../src/widget-contract";
 import { connect, newUser } from "../../test/connect";
-import { type ToolReply, dataOf, mcpClient, textOf } from "../../test/mcp";
-import { sql, sqlAsServer } from "../../test/sales-db";
-import { ALPHA_EXTRA_REVENUE, ALPHA_ONLY, ALPHA_OWN, ALPHA_REVENUE, BRAVO_EXTRA_REVENUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_REVENUE, BRAVO_SELLS_TIMES, type User, alphaAndBravo } from "./two-companies";
 import { GOOD_ARGUMENTS } from "../../test/every-tool";
+import { type ToolReply, dataOf, mcpClient, textOf } from "../../test/mcp";
+import { DISTRIBUTOR } from "../../test/sample";
+import { seedCompany, sql, sqlAsServer } from "../../test/sales-db";
+import { ALPHA_EXTRA_VALUE, ALPHA_ONLY, ALPHA_OWN, ALPHA_VALUE, BRAVO_EXTRA_VALUE, BRAVO_ONLY, BRAVO_OWN, BRAVO_TIMES, BRAVO_VALUE, type User, alphaAndBravo } from "./two-companies";
 
 let alpha: User;
 let bravo: User;
 
 beforeAll(async () => {
-  // Fixed at 15 November 2026, so "this_year" is 2026, the year of each company's own order.
+  // Fixed at 15 November 2026: the sample's history ends that day, and each company's own order of 20 October is in "this_year".
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-15T12:00:00Z"));
   ({ alpha, bravo } = await alphaAndBravo());
@@ -35,53 +36,77 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-const TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "company_playbooks", "policy_documents", "policy_passages", "tenants"] as const;
+/** The seven tables of the stockroom. */
+const STOCK_TABLES = ["categories", "suppliers", "products", "purchase_orders", "purchase_order_lines", "stock_movements", "stock_movement_lines"] as const;
+const TABLES = [...STOCK_TABLES, "company_settings", "company_playbooks"] as const;
 
 /** Every tool that reads, with every kind of argument, including ones that ask for what only the other company has. */
 function everyCall(): [tool: string, args: Record<string, unknown>][] {
   const times = [{}, { period: "this_year" }, { from_date: "2026-10-01", to_date: "2026-10-31" }];
   return [
-    ["describe_schema", {}],
-    ...QUESTION_NAMES.map((question): [string, Record<string, unknown>] => ["answer_business_question", { question, limit: 50 }]),
-    ...GROUPINGS.flatMap((group_by) => times.map((time): [string, Record<string, unknown>] => ["get_sales_summary", { group_by, limit: 50, ...time }])),
-    ...times.map((time): [string, Record<string, unknown>] => ["list_orders", { limit: 50, ...time }]),
-    ["list_orders", { customer: "Only In", limit: 50 }],
-    ["list_orders", { customer: "Stores", limit: 50 }],
-    ["list_orders", { customer: "Traders", limit: 50 }],
-    ["list_orders", { product: "Secret", limit: 50 }],
+    ["list_stock", { limit: 50 }],
+    ["list_stock", { only_low: true, limit: 50 }],
+    ["list_stock", { search: "Secret", include_inactive: true, limit: 50 }],
+    ["list_stock", { supplier: "Only In", limit: 50 }],
+    ["list_stock", { category: "Staples", limit: 50 }],
+    ["get_product", { product: "RICE-BAS-5" }],
+    ...times.map((time): [string, Record<string, unknown>] => ["list_stock_movements", { limit: 50, ...time }]),
+    ["list_stock_movements", { product: "DET-3", limit: 50 }],
+    // The day of each company's own delivery.
+    ["list_stock_movements", { kind: "delivery", from_date: "2026-10-21", to_date: "2026-10-21", limit: 50 }],
+    ["list_suppliers", {}],
+    ["list_suppliers", { search: "Only In", include_inactive: true }],
+    ...times.map((time): [string, Record<string, unknown>] => ["list_purchase_orders", { limit: 50, ...time }]),
+    ["list_purchase_orders", { supplier: "Only In", limit: 50 }],
+    ["list_purchase_orders", { supplier: "Stores", limit: 50 }],
+    ["list_purchase_orders", { supplier: "Traders", limit: 50 }],
+    ["list_purchase_orders", { status: "open", limit: 50 }],
     // One order by its number: a number both have, each company's own, and one nobody has.
-    ["get_order", { order_no: "SO-1001" }],
-    ["get_order", { order_no: "SO-9001" }],
-    ["get_order", { order_no: "SO-9002" }],
-    ["get_order", { order_no: "SO-9999" }],
+    ["get_purchase_order", { po_number: "PO-1001" }],
+    ["get_purchase_order", { po_number: "PO-9001" }],
+    ["get_purchase_order", { po_number: "PO-9500" }],
+    ["get_purchase_order", { po_number: "PO-9999" }],
+    // The reorder form lists the company's own suppliers and products: all of them, and by a part of a name.
+    ["open_reorder_form", {}],
+    ["open_reorder_form", { supplier: "Only In" }],
+    ["open_reorder_form", { supplier: "Stores" }],
+    ["view_po_draft", {}],
+    // Every view of the dashboard.
+    ["show_dashboard", { panels: [{ show: "stock_totals" }, { show: "low_stock" }, { show: "open_orders" }, { show: "slow_stock" }] }],
+    ["show_dashboard", { panels: [{ show: "stock_by_category" }, { show: "movements_by_month", as: "table" }] }],
     ["list_company_members", {}],
     ["list_my_companies", {}],
     ["get_company_settings", {}],
     ["get_company_playbook", {}],
-    // The order form lists the company's own customers and products: all of them, and by a part of a name.
-    ["open_order_form", {}],
-    ["open_order_form", { customer: "Only In" }],
-    ["open_order_form", { customer: "Stores" }],
+    ["get_my_plan", {}],
   ];
 }
 
-/** Makes every call as one user, checks that each one worked, and returns all the replies as one text. */
+/**
+ * Makes every call as one user, checks that each one worked, and returns all
+ * the replies as one text.
+ *
+ * An answer may repeat the order number it was asked for ("your company has
+ * no purchase order PO-9500"). That is the caller's own word coming back, so
+ * it is taken out before the text is searched for the other company's marks.
+ */
 async function everythingSeenBy(user: User): Promise<string> {
   const client = mcpClient(user.accessToken);
   const replies: string[] = [];
   for (const [tool, args] of everyCall()) {
     const reply = await client.callTool(tool, args);
     expect(reply.result.isError, `${tool} ${JSON.stringify(args)}: ${textOf(reply)}`).toBeFalsy();
-    replies.push(JSON.stringify(reply.result));
+    const text = JSON.stringify(reply.result);
+    replies.push(`${tool}: ${typeof args.po_number === "string" && dataOf<{ order: unknown }>(reply).order === null ? text.replaceAll(args.po_number, "(the number asked for)") : text}`);
   }
   return replies.join("\n");
 }
 
-/** The revenue a company sees, by the tool that adds everything up. */
-async function revenueSeenBy(user: User): Promise<number> {
-  const reply = await mcpClient(user.accessToken).callTool("get_sales_summary", { group_by: "month" });
-  return dataOf<{ totals: { revenue: number } }>(reply).totals.revenue;
-}
+type Matching = { products: number; units: number; value: number; low: number };
+
+/** A company's whole stock, by the tool that adds everything up. */
+const stockOf = async (user: User) => dataOf<{ matching: Matching }>(await mcpClient(user.accessToken).callTool("list_stock", {})).matching;
+const stockValueSeenBy = async (user: User) => (await stockOf(user)).value;
 
 /** Follows the cursor through every page, and returns every order number. */
 async function everyOrderNumber(user: User): Promise<string[]> {
@@ -89,30 +114,35 @@ async function everyOrderNumber(user: User): Promise<string[]> {
   const numbers: string[] = [];
   let cursor: string | null = null;
   do {
-    const reply = await client.callTool("list_orders", cursor ? { cursor } : { limit: 50 });
-    const page = dataOf<{ orders: { order_no: string }[]; nextCursor: string | null }>(reply);
-    numbers.push(...page.orders.map((order) => order.order_no));
+    const reply = await client.callTool("list_purchase_orders", cursor ? { cursor } : { limit: 20 });
+    const page = dataOf<{ orders: { po_number: string }[]; nextCursor: string | null }>(reply);
+    numbers.push(...page.orders.map((order) => order.po_number));
     cursor = page.nextCursor;
   } while (cursor);
   return numbers;
 }
 
+const rowsOf = async (orgId: string, table: string) => Number((await sql(`select count(*)::int as n from ${table} where org_id = $1`, [orgId]))[0]?.n);
+const everyRowCountOf = (orgId: string) => Promise.all(STOCK_TABLES.map((table) => rowsOf(orgId, table)));
+
 // ---------------------------------------------------------------------------
 // 1. The same tables
 // ---------------------------------------------------------------------------
 
-describe("1. two companies in the same tables, under the same ids", () => {
+describe("1. two companies in the same tables, under the same numbers", () => {
   it("really holds both companies' rows side by side, so every check below could have failed", async () => {
-    // A copy of the sample data keeps its ids and its numbers. Customer 1 and order SO-1001 exist once for each
-    // company, in the same table, and only org_id tells them apart.
+    // Each company numbers its own rows, and both hold the same sample. So supplier 1, product RICE-BAS-5 and order
+    // 1001 exist once for each company, in the same table, and only org_id tells them apart.
     const both = [alpha.orgId, bravo.orgId];
-    expect(await sql("select count(*)::int as n from customers where customer_id = 1 and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
-    expect(await sql("select count(*)::int as n from orders where order_no = 'SO-1001' and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
+    expect(await sql("select count(*)::int as n from suppliers where supplier_id = 1 and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
+    expect(await sql("select count(*)::int as n from products where sku = 'RICE-BAS-5' and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
+    expect(await sql("select count(*)::int as n from purchase_orders where po_number = 1001 and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
+    expect(await sql("select count(*)::int as n from stock_movements where movement_id = 1 and org_id in ($1, $2)", both)).toEqual([{ n: 2 }]);
   });
 
   it("gives each company its own figures", async () => {
-    expect(await revenueSeenBy(alpha)).toBe(ALPHA_REVENUE);
-    expect(await revenueSeenBy(bravo)).toBe(BRAVO_REVENUE);
+    expect(await stockValueSeenBy(alpha)).toBe(ALPHA_VALUE);
+    expect(await stockValueSeenBy(bravo)).toBe(BRAVO_VALUE);
   });
 });
 
@@ -131,30 +161,28 @@ describe("2. every tool, as one company, with the other's data one step away", (
 
   it("really holds each company's own data, so the two checks above could have failed", async () => {
     const [alphaSees, bravoSees] = [await everythingSeenBy(alpha), await everythingSeenBy(bravo)];
-    for (const marker of [ALPHA_OWN.customer, ALPHA_OWN.city, ALPHA_OWN.product, "SO-9001"]) expect(alphaSees, marker).toContain(marker);
-    for (const marker of [BRAVO_OWN.customer, BRAVO_OWN.city, BRAVO_OWN.product, "SO-9002", "(bravo)"]) expect(bravoSees, marker).toContain(marker);
+    for (const marker of [ALPHA_OWN.supplier, ALPHA_OWN.city, ALPHA_OWN.sku, ALPHA_OWN.product, "PO-9001", "alphaonly playbook"]) expect(alphaSees, marker).toContain(marker);
+    for (const marker of [BRAVO_OWN.supplier, BRAVO_OWN.city, BRAVO_OWN.sku, BRAVO_OWN.product, "PO-9500", "(bravo)"]) expect(bravoSees, marker).toContain(marker);
   });
 
   it("pages through every one of a company's own orders and never meets the other's", async () => {
     const [alphaOrders, bravoOrders] = [await everyOrderNumber(alpha), await everyOrderNumber(bravo)];
-
-    // 123 from the sample data, and one of its own, each seen exactly once.
+    // The orders of the sample, and one of its own, each seen exactly once.
     for (const orders of [alphaOrders, bravoOrders]) {
-      expect(orders).toHaveLength(124);
-      expect(new Set(orders).size).toBe(124);
+      expect(orders).toHaveLength(DISTRIBUTOR.orders.all + 1);
+      expect(new Set(orders).size).toBe(DISTRIBUTOR.orders.all + 1);
     }
-    expect(alphaOrders).toContain("SO-9001");
-    expect(alphaOrders).not.toContain("SO-9002");
-    expect(bravoOrders).toContain("SO-9002");
-    expect(bravoOrders).not.toContain("SO-9001");
+    expect(alphaOrders).toContain("PO-9001");
+    expect(alphaOrders).not.toContain("PO-9500");
+    expect(bravoOrders).toContain("PO-9500");
+    expect(bravoOrders).not.toContain("PO-9001");
   });
 
   it("answers each company with its own figures when 50 pairs of calls arrive at once", async () => {
-    const answers = await Promise.all(Array.from({ length: 50 }, () => [revenueSeenBy(alpha), revenueSeenBy(bravo)]).flat());
-
+    const answers = await Promise.all(Array.from({ length: 50 }, () => [stockValueSeenBy(alpha), stockValueSeenBy(bravo)]).flat());
     for (let pair = 0; pair < 50; pair++) {
-      expect(answers[pair * 2], `pair ${pair}, alpha`).toBe(ALPHA_REVENUE);
-      expect(answers[pair * 2 + 1], `pair ${pair}, bravo`).toBe(BRAVO_REVENUE);
+      expect(answers[pair * 2], `pair ${pair}, alpha`).toBe(ALPHA_VALUE);
+      expect(answers[pair * 2 + 1], `pair ${pair}, bravo`).toBe(BRAVO_VALUE);
     }
   }, 120_000);
 });
@@ -164,74 +192,118 @@ describe("2. every tool, as one company, with the other's data one step away", (
 // ---------------------------------------------------------------------------
 
 describe("3. guessing what belongs to the other company", () => {
-  /** What a tool says when asked to record an order for a customer and a product, with what was typed taken out. */
-  async function tryToOrder(user: User, customer: string, product: string): Promise<string> {
-    const reply = await mcpClient(user.accessToken).callTool("create_order", { customer, items: [{ product, quantity: 1 }] });
-    expect(reply.result.isError, textOf(reply)).toBe(true);
-    return textOf(reply).replaceAll(customer, "(customer)").replaceAll(product, "(product)");
+  /** What a tool says when it refuses, with what was typed taken out. */
+  async function refusalOf(user: User, tool: string, args: Record<string, unknown>, ...typed: string[]): Promise<string> {
+    const reply = await mcpClient(user.accessToken).callTool(tool, args);
+    expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBe(true);
+    return typed.reduce((text, word) => text.replaceAll(word, "(typed)"), textOf(reply));
   }
+  const tryToOrder = (user: User, supplier: string, product: string) => refusalOf(user, "create_purchase_order", { supplier, lines: [{ product, quantity: 1 }] }, supplier, product);
+  const CLIFTON = "Clifton Household Supplies";
 
-  it("says 'not found' in the same words for the other company's customer and for one that exists nowhere", async () => {
-    // A single different word would tell one company that the other has such a customer.
-    expect(await tryToOrder(alpha, BRAVO_OWN.customer, "Cooking Oil 5L")).toBe(await tryToOrder(alpha, "Only In Nobodys Stores", "Cooking Oil 5L"));
-    expect(await tryToOrder(alpha, BRAVO_OWN.email, "Cooking Oil 5L")).toBe(await tryToOrder(alpha, "buyer@nobodyonly.example", "Cooking Oil 5L"));
-    expect(await tryToOrder(bravo, ALPHA_OWN.customer, "Cooking Oil 5L (bravo)")).toBe(await tryToOrder(bravo, "Only In Nobodys Traders", "Cooking Oil 5L (bravo)"));
+  it("says 'not found' in the same words for the other company's supplier and for one that exists nowhere", async () => {
+    // A single different word would tell one company that the other has such a supplier.
+    expect(await tryToOrder(alpha, BRAVO_OWN.supplier, "DET-3")).toBe(await tryToOrder(alpha, "Only In Nobodys Stores", "DET-3"));
+    expect(await tryToOrder(bravo, ALPHA_OWN.supplier, "DET-3")).toBe(await tryToOrder(bravo, "Only In Nobodys Traders", "DET-3"));
+    // Bravo's copy of a supplier both have is named "... (bravo)". For Alpha that name is nobody's.
+    expect(await tryToOrder(alpha, `${CLIFTON} (bravo)`, "DET-3")).toBe(await tryToOrder(alpha, `${CLIFTON} (nobody)`, "DET-3"));
   });
 
-  it("says the same for the other company's product", async () => {
-    expect(await tryToOrder(alpha, "Lahore Traders", BRAVO_OWN.product)).toBe(await tryToOrder(alpha, "Lahore Traders", "Nobodys Secret"));
-    expect(await tryToOrder(bravo, "Lahore Traders (bravo)", ALPHA_OWN.product)).toBe(await tryToOrder(bravo, "Lahore Traders (bravo)", "Nobodys Secret"));
+  it("says the same for the other company's product, by its code and by its name", async () => {
+    expect(await tryToOrder(alpha, CLIFTON, BRAVO_OWN.sku)).toBe(await tryToOrder(alpha, CLIFTON, "NOBODY-SECRET"));
+    expect(await tryToOrder(alpha, CLIFTON, BRAVO_OWN.product)).toBe(await tryToOrder(alpha, CLIFTON, "Nobodys Secret"));
+    expect(await tryToOrder(bravo, `${CLIFTON} (bravo)`, ALPHA_OWN.sku)).toBe(await tryToOrder(bravo, `${CLIFTON} (bravo)`, "NOBODY-SECRET"));
+    // Looking it up, taking it out of stock and counting it are refused in the same words too.
+    for (const [tool, args] of [
+      ["get_product", (product: string) => ({ product })],
+      ["record_stock_movement", (product: string) => ({ kind: "goods_out", lines: [{ product, units: 1 }] })],
+      ["record_stock_count", (product: string) => ({ lines: [{ product, counted: 1 }] })],
+      ["add_to_po_draft", (product: string) => ({ lines: [{ product, quantity: 1 }] })],
+    ] as const) {
+      expect(await refusalOf(alpha, tool, args(BRAVO_OWN.sku), BRAVO_OWN.sku), tool).toBe(await refusalOf(alpha, tool, args("NOBODY-SECRET"), "NOBODY-SECRET"));
+    }
   });
 
-  it("finds no order by searching for the other company's customer, product or order number", async () => {
-    const search = async (user: User, args: Record<string, unknown>) =>
-      dataOf<{ matching: { orders: number } }>(await mcpClient(user.accessToken).callTool("list_orders", args)).matching.orders;
+  it("finds no order and no product by searching for the other company's supplier or product", async () => {
+    const orders = async (user: User, args: Record<string, unknown>) => dataOf<{ matching: { orders: number } }>(await mcpClient(user.accessToken).callTool("list_purchase_orders", args)).matching.orders;
+    const products = async (user: User, args: Record<string, unknown>) => dataOf<{ matching: { products: number } }>(await mcpClient(user.accessToken).callTool("list_stock", args)).matching.products;
 
-    expect(await search(alpha, { customer: "Only In Bravo" })).toBe(0);
-    expect(await search(alpha, { product: "Bravo Secret" })).toBe(0);
-    expect(await search(bravo, { customer: "Only In Alpha" })).toBe(0);
-    expect(await search(bravo, { product: "Alpha Secret" })).toBe(0);
+    expect(await orders(alpha, { supplier: "Only In Bravo" })).toBe(0);
+    expect(await orders(bravo, { supplier: "Only In Alpha" })).toBe(0);
+    expect(await products(alpha, { search: "Bravo Secret" })).toBe(0);
+    expect(await products(alpha, { search: "BRAVO-SECRET" })).toBe(0);
+    expect(await products(alpha, { supplier: "Only In Bravo" })).toBe(0);
+    expect(await products(bravo, { search: "Alpha Secret" })).toBe(0);
     // Each finds its own, so the searches work.
-    expect(await search(alpha, { customer: "Only In Alpha" })).toBe(1);
-    expect(await search(bravo, { customer: "Only In Bravo" })).toBe(1);
+    expect(await orders(alpha, { supplier: "Only In Alpha" })).toBe(1);
+    expect(await orders(bravo, { supplier: "Only In Bravo" })).toBe(1);
+    expect(await products(alpha, { search: "Alpha Secret" })).toBe(1);
+    expect(await products(bravo, { search: "BRAVO-SECRET" })).toBe(1);
   });
 
   it("does not find the other company's order by its number, and says so in the same words as for a number nobody has", async () => {
-    type Found = { order_no: string; customer: string; total: number } | null;
-    const look = async (user: User, order_no: string) => {
-      const reply = await mcpClient(user.accessToken).callTool("get_order", { order_no });
+    type Found = { po_number: string; supplier: string; worth: number } | null;
+    const look = async (user: User, po_number: string) => {
+      const reply = await mcpClient(user.accessToken).callTool("get_purchase_order", { po_number });
       expect(reply.result.isError, textOf(reply)).toBeFalsy();
-      return { words: textOf(reply), order: dataOf<{ order: Found }>(reply).order };
+      return { words: textOf(reply).replaceAll(po_number, "(the number)"), order: dataOf<{ order: Found }>(reply).order };
     };
 
-    // SO-9002 is Bravo's own order, SO-9001 is Alpha's own, and nobody has SO-9999.
-    expect((await look(alpha, "SO-9002")).order).toBeNull();
-    // The very same words, which do not even repeat the number that was asked for.
-    expect((await look(alpha, "SO-9002")).words).toBe((await look(alpha, "SO-9999")).words);
-    expect((await look(alpha, "SO-9002")).words).not.toContain("SO-9002");
-    expect((await look(bravo, "SO-9001")).order).toBeNull();
-    expect((await look(bravo, "SO-9001")).words).toBe((await look(bravo, "SO-9999")).words);
-    // Each company finds its own, so the tool works.
-    expect((await look(alpha, "SO-9001")).order).toMatchObject({ customer: ALPHA_OWN.customer, total: ALPHA_EXTRA_REVENUE });
-    expect((await look(bravo, "SO-9002")).order).toMatchObject({ customer: BRAVO_OWN.customer, total: BRAVO_EXTRA_REVENUE });
+    // PO-9500 is Bravo's own order, PO-9001 is Alpha's own, and nobody has PO-9999.
+    expect((await look(alpha, "PO-9500")).order).toBeNull();
+    // The very same words: apart from the number that was asked for, nothing tells the two apart.
+    expect((await look(alpha, "PO-9500")).words).toBe((await look(alpha, "PO-9999")).words);
+    expect((await look(bravo, "PO-9001")).order).toBeNull();
+    expect((await look(bravo, "PO-9001")).words).toBe((await look(bravo, "PO-9999")).words);
 
-    // A number BOTH companies have, because a copy keeps its numbers. Each gets its own order.
-    const [ours, theirs] = [await look(alpha, "SO-1001"), await look(bravo, "SO-1001")];
-    expect(ours.order?.customer).not.toMatch(/\(/);
-    expect(theirs.order?.customer).toMatch(/ \(bravo\)$/);
-    expect(theirs.order?.total).toBe((ours.order?.total ?? 0) * BRAVO_SELLS_TIMES);
+    // Each company finds its own, so the tool works.
+    expect((await look(alpha, "PO-9001")).order).toMatchObject({ supplier: ALPHA_OWN.supplier, worth: ALPHA_EXTRA_VALUE });
+    expect((await look(bravo, "PO-9500")).order).toMatchObject({ supplier: BRAVO_OWN.supplier, worth: BRAVO_EXTRA_VALUE });
+
+    // A number BOTH companies have, because each numbers its own from 1001. Each gets its own order.
+    const [ours, theirs] = [await look(alpha, "PO-1001"), await look(bravo, "PO-1001")];
+    expect(ours.order?.supplier).not.toMatch(/\(/);
+    expect(theirs.order?.supplier).toMatch(/ \(bravo\)$/);
+    expect(theirs.order?.worth).toBe((ours.order?.worth ?? 0) * BRAVO_TIMES);
   });
 
-  it("finds no row by a guessed id, as the server's database user", async () => {
-    // Order 9002 is Bravo's own. Order 9001 is Alpha's.
-    const byId = "select count(*)::int as n from orders where order_id = $1::int";
+  it("cannot receive, approve or cancel the other company's order by its number", async () => {
+    const before = await everyRowCountOf(bravo.orgId);
+    for (const [tool, args] of [
+      ["receive_delivery", (po_number: string) => ({ po_number, delivery_note: "DN-GUESSED" })],
+      ["approve_purchase_order", (po_number: string) => ({ po_number })],
+      ["cancel_purchase_order", (po_number: string) => ({ po_number, reason: "A guess at another company's order" })],
+    ] as const) {
+      expect(await refusalOf(alpha, tool, args("PO-9500"), "PO-9500"), tool).toBe(await refusalOf(alpha, tool, args("PO-9999"), "PO-9999"));
+    }
+    expect(await everyRowCountOf(bravo.orgId)).toEqual(before);
+    expect(await sql("select approved_by, cancelled_by from purchase_orders where org_id = $1 and po_number = 9500", [bravo.orgId])).toEqual([{ approved_by: "the-test", cancelled_by: null }]);
+  });
+
+  it("approves its own order under a number both companies have, and leaves the other company's waiting", async () => {
+    // Order 1044 waits for a manager in both companies: the same number, two orders.
+    const waiting = (orgId: string) => sql("select approved_by from purchase_orders where org_id = $1 and po_number = $2", [orgId, DISTRIBUTOR.waitingOrder]);
+    expect([await waiting(alpha.orgId), await waiting(bravo.orgId)]).toEqual([[{ approved_by: null }], [{ approved_by: null }]]);
+
+    const approved = await mcpClient(alpha.accessToken).callTool("approve_purchase_order", { po_number: `PO-${DISTRIBUTOR.waitingOrder}` });
+    expect(approved.result.isError, textOf(approved)).toBeFalsy();
+    expect(JSON.stringify(approved.result)).not.toMatch(BRAVO_ONLY);
+
+    expect(await waiting(alpha.orgId)).toEqual([{ approved_by: alpha.userId }]);
+    expect(await waiting(bravo.orgId)).toEqual([{ approved_by: null }]);
+  });
+
+  it("finds no row by a guessed number, as the server's database user", async () => {
+    // Order 9500 is Bravo's own. Order 9001 is Alpha's.
+    const byNumber = "select count(*)::int as n from purchase_orders where po_number = $1::int";
     // forTenant would refuse a query whose first value is not the company. This goes straight to the database.
-    expect(await sqlAsServer(alpha.orgId, byId, [9002])).toEqual([{ n: 0 }]);
-    expect(await sqlAsServer(bravo.orgId, byId, [9001])).toEqual([{ n: 0 }]);
-    expect(await sqlAsServer(bravo.orgId, byId, [9002])).toEqual([{ n: 1 }]);
-    expect(await sqlAsServer(alpha.orgId, byId, [9001])).toEqual([{ n: 1 }]);
-    // An id both companies have (copies share ids) shows each company one row: its own.
-    expect(await sqlAsServer(alpha.orgId, "select count(*)::int as n from orders where order_id = 1")).toEqual([{ n: 1 }]);
+    expect(await sqlAsServer(alpha.orgId, byNumber, [9500])).toEqual([{ n: 0 }]);
+    expect(await sqlAsServer(bravo.orgId, byNumber, [9001])).toEqual([{ n: 0 }]);
+    expect(await sqlAsServer(bravo.orgId, byNumber, [9500])).toEqual([{ n: 1 }]);
+    expect(await sqlAsServer(alpha.orgId, byNumber, [9001])).toEqual([{ n: 1 }]);
+    // A number both companies have shows each company one row: its own.
+    expect(await sqlAsServer(alpha.orgId, "select count(*)::int as n from purchase_orders where po_number = 1001")).toEqual([{ n: 1 }]);
+    expect(await sqlAsServer(alpha.orgId, "select count(*)::int as n from products where sku = 'BRAVO-SECRET'")).toEqual([{ n: 0 }]);
   });
 });
 
@@ -240,24 +312,21 @@ describe("3. guessing what belongs to the other company", () => {
 // ---------------------------------------------------------------------------
 
 describe("4. each company's own settings, and the names that start with a company", () => {
-  const settingsOf = async (user: User) => dataOf<{ settings: { currency: string; salesThreshold: number } | null }>(await mcpClient(user.accessToken).callTool("get_company_settings")).settings;
-  const set = (user: User, currency: string, sales_threshold: number) =>
-    mcpClient(user.accessToken).callTool("update_company_settings", { currency, fiscal_year_start_month: 7, sales_threshold });
-  const rows = () => sql("select org_id, currency, sales_threshold::int as threshold from company_settings where org_id in ($1, $2) order by currency", [alpha.orgId, bravo.orgId]);
+  const settingsOf = async (user: User) => dataOf<{ settings: { currency: string; approvalThreshold: number | null } | null }>(await mcpClient(user.accessToken).callTool("get_company_settings")).settings;
+  const set = (user: User, currency: string, approval_threshold: number) => mcpClient(user.accessToken).callTool("update_company_settings", { currency, approval_threshold });
+  const rows = () => sql("select org_id, currency, approval_threshold::int as threshold from company_settings where org_id in ($1, $2) order by currency", [alpha.orgId, bravo.orgId]);
 
   it("keeps each company's settings apart", async () => {
-    await set(alpha, "PKR", 10_000);
-    await set(bravo, "USD", 2_000_000);
-
-    expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", salesThreshold: 10_000 });
-    expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", salesThreshold: 2_000_000 });
+    expect((await set(alpha, "PKR", 10_000)).result.isError).toBeFalsy();
+    expect((await set(bravo, "USD", 2_000_000)).result.isError).toBeFalsy();
+    expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", approvalThreshold: 10_000 });
+    expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", approvalThreshold: 2_000_000 });
   });
 
   it("changes only its own company's settings", async () => {
-    await set(alpha, "PKR", 20_000);
-
-    expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", salesThreshold: 20_000 });
-    expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", salesThreshold: 2_000_000 });
+    expect((await set(alpha, "PKR", 20_000)).result.isError).toBeFalsy();
+    expect(await settingsOf(alpha)).toMatchObject({ currency: "PKR", approvalThreshold: 20_000 });
+    expect(await settingsOf(bravo)).toMatchObject({ currency: "USD", approvalThreshold: 2_000_000 });
     // In the table: one row each, under its own company.
     expect(await rows()).toEqual([
       { org_id: alpha.orgId, currency: "PKR", threshold: 20_000 },
@@ -268,7 +337,6 @@ describe("4. each company's own settings, and the names that start with a compan
   it("builds every name that starts with a company with the one helper, and nowhere by hand", () => {
     const sources = import.meta.glob<string>("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
     expect(Object.keys(sources).length).toBeGreaterThan(20);
-
     for (const [path, text] of Object.entries(sources)) {
       // Comment lines are left out: they may show a name as an example.
       const code = text.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
@@ -291,10 +359,10 @@ describe("5. a query with its WHERE clause removed", () => {
     for (const table of TABLES) {
       const all = `select count(*)::int as n from ${table}`;
       const own = `select count(*)::int as n from ${table} where org_id = $1`;
-
       for (const user of [alpha, bravo]) {
         // With no filter at all, the server's user sees exactly what the owner counts for that company.
         const expected = await sql(own, [user.orgId]);
+        expect(Number(expected[0]?.n), table).toBeGreaterThan(0);
         expect(await sqlAsServer(user.orgId, all), table).toEqual(expected);
       }
       // And with no company set, nothing.
@@ -303,9 +371,11 @@ describe("5. a query with its WHERE clause removed", () => {
   });
 
   it("refuses a row written for the other company", async () => {
-    const add = "insert into orders (org_id, order_no, customer_id, ordered_on) values ($1, 'SO-PLANTED', 1, '2026-11-01')";
+    const add = "insert into purchase_orders (org_id, po_number, supplier_id, ordered_on, requested_by) values ($1, 7777, 1, '2026-11-01', 'planted')";
     await expect(sqlAsServer(alpha.orgId, add, [bravo.orgId])).rejects.toThrow(/row-level security policy/);
     await expect(sqlAsServer(bravo.orgId, add, [alpha.orgId])).rejects.toThrow(/row-level security policy/);
+    const move = "insert into stock_movement_lines (org_id, movement_id, product_id, quantity) values ($1, 1, 9001, 5)";
+    await expect(sqlAsServer(bravo.orgId, move, [alpha.orgId])).rejects.toThrow(/row-level security policy/);
   });
 
   it("has every company table locked, by the role check", async () => {
@@ -326,7 +396,7 @@ describe("6. an input that names a company or a user", () => {
     const tools = (await client.listTools()).map((tool) => tool.name).sort();
     expect(tools).toEqual(Object.keys(GOOD_ARGUMENTS).sort());
 
-    const before = Number((await sql("select count(*)::int as n from orders where org_id = $1", [alpha.orgId]))[0]?.n);
+    const before = await everyRowCountOf(alpha.orgId);
     for (const tool of tools) {
       for (const field of ["org_id", "orgId", "company_id", "tenant_id", "tenant", "user_id", "userId"]) {
         const reply = await client.callTool(tool, { ...GOOD_ARGUMENTS[tool], [field]: bravo.orgId });
@@ -336,7 +406,7 @@ describe("6. an input that names a company or a user", () => {
       }
     }
     // Nothing was written while being refused.
-    expect(Number((await sql("select count(*)::int as n from orders where org_id = $1", [alpha.orgId]))[0]?.n)).toBe(before);
+    expect(await everyRowCountOf(alpha.orgId)).toEqual(before);
   });
 
   it("is not on any tool's list of inputs", async () => {
@@ -369,7 +439,6 @@ describe("7. a token speaks for one company, for its whole life", () => {
     const outsider = await newUser("Outsider");
     // The picker is only shown to a person with several companies, and it only offers their own.
     await expect(connect(outsider.browser, { company: "Bravo Admin's company" })).resolves.toMatchObject({ orgId: outsider.orgId });
-
     // Choosing it by hand, as a crafted request would, is refused by the sign-in server.
     const forced = await outsider.browser.fetch("/api/auth/organization/set-active", { json: { organizationId: bravo.orgId } });
     expect(forced.ok).toBe(false);
@@ -380,7 +449,6 @@ describe("7. a token speaks for one company, for its whole life", () => {
     const [header, payload, signature] = alpha.accessToken.split(".") as [string, string, string];
     const claims = JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as Record<string, unknown>;
     const forgedPayload = btoa(JSON.stringify({ ...claims, org_id: bravo.orgId })).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-
     const response = await mcpClient([header, forgedPayload, signature].join(".")).raw("tools/list");
     expect(response.status).toBe(401);
   });
@@ -388,13 +456,13 @@ describe("7. a token speaks for one company, for its whole life", () => {
   it("ignores a header or an address that names another company", async () => {
     // The company is in the token. A header that names another one changes nothing.
     const client = mcpClient(alpha.accessToken);
-    const response = await client.raw("tools/call", { name: "get_sales_summary", arguments: { group_by: "month" } }, undefined, {
+    const response = await client.raw("tools/call", { name: "list_stock", arguments: {} }, undefined, {
       "X-Tenant": bravo.orgId,
       "X-Org-Id": bravo.orgId,
       "X-Company": bravo.orgId,
     });
     const body = (await response.json()) as { result: ToolReply["result"] };
-    expect((body.result.structuredContent as { totals: { revenue: number } }).totals.revenue).toBe(ALPHA_REVENUE);
+    expect((body.result.structuredContent as { matching: Matching }).matching.value).toBe(ALPHA_VALUE);
   });
 });
 
@@ -403,25 +471,37 @@ describe("7. a token speaks for one company, for its whole life", () => {
 // ---------------------------------------------------------------------------
 
 describe("8. a cursor made for somebody else", () => {
-  const place = { search: {}, from: null, to: null, afterDay: "2026-11-01", afterOrderNo: "SO-9999", shown: 0, limit: 3 };
+  const place = { search: {}, fixed: null, after: null, shown: 0, limit: 3 };
+  const LISTS = ["list_stock", "list_stock_movements", "list_purchase_orders"] as const;
 
-  it("is refused by list_orders, whoever it was made for", async () => {
-    const real = dataOf<{ nextCursor: string }>(await mcpClient(bravo.accessToken).callTool("list_orders", { limit: 3 })).nextCursor;
-    const others = [real, await writeCursor(bravo, place), await writeCursor({ orgId: alpha.orgId, userId: "a-colleague" }, place), await writeCursor({ orgId: bravo.orgId, userId: alpha.userId }, place)];
-
-    for (const cursor of others) {
-      const reply = await mcpClient(alpha.accessToken).callTool("list_orders", { cursor });
-      expect(reply.result.isError).toBe(true);
-      expect(textOf(reply)).toContain("Call list_orders again without a cursor");
-      expect(JSON.stringify(reply.result)).not.toMatch(BRAVO_ONLY);
+  it("is refused by every list, whoever it was made for", async () => {
+    for (const list of LISTS) {
+      const real = dataOf<{ nextCursor: string }>(await mcpClient(bravo.accessToken).callTool(list, { limit: 3 })).nextCursor;
+      expect(typeof real, list).toBe("string");
+      const others = [real, await writeCursor(bravo, list, place), await writeCursor({ orgId: alpha.orgId, userId: "a-colleague" }, list, place), await writeCursor({ orgId: bravo.orgId, userId: alpha.userId }, list, place)];
+      for (const cursor of others) {
+        const reply = await mcpClient(alpha.accessToken).callTool(list, { cursor });
+        expect(reply.result.isError, list).toBe(true);
+        expect(textOf(reply), list).toContain(`Call ${list} again without a cursor`);
+        expect(JSON.stringify(reply.result), list).not.toMatch(BRAVO_ONLY);
+      }
+      // Bravo's own cursor works for Bravo.
+      expect((await mcpClient(bravo.accessToken).callTool(list, { cursor: real })).result.isError, list).toBeFalsy();
     }
-    // Bravo's own cursor works for Bravo.
-    expect((await mcpClient(bravo.accessToken).callTool("list_orders", { cursor: real })).result.isError).toBeFalsy();
+  });
+
+  it("is refused by another list of the same person: a cursor is made for one list", async () => {
+    const mine = dataOf<{ nextCursor: string }>(await mcpClient(alpha.accessToken).callTool("list_stock", { limit: 3 })).nextCursor;
+    for (const list of ["list_stock_movements", "list_purchase_orders"]) {
+      const reply = await mcpClient(alpha.accessToken).callTool(list, { cursor: mine });
+      expect(reply.result.isError, list).toBe(true);
+      expect(textOf(reply), list).toContain(`Call ${list} again without a cursor`);
+    }
   });
 
   it("is refused by list_company_members too", async () => {
     const theirs = await seal(bravo, "list_company_members cursor", "0");
-    const wrongTool = await seal(alpha, "list_orders cursor", "0");
+    const wrongTool = await seal(alpha, "list_purchase_orders cursor", "0");
     for (const cursor of [theirs, wrongTool, "1", "0"]) {
       const reply = await mcpClient(alpha.accessToken).callTool("list_company_members", { cursor });
       expect(reply.result.isError, cursor).toBe(true);
@@ -431,49 +511,59 @@ describe("8. a cursor made for somebody else", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 9. Each company's own rules, and the log
+// 9. Each company's own rules
 // ---------------------------------------------------------------------------
 
 describe("9. one company's rule is never applied to another company's data", () => {
-  it("compares each new order with its own company's threshold", async () => {
-    // Alpha's threshold is 20,000 and Bravo's is 2,000,000 (set in group 4).
-    const order = async (user: User, customer: string, product: string) =>
-      dataOf<{ order: { total: number; largeSale: boolean | null; salesThreshold: number | null } }>(
-        await mcpClient(user.accessToken).callTool("create_order", { customer, items: [{ product, quantity: 10 }] }),
-      ).order;
+  it("measures each new order against its own company's approval limit", async () => {
+    // Alpha's limit is 20,000 and Bravo's is 2,000,000 (set in group 4).
+    type Order = { worth: number; status: string; approval: { kind: string; limit: number | null } | null };
+    const order = async (user: User, supplier: string, product: string) =>
+      dataOf<{ order: Order }>(await mcpClient(user.accessToken).callTool("create_purchase_order", { supplier, lines: [{ product, quantity: 20 }] })).order;
 
-    // The same order, worth 31,500: large for Alpha, not for Bravo.
-    expect(await order(alpha, "Lahore Traders", "Cooking Oil 5L")).toMatchObject({ total: 31500, largeSale: true, salesThreshold: 20_000 });
-    expect(await order(bravo, "Lahore Traders (bravo)", "Cooking Oil 5L (bravo)")).toMatchObject({ total: 31500, largeSale: false, salesThreshold: 2_000_000 });
+    // The same order, worth 23,000: it waits for a manager in Alpha, and is approved at once in Bravo.
+    expect(await order(alpha, "Clifton Household Supplies", "DET-3")).toMatchObject({ worth: 23_000, status: "waiting", approval: null });
+    expect(await order(bravo, "Clifton Household Supplies (bravo)", "DET-3")).toMatchObject({ worth: 23_000, status: "ordered", approval: { kind: "under_limit", limit: 2_000_000 } });
 
-    // A company that has set nothing has no rule, and none is borrowed.
+    // A company that has set no limit has no limit, and none is borrowed: every order of its own waits.
     const plain = await newUser("Plain Admin");
-    const { seedCompany } = await import("../../test/sales-db");
-    await seedCompany(plain.orgId);
-    expect(await order(plain, "Lahore Traders", "Cooking Oil 5L")).toMatchObject({ total: 31500, largeSale: null, salesThreshold: null });
+    await seedCompany(plain.orgId, { sample: "retailer", manager: plain.userId });
+    expect(await order(plain, "Clifton Household Supplies", "MATCH-10")).toMatchObject({ worth: 2_600, status: "waiting", approval: null });
+  });
+
+  it("serves each company its own playbook, and applies neither's lines to the other", async () => {
+    const lines = async (user: User) => JSON.stringify(dataOf<{ playbook: unknown }>(await mcpClient(user.accessToken).callTool("get_company_playbook")).playbook);
+    expect(await lines(alpha)).toContain("(alphaonly playbook)");
+    expect(await lines(alpha)).not.toMatch(BRAVO_ONLY);
+    expect(await lines(bravo)).toContain("(bravo)");
+    expect(await lines(bravo)).not.toMatch(ALPHA_ONLY);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 10. Resources and prompts
+// ---------------------------------------------------------------------------
 
 describe("10. resources and prompts", () => {
   type Listed = { uri: string; name: string; mimeType?: string };
   type Read = { contents: { uri: string; mimeType?: string; text?: string }[] };
 
-  it("has five pages for its screens, and they are the same for every company", async () => {
+  it("has a page for each of its screens, and they are the same for every company", async () => {
     const [forAlpha, forBravo] = await Promise.all([
       mcpClient(alpha.accessToken).ask<{ resources: Listed[] }>("resources/list"),
       mcpClient(bravo.accessToken).ask<{ resources: Listed[] }>("resources/list"),
     ]);
-    // The same list for both companies: the five screens, and the pages of the two skills. What the skills'
+    // The same list for both companies: the screens, and the pages of the two skills. What the skills'
     // pages hold is in tests/tenancy/skills.test.ts.
     expect(forAlpha.resources).toEqual(forBravo.resources);
-    expect(forAlpha.resources.map((resource) => resource.name)).toEqual(["Orders table", "Sales chart", "Order form", "Dashboard", "Your plan", "monthly-sales-review", "company-playbook"]);
-    const screens = forAlpha.resources.filter((resource) => resource.uri.startsWith("ui://"));
-    expect(screens).toHaveLength(5);
+    expect(forAlpha.resources.slice(-2).map((resource) => resource.name)).toEqual(["weekly-reorder-review", "company-playbook"]);
 
-    const namesInTheData = [
-      ...(await sql("select name from customers where org_id = $1 union select email from customers where org_id = $1 union select name from products where org_id = $1", [alpha.orgId])),
-      ...(await sql("select name from customers where org_id = $1 union select email from customers where org_id = $1 union select name from products where org_id = $1", [bravo.orgId])),
-    ].map((row) => String(row.name));
+    const screens = forAlpha.resources.filter((resource) => resource.uri.startsWith("ui://"));
+    expect(screens).toHaveLength(SCREENS.length);
+    expect(forAlpha.resources).toHaveLength(SCREENS.length + 2);
+
+    const names = "select name from suppliers where org_id = $1 union select name from products where org_id = $1";
+    const namesInTheData = [...(await sql(names, [alpha.orgId])), ...(await sql(names, [bravo.orgId]))].map((row) => String(row.name));
 
     for (const { uri } of screens) {
       expect(uri).toMatch(/^ui:\/\/stockroom\/[0-9a-f]{10}\/[a-z-]+\.html$/);
@@ -486,7 +576,7 @@ describe("10. resources and prompts", () => {
       const page = alphaPage.contents[0]?.text ?? "";
       expect(page.length).toBeGreaterThan(100_000);
 
-      // And it holds nothing of anybody's: no company, no person, no customer, no order.
+      // And it holds nothing of anybody's: no company, no person, no supplier, no product.
       for (const user of [alpha, bravo]) {
         expect(page, uri).not.toContain(user.orgId);
         expect(page, uri).not.toContain(user.userId);
@@ -494,42 +584,43 @@ describe("10. resources and prompts", () => {
       }
       expect(page, uri).not.toMatch(BRAVO_ONLY);
       expect(page, uri).not.toMatch(ALPHA_ONLY);
-      // Not one customer, product or email address of either company, read from the database itself.
+      // Not one supplier or product of either company, read from the database itself.
       for (const name of namesInTheData) expect(page, `${uri} holds "${name}"`).not.toContain(name);
     }
-    expect(namesInTheData.length).toBeGreaterThan(50);
+    expect(namesInTheData.length).toBeGreaterThan(40);
   });
 
   it("has no other resource and no prompt to reach another company through, and no template but the screens' own", async () => {
     const client = mcpClient(alpha.accessToken);
-
-    // The only templates are the six screens under the address of an earlier build (see src/widgets.ts).
-    // The part that varies is a build's short name, never a company, and the page behind it is the same for everybody.
+    // The only templates are the screens under the address of an earlier build (see src/widgets.ts). The part that
+    // varies is a build's short name, never a company, and the page behind it is the same for everybody.
     const { resourceTemplates } = await client.ask<{ resourceTemplates: { uriTemplate: string }[] }>("resources/templates/list");
     // And one more, which the MCP SDK adds for the files of the skills: every address that starts with skill://.
     // Which of them exist is decided for each caller (see tests/tenancy/skills.test.ts).
-    expect(resourceTemplates.map((template) => template.uriTemplate).sort()).toEqual(["skill://{+path}", "ui://stockroom/{build}/dashboard.html", "ui://stockroom/{build}/my-plan.html", "ui://stockroom/{build}/order-form.html", "ui://stockroom/{build}/orders-table.html", "ui://stockroom/{build}/sales-chart.html"]);
+    expect(resourceTemplates.map((template) => template.uriTemplate).sort()).toEqual(["skill://{+path}", ...SCREENS.map((screen) => `ui://stockroom/{build}/${screen}.html`)].sort());
     expect(JSON.stringify(resourceTemplates)).not.toMatch(BRAVO_ONLY);
     expect(JSON.stringify(resourceTemplates)).not.toContain(bravo.orgId);
-    const earlier = await client.ask<Read>("resources/read", { uri: "ui://stockroom/0123456789/orders-table.html" });
-    const today = await mcpClient(bravo.accessToken).ask<Read>("resources/read", { uri: (await client.ask<{ resources: Listed[] }>("resources/list")).resources[0]?.uri });
+
+    const first = (await client.ask<{ resources: Listed[] }>("resources/list")).resources[0]?.uri ?? "";
+    const screen = first.split("/").at(-1) ?? "";
+    const earlier = await client.ask<Read>("resources/read", { uri: `ui://stockroom/0123456789/${screen}` });
+    const today = await mcpClient(bravo.accessToken).ask<Read>("resources/read", { uri: first });
     expect(earlier.contents[0]?.text).toBe(today.contents[0]?.text);
 
     const guesses: [method: string, params: Record<string, unknown>][] = [
       ["prompts/list", {}],
       // What a guess at the other company's data would look like.
-      ["resources/read", { uri: `notes://${bravo.orgId}/1` }],
-      ["resources/read", { uri: `orders://${bravo.orgId}/SO-9002` }],
+      ["resources/read", { uri: `stock://${bravo.orgId}/BRAVO-SECRET` }],
+      ["resources/read", { uri: `purchase-orders://${bravo.orgId}/PO-9500` }],
       ["resources/read", { uri: `org:${bravo.orgId}:settings` }],
       // A screen's address with a company in it, or with a path that climbs out.
-      ["resources/read", { uri: `ui://stockroom/${bravo.orgId}/orders-table.html` }],
-      ["resources/read", { uri: "ui://stockroom/../orders-table.html" }],
-      ["resources/read", { uri: `ui://stockroom/orders-table.html?org=${bravo.orgId}` }],
-      ["resources/read", { uri: `ui://stockroom/0123456789/orders-table.html?org=${bravo.orgId}` }],
+      ["resources/read", { uri: `ui://stockroom/${bravo.orgId}/${screen}` }],
+      ["resources/read", { uri: `ui://stockroom/../${screen}` }],
+      ["resources/read", { uri: `ui://stockroom/${screen}?org=${bravo.orgId}` }],
+      ["resources/read", { uri: `ui://stockroom/0123456789/${screen}?org=${bravo.orgId}` }],
       ["resources/read", { uri: `ui://stockroom/0123456789/${bravo.orgId}.html` }],
-      ["prompts/get", { name: "summarize_notes", arguments: { org_id: bravo.orgId } }],
+      ["prompts/get", { name: "reorder_review", arguments: { org_id: bravo.orgId } }],
     ];
-
     for (const [method, params] of guesses) {
       const reply = await client.send<{ resourceTemplates?: unknown[]; prompts?: unknown[] }>(method, params);
       const listed = [...(reply.result?.resourceTemplates ?? []), ...(reply.result?.prompts ?? [])];
@@ -549,26 +640,92 @@ describe("10. resources and prompts", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// 11. The log
+// ---------------------------------------------------------------------------
+
 describe("11. the log", () => {
   it("writes one line for each call, with the caller's own company and nothing of the other's", async () => {
     const lines: string[] = [];
     const log = vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));
-    await mcpClient(alpha.accessToken).callTool("list_orders", { customer: "Lahore" });
-    await mcpClient(bravo.accessToken).callTool("list_orders", { customer: "Lahore" });
+    await mcpClient(alpha.accessToken).callTool("list_purchase_orders", { supplier: "Ravi" });
+    await mcpClient(bravo.accessToken).callTool("list_purchase_orders", { supplier: "Ravi" });
     // A refusal is a call too.
-    await mcpClient(alpha.accessToken).callTool("create_order", { customer: BRAVO_OWN.customer, items: [{ product: "Cooking Oil 5L", quantity: 1 }] });
+    await mcpClient(alpha.accessToken).callTool("create_purchase_order", { supplier: BRAVO_OWN.supplier, lines: [{ product: "DET-3", quantity: 1 }] });
     log.mockRestore();
 
     const calls = lines.filter((line) => line.includes('"tool_call"')).map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(calls.map((call) => [call.tenant, call.user, call.tool, call.outcome])).toEqual([
-      [`org:${alpha.orgId}`, alpha.userId, "list_orders", "ok"],
-      [`org:${bravo.orgId}`, bravo.userId, "list_orders", "ok"],
-      [`org:${alpha.orgId}`, alpha.userId, "create_order", "refused"],
+      [`org:${alpha.orgId}`, alpha.userId, "list_purchase_orders", "ok"],
+      [`org:${bravo.orgId}`, bravo.userId, "list_purchase_orders", "ok"],
+      [`org:${alpha.orgId}`, alpha.userId, "create_purchase_order", "refused"],
     ]);
     for (const call of calls) {
       expect(Object.keys(call).sort()).toEqual(["app", "event", "ms", "outcome", "request", "tenant", "tool", "user"]);
     }
     // No input, no result, no token and no row: not even the name that was searched for.
-    expect(lines.join("\n")).not.toMatch(/Lahore|Only In Bravo|Cooking Oil|eyJ|SO-1/);
+    expect(lines.join("\n")).not.toMatch(/Ravi|Only In Bravo|DET-3|eyJ|PO-1/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. What one company records
+// ---------------------------------------------------------------------------
+
+describe("12. what one company records in its stockroom", () => {
+  const delivery = { po_number: `PO-${DISTRIBUTOR.orderedOrder}`, delivery_note: "DN-CROSS-1", lines: [{ product: "CHILLI-400", quantity: 20 }] };
+  const sameCodeInBravo = () =>
+    sql(
+      "select p.reorder_level, p.unit_cost::float8 as unit_cost, s.lead_time_days from products p join suppliers s on s.org_id = p.org_id and s.supplier_id = p.supplier_id where p.org_id = $1 and p.sku = 'RICE-BAS-5'",
+      [bravo.orgId],
+    );
+
+  it("changes its own stock, orders and catalogue, and leaves the other company's exactly as they were", async () => {
+    const [bravoStock, bravoRows, bravoProduct, alphaStock] = [await stockOf(bravo), await everyRowCountOf(bravo.orgId), await sameCodeInBravo(), await stockOf(alpha)];
+
+    const client = mcpClient(alpha.accessToken);
+    const writes: [tool: string, args: Record<string, unknown>][] = [
+      ["record_stock_movement", { kind: "goods_out", lines: [{ product: "DET-3", units: 1 }] }],
+      ["record_stock_count", { lines: [{ product: "SUGAR-5", counted: 1 }] }],
+      ["receive_delivery", delivery],
+      ["create_purchase_order", { supplier: "Clifton Household Supplies", lines: [{ product: "DET-3", quantity: 1 }] }],
+      ["save_product", { sku: "RICE-BAS-5", reorder_level: 33, unit_cost: 1600 }],
+      ["save_supplier", { name: "Ravi Rice Mills", lead_time_days: 9 }],
+    ];
+    for (const [tool, args] of writes) {
+      const reply = await client.callTool(tool, args);
+      expect(reply.result.isError, `${tool}: ${textOf(reply)}`).toBeFalsy();
+      expect(JSON.stringify(reply.result), tool).not.toMatch(BRAVO_ONLY);
+    }
+
+    // Alpha's own figures moved.
+    expect(await stockOf(alpha)).not.toEqual(alphaStock);
+    // Nothing of Bravo's did: not a figure, not a row in any table, and not its product or supplier of the same code and number.
+    expect(await stockOf(bravo)).toEqual(bravoStock);
+    expect(await everyRowCountOf(bravo.orgId)).toEqual(bravoRows);
+    expect(await sameCodeInBravo()).toEqual(bravoProduct);
+  });
+
+  it("counts a delivery note once in each company: the same note is the other company's own first delivery", async () => {
+    type Received = { recorded_before: boolean };
+    // Alpha recorded DN-CROSS-1 above. Sent again by Alpha, it is the delivery that is there already.
+    expect(dataOf<Received>(await mcpClient(alpha.accessToken).callTool("receive_delivery", delivery)).recorded_before).toBe(true);
+    // For Bravo the same note on the same order number is new: its own order, its own delivery.
+    const theirs = await mcpClient(bravo.accessToken).callTool("receive_delivery", delivery);
+    expect(theirs.result.isError, textOf(theirs)).toBeFalsy();
+    expect(dataOf<Received>(theirs).recorded_before).toBe(false);
+    expect(JSON.stringify(theirs.result)).not.toMatch(ALPHA_ONLY);
+    expect(await sql("select org_id from stock_movements where lower(delivery_note) = 'dn-cross-1' order by org_id")).toEqual([alpha.orgId, bravo.orgId].sort().map((org_id) => ({ org_id })));
+  });
+
+  it("numbers its own rows: a new order takes the next number of its own company, whatever the other has", async () => {
+    const newest = async (orgId: string) => Number((await sql("select max(po_number)::int as n from purchase_orders where org_id = $1", [orgId]))[0]?.n);
+    const [alphaNewest, bravoNewest] = [await newest(alpha.orgId), await newest(bravo.orgId)];
+    expect(alphaNewest).not.toBe(bravoNewest);
+
+    const numberOf = async (user: User, supplier: string) =>
+      dataOf<{ order: { po_number: string } }>(await mcpClient(user.accessToken).callTool("create_purchase_order", { supplier, lines: [{ product: "DET-3", quantity: 1 }] })).order.po_number;
+    expect(await numberOf(alpha, "Clifton Household Supplies")).toBe(`PO-${alphaNewest + 1}`);
+    expect(await numberOf(bravo, "Clifton Household Supplies (bravo)")).toBe(`PO-${bravoNewest + 1}`);
   });
 });

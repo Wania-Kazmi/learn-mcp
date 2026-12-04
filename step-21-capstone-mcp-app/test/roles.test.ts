@@ -21,7 +21,7 @@ async function addToCompany(userId: string, orgId: string, role: "admin" | "memb
 }
 
 describe("the admin-only tool", () => {
-  it("lists the company's members for an admin", async () => {
+  it("lists the company's members for a manager", async () => {
     const [admin, colleague] = await Promise.all([newUser("Admin Ali"), newUser("Member Mona")]);
     await addToCompany(colleague.userId, admin.orgId, "member");
 
@@ -46,7 +46,7 @@ describe("the admin-only tool", () => {
 
     expect(reply.result.isError).toBe(true);
     expect(textOf(reply)).toContain("403");
-    expect(textOf(reply)).toContain("only an admin");
+    expect(textOf(reply)).toContain("only a manager");
     // The error says what to do next, so the model does not just try again.
     expect(textOf(reply)).toContain("will give the same answer");
     // No member data comes back with the refusal.
@@ -54,14 +54,12 @@ describe("the admin-only tool", () => {
     expect(textOf(reply)).not.toContain(admin.email);
   });
 
-  it("still lets that member use the sales tools", async () => {
+  it("still lets that member look up the stock", async () => {
     const [admin, colleague] = await Promise.all([newUser("Admin Ali"), newUser("Member Mona")]);
     await addToCompany(colleague.userId, admin.orgId, "member");
     const mona = await connect(colleague.browser, { company: "Admin Ali's company" });
 
-    const reply = await mcpClient(mona.accessToken).callTool("answer_business_question", {
-      question: "monthly_revenue",
-    });
+    const reply = await mcpClient(mona.accessToken).callTool("list_stock", {});
     expect(reply.result.isError).toBeUndefined();
   });
 

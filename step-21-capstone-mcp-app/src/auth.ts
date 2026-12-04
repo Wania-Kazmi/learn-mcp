@@ -25,7 +25,7 @@ export const COMPANY_CLAIM = "org_id";
 export const ACCESS_TOKEN_SECONDS = 600;
 
 /** What a person is told when the admin who invited them may no longer invite. */
-export const INVITER_LOST_THE_RIGHT = "The admin who invited you can no longer invite people to this company. Ask one of its admins for a new link.";
+export const INVITER_LOST_THE_RIGHT = "The manager who invited you can no longer invite people to this company. Ask one of its managers for a new link.";
 
 /**
  * How long a stored app is still trusted when its metadata document cannot
@@ -44,7 +44,7 @@ const LONGEST_NAME = 80;
 const METADATA_DOCUMENT_SITES = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com"];
 
 /** A name a person gives at sign-up: no control, format or invisible characters, and no line or paragraph break. */
-const PLAIN_NAME = /^[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]+$/u;
+const PLAIN_NAME = /^[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800<>`\\]+$/u;
 
 /** What the setup needs to know about the place it runs in. */
 export type AuthSettings = {
@@ -56,7 +56,7 @@ export type AuthSettings = {
   companiesOf: (userId: string) => Promise<Company[]>;
   /** A user's role in one company right now, read from the database. Null when they are not a member. */
   roleIn: (orgId: string, userId: string) => Promise<Role | null>;
-  /** Called when somebody joined a company through an invitation: its audit row (step 16). */
+  /** Called when somebody joined a company through an invitation: its audit row. */
   joined?: (orgId: string, userId: string, invitationId: string) => Promise<void>;
 };
 
@@ -325,11 +325,12 @@ export function createAuth(env: Env) {
                 message: `Your name must be 1 to ${LONGEST_NAME} characters long.`,
               });
             }
-            // A name goes into tool results, forms and the audit log, which models read (step 16): a line break or a
-            // hidden character in it could start a line of its own there, or hide words.
+            // A name goes into tool results, forms and the audit log, which models read: a line break or a
+            // hidden character in it could start a line of its own there, or hide words, and < > ` \\ could pass
+            // for markup. (In a sentence the server also puts a name in quotes: see named in people.ts.)
             if (!PLAIN_NAME.test(name)) {
               throw new APIError("BAD_REQUEST", {
-                message: "Your name may hold only plain text on one line: no line breaks, and no control or invisible characters.",
+                message: "Your name may hold only plain text on one line: no line breaks, no control or invisible characters, and none of < > ` \\.",
               });
             }
             return { data: { ...user, name } };

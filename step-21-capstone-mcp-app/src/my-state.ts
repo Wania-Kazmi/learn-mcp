@@ -24,7 +24,7 @@ export function myState(tenant: TenantContext) {
 }
 
 /**
- * The company's own object (step 20): the units the company has used of its
+ * The company's own object: the units the company has used of its
  * plan this month. Named "org:<orgId>" from the verified company, and nothing
  * else.
  */
@@ -37,7 +37,7 @@ export function companyState(tenant: Pick<TenantContext, "orgId" | "userId">) {
  *
  * It has a name of its own so that a tool can say so. Told as "the sales
  * database did not answer", it would send the user looking in the wrong
- * place: a draft does not live in the sales database.
+ * place: a draft does not live in the database on Neon.
  */
 export class StateUnavailable extends Error {
   constructor() {

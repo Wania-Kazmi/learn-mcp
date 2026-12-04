@@ -8,8 +8,12 @@ export type TableData = {
   /** What the table holds, said to a screen reader only. */
   caption: string;
   columns: readonly { label: string; numeric?: boolean }[];
-  /** Each row's cells, already written as text. The first one names the row. */
-  rows: readonly { key: string; cells: readonly string[] }[];
+  /**
+   * Each row's cells, already written as text. The first one names the row.
+   * "detail" is a second, smaller line under that name, such as a product's
+   * code: it saves a column, so the table fits a narrow frame.
+   */
+  rows: readonly { key: string; cells: readonly string[]; detail?: string }[];
   /** The total row: its cells, a cell may span several columns. */
   foot?: readonly { text: string; span?: number; numeric?: boolean }[];
 };
@@ -38,6 +42,7 @@ export function DataTable({ title, note, data }: { title?: string; note?: string
                     // biome-ignore lint/suspicious/noArrayIndexKey: a row's cells never move.
                     <th key={index} scope="row" className={numeric(index)}>
                       {cell}
+                      {row.detail ? <small>{row.detail}</small> : null}
                     </th>
                   ) : (
                     // biome-ignore lint/suspicious/noArrayIndexKey: a row's cells never move.

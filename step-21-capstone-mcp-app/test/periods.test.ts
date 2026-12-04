@@ -101,7 +101,7 @@ describe("a period by name, or two dates", () => {
   });
 });
 
-describe("calendar quarters (step 19)", () => {
+describe("calendar quarters", () => {
   it("covers a whole calendar quarter, and the one before it", () => {
     expect(periodRange("this_quarter", on("2026-12-03"))).toEqual({ from: "2026-10-01", to: "2027-01-01" });
     expect(periodRange("last_quarter", on("2026-12-03"))).toEqual({ from: "2026-07-01", to: "2026-10-01" });
@@ -119,7 +119,7 @@ describe("calendar quarters (step 19)", () => {
   });
 });
 
-describe("the period before, to compare with (step 19)", () => {
+describe("the period before, to compare with", () => {
   const before = (period: (typeof PERIODS)[number], day: string) => previousOf({ period }, periodRange(period, on(day)), on(day));
 
   it("is the one just before a complete period, of the same kind", () => {
@@ -162,7 +162,7 @@ describe("the period before, to compare with (step 19)", () => {
   });
 });
 
-describe("months (step 19)", () => {
+describe("months", () => {
   it("takes the complete months before this one", () => {
     expect(completeMonthsBefore(on("2026-12-03"), 12)).toEqual({ from: "2025-12-01", to: "2026-12-01" });
     expect(completeMonthsBefore(on("2027-01-15"), 3)).toEqual({ from: "2026-10-01", to: "2027-01-01" });

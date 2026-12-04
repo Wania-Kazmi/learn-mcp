@@ -17,11 +17,11 @@
  * cause, and what to do next.
  */
 export const DID_NOT_ANSWER =
-  "The sales database did not answer in time. It may be waking up after a quiet spell, or busy. Try again in a few seconds.";
+  "The database did not answer in time. It may be waking up after a quiet spell, or busy. Try again in a few seconds.";
 
 /** The message when the database answered, but with an error. That is a fault on the server's side, not in what was asked. */
 export const COULD_NOT_ANSWER =
-  "The sales database could not answer this. It is a fault on the server's side, not in what you sent. Try once more, and if it fails again, tell the user it did not work.";
+  "The database could not answer this. It is a fault on the server's side, not in what you sent. Try once more, and if it fails again, tell the user it did not work.";
 
 /**
  * A fault in this project's own code or data, as opposed to a database that

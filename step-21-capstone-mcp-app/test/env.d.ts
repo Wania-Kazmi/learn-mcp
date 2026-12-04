@@ -7,7 +7,7 @@ declare global {
     interface Env {
       /** The SQL files that create the sign-in tables in D1. */
       TEST_MIGRATIONS: D1Migration[];
-      /** The address of the test sales database (see test/database-server.ts). */
+      /** The address of the test database (see test/database-server.ts). */
       TEST_DATABASE_URL: string;
     }
   }

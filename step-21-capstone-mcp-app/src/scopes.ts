@@ -1,18 +1,21 @@
-// Scopes: what an app may do with a person's token (step 16).
+// Scopes: what an app may do with a person's token.
 //
-// TWO GUARDS, NOT ONE. A person's ROLE says what the person may do: a member
-// reads and records orders, an admin also manages the company. A token's
-// SCOPES say what the person allowed THIS APP to do for them, on the consent
-// page. A call goes ahead only when both allow it. So an app the person
-// allowed only to read cannot record an order, even for an admin, and a
-// member's app cannot manage the company, whatever scopes it was given.
+// TWO GUARDS, NOT ONE. A person's ROLE says what the person may do: staff
+// look up stock, record what happens to it and ask for purchase orders, and
+// a manager also approves them and manages the company. A token's SCOPES say
+// what the person allowed THIS APP to do for them, on the consent page. A
+// call goes ahead only when both allow it. So an app the person allowed only
+// to read cannot record a delivery, even for a manager, and an app of one of
+// the staff cannot approve an order, whatever scopes it was given.
 //
 // THREE SCOPES, each including the ones below it, as the MCP spec asks
 // ("a broader scope implies narrower ones"):
 //
-//   stockroom:admin   manage the company: members, settings, the playbook,
-//                     the audit log, the plan
-//   stockroom:write   record and change: orders, drafts
+//   stockroom:admin   manage the company: products and suppliers, approving
+//                     purchase orders, people, settings, the playbook, the
+//                     audit log, the plan
+//   stockroom:write   record and ask: stock movements, counts, deliveries,
+//                     purchase orders, drafts
 //   stockroom:read    read the company's data
 //
 // THE DOOR checks them (index.ts), before the MCP server is reached: a token
@@ -25,40 +28,49 @@ export type Scope = (typeof SCOPES)[number];
 
 /** What each scope lets an app do, in the words of the consent page. */
 export const SCOPE_WORDS: Record<Scope, string> = {
-  "stockroom:read": "read your company's sales, orders and settings",
-  "stockroom:write": "record orders and drafts",
-  "stockroom:admin": "manage your company: members, settings and the playbook, reading the audit log, and starting an upgrade of its plan",
+  "stockroom:read": "read your company's stock, purchase orders and settings",
+  "stockroom:write": "record stock movements, counts and deliveries, and ask for purchase orders",
+  "stockroom:admin": "manage your company: its products and suppliers, approving purchase orders, its people, settings and playbook, reading the audit log, and starting an upgrade of its plan",
 };
 
 /** The scope each tool needs. */
 export const TOOL_SCOPES: Record<string, Scope> = {
   // Reading.
-  describe_schema: "stockroom:read",
-  answer_business_question: "stockroom:read",
-  list_orders: "stockroom:read",
-  get_order: "stockroom:read",
-  get_sales_summary: "stockroom:read",
+  list_stock: "stockroom:read",
+  get_product: "stockroom:read",
+  list_stock_movements: "stockroom:read",
+  list_suppliers: "stockroom:read",
+  open_reorder_form: "stockroom:read",
+  view_po_draft: "stockroom:read",
+  list_purchase_orders: "stockroom:read",
+  get_purchase_order: "stockroom:read",
   show_dashboard: "stockroom:read",
-  open_order_form: "stockroom:read",
-  list_my_companies: "stockroom:read",
-  get_company_settings: "stockroom:read",
-  list_company_members: "stockroom:read",
   get_company_playbook: "stockroom:read",
-  view_draft: "stockroom:read",
-  // The company's plan and this month's units (step 20).
+  get_company_settings: "stockroom:read",
+  list_my_companies: "stockroom:read",
+  list_company_members: "stockroom:read",
+  // The company's plan and this month's units.
   get_my_plan: "stockroom:read",
-  // Recording and changing.
-  create_order: "stockroom:write",
-  add_to_draft: "stockroom:write",
-  clear_draft: "stockroom:write",
-  submit_draft: "stockroom:write",
+  // Recording what happened to the stock, and asking for purchase orders.
+  record_stock_movement: "stockroom:write",
+  record_stock_count: "stockroom:write",
+  receive_delivery: "stockroom:write",
+  create_purchase_order: "stockroom:write",
+  add_to_po_draft: "stockroom:write",
+  clear_po_draft: "stockroom:write",
+  submit_po_draft: "stockroom:write",
+  // A person may take back their own order while it waits. Anybody else's needs a manager, which the tool checks.
+  cancel_purchase_order: "stockroom:write",
   // Managing the company.
+  save_product: "stockroom:admin",
+  save_supplier: "stockroom:admin",
+  approve_purchase_order: "stockroom:admin",
   invite_member: "stockroom:admin",
   remove_member: "stockroom:admin",
   update_company_settings: "stockroom:admin",
   update_company_playbook: "stockroom:admin",
   list_audit_log: "stockroom:admin",
-  // Starting an upgrade of the company's plan, on Stripe's page outside the chat (step 20).
+  // Starting an upgrade of the company's plan, on Stripe's page outside the chat.
   upgrade_plan: "stockroom:admin",
 };
 
@@ -105,7 +117,7 @@ export function scopesOf(claim: unknown): string[] {
 }
 
 /**
- * The most bytes a request to /mcp may hold (step 16). The largest real one
+ * The most bytes a request to /mcp may hold. The largest real one
  * fits many times over, even with every character escaped in JSON. The MCP
  * SDK is given the same bound.
  */

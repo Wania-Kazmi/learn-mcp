@@ -6,6 +6,7 @@
 // server's own page, an app connects with the real OAuth flow, and a removal
 // is checked with the very token that worked a moment before.
 
+import { DISTRIBUTOR } from "../../test/sample";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { INVITER_LOST_THE_RIGHT } from "../../src/auth";
@@ -21,8 +22,8 @@ type Removed = { removed: { name: string; email: string; role: string } | null; 
 type Members = { members: { name: string; email: string; role: string }[] };
 type Companies = { companies: { name: string; role: string; connected: boolean }[]; howToSwitch: string };
 
-/** The revenue of the sample data, which a company's own people may see and nobody else. */
-const SAMPLE_REVENUE = 6_406_310;
+/** What the sample's stock is worth, which a company's own people may see and nobody else. */
+const SAMPLE_VALUE = DISTRIBUTOR.value;
 const REFUSED = "Not allowed (403 Forbidden)";
 
 const newAddress = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@example.com`;
@@ -60,8 +61,8 @@ async function joined(admin: User, adminName: string, name: string, role: "membe
   return { ...(await connect(browser, { company: adminName })), email, browser };
 }
 
-const revenueSeenBy = async (user: Connection) =>
-  dataOf<{ totals: { revenue: number } }>(await mcpClient(user.accessToken).callTool("get_sales_summary", { group_by: "month" })).totals.revenue;
+const stockWorthSeenBy = async (user: Connection) =>
+  dataOf<{ matching: { value: number } }>(await mcpClient(user.accessToken).callTool("list_stock", {})).matching.value;
 
 const membersOf = async (admin: Connection) =>
   dataOf<Members>(await mcpClient(admin.accessToken).callTool("list_company_members")).members.map((member) => `${member.name}: ${member.role}`);
@@ -152,7 +153,7 @@ describe("joining a company by invitation", () => {
     // She has two companies now, and chooses when she connects.
     const inAlis = await connect(sara, { company: "Admin Ali" });
     expect(inAlis.orgId).toBe(admin.orgId);
-    expect(await revenueSeenBy(inAlis)).toBe(SAMPLE_REVENUE);
+    expect(await stockWorthSeenBy(inAlis)).toBe(SAMPLE_VALUE);
     const mine = dataOf<Companies>(await mcpClient(inAlis.accessToken).callTool("list_my_companies"));
     expect(mine.companies).toEqual([
       { name: "Admin Ali's company", role: "member", connected: true },
@@ -162,7 +163,7 @@ describe("joining a company by invitation", () => {
     // A connection made for her own company still sees only her own, empty company.
     const inHerOwn = await connect(sara, { company: "Sara Member" });
     expect(inHerOwn.orgId).not.toBe(admin.orgId);
-    expect(await revenueSeenBy(inHerOwn)).toBe(0);
+    expect(await stockWorthSeenBy(inHerOwn)).toBe(0);
   });
 
   it("works once", async () => {
@@ -299,7 +300,7 @@ describe("joining a company by invitation", () => {
     expect(dataOf<Invited>(again)).toEqual({ invitation: first.invitation, alreadyInvited: true });
     // The role is the one first given, and the reply says so.
     expect(textOf(again)).toContain("already has an invitation");
-    expect(textOf(again)).toContain("It was not changed to admin");
+    expect(textOf(again)).toContain("It still invites them as that, not as a manager");
     expect(await invitationRows(admin.orgId, email)).toHaveLength(1);
   });
 
@@ -341,7 +342,7 @@ describe("joining a company by invitation", () => {
     expect(await invitationRows(admin.orgId)).toEqual([]);
   });
 
-  it("writes who was invited and who joined into the company's audit log: by a digest of the invitation, never its key or the address (step 16)", async () => {
+  it("writes who was invited and who joined into the company's audit log: by a digest of the invitation, never its key or the address", async () => {
     const admin = await companyOf("Admin Ali");
     const email = newAddress("sara");
     const { invitation } = await invite(admin, email);
@@ -376,7 +377,7 @@ describe("joining a company by invitation", () => {
     log.mockRestore();
     errors.mockRestore();
 
-    // Three calls: the invitation asks first (step 16), then is made, and the removal takes it back.
+    // Three calls: the invitation asks first, then is made, and the removal takes it back.
     expect(lines.filter((line) => line.includes('"tool_call"'))).toHaveLength(3);
     expect(lines.join("\n")).not.toContain(idOf(invitation.link));
     expect(lines.join("\n")).not.toContain(email);
@@ -397,14 +398,19 @@ describe("what a member may not do", () => {
       ["list_company_members", {}],
       ["invite_member", { email: newAddress("friend"), role: "admin" }],
       ["remove_member", { email: admin.email }],
-      ["update_company_settings", { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1 }],
-      ["update_company_playbook", { sales_targets: ["Members set the targets"], product_terms: [], sign_off_steps: [], expected_version: 0 }],
+      ["update_company_settings", { currency: "USD", approval_threshold: 1 }],
+      ["update_company_playbook", { reorder_rules: ["The staff set the rules"], stock_terms: [], sign_off_steps: [], expected_version: 0 }],
+      ["save_product", { sku: "DET-3", reorder_level: 30 }],
+      ["save_supplier", { name: "Ravi Rice Mills", lead_time_days: 4 }],
+      ["approve_purchase_order", { po_number: "PO-1044" }],
+      ["list_audit_log", {}],
+      ["upgrade_plan", { plan: "pro" }],
     ];
     for (const [tool, args] of attempts) {
       const reply = await client.callTool(tool, args);
       expect(reply.result.isError, tool).toBe(true);
       expect(textOf(reply), tool).toContain(REFUSED);
-      expect(textOf(reply), tool).toContain("your role is member");
+      expect(textOf(reply), tool).toContain("you are one of its staff");
       // It says that trying again will not help, so a model does not loop.
       expect(textOf(reply), tool).toContain("Calling this tool again will give the same answer");
       expect(reply.result.structuredContent, tool).toBeUndefined();
@@ -414,9 +420,11 @@ describe("what a member may not do", () => {
 
     expect(await membersOf(admin)).toEqual(["Admin Ali: admin", "Sara Member: member"]);
     expect((await invitationRows(admin.orgId)).filter((row) => row.status === "pending")).toEqual([]);
-    expect(dataOf<{ settings: unknown }>(await client.callTool("get_company_settings")).settings).toBeNull();
+    // The settings are still the sample's, and the order that waits for a manager still waits.
+    expect(dataOf<{ settings: unknown }>(await client.callTool("get_company_settings")).settings).toMatchObject({ currency: "PKR", approvalThreshold: DISTRIBUTOR.approvalThreshold });
+    expect(await sql("select count(*)::int as n from purchase_orders where org_id = $1 and po_number = $2 and approved_by is null and cancelled_by is null", [admin.orgId, DISTRIBUTOR.waitingOrder])).toEqual([{ n: 1 }]);
     // What a member may do still works.
-    expect(await revenueSeenBy(sara)).toBe(SAMPLE_REVENUE);
+    expect(await stockWorthSeenBy(sara)).toBe(SAMPLE_VALUE);
   });
 
   it("takes an admin's rights away on the very next call when they are made a member, with the same token", async () => {
@@ -431,16 +439,16 @@ describe("what a member may not do", () => {
       ["list_company_members", {}],
       ["invite_member", { email: newAddress("friend") }],
       ["remove_member", { email: admin.email }],
-      ["update_company_settings", { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1 }],
-      ["update_company_playbook", { sales_targets: ["A former admin sets the targets"], product_terms: [], sign_off_steps: [], expected_version: 0 }],
+      ["update_company_settings", { currency: "USD", approval_threshold: 1 }],
+      ["update_company_playbook", { reorder_rules: ["A former manager sets the rules"], stock_terms: [], sign_off_steps: [], expected_version: 0 }],
     ] as const) {
       const reply = await client.callTool(tool, args);
       expect(textOf(reply), tool).toContain(REFUSED);
     }
-    // Nothing was set while being refused.
-    expect(await sql("select count(*)::int as n from company_playbooks where org_id = $1", [admin.orgId])).toEqual([{ n: 0 }]);
+    // Nothing was set while being refused: the playbook is the sample's, at its first version.
+    expect(await sql("select version from company_playbooks where org_id = $1", [admin.orgId])).toEqual([{ version: 1 }]);
     // They are still a member, so the company's data is still theirs to read.
-    expect(await revenueSeenBy(second)).toBe(SAMPLE_REVENUE);
+    expect(await stockWorthSeenBy(second)).toBe(SAMPLE_VALUE);
     expect(await membersOf(admin)).toEqual(["Admin Ali: admin", "Second Admin: member"]);
 
     // And made an admin again, the right is back on the next call.
@@ -471,7 +479,7 @@ describe("removing a member", () => {
     const sara = await joined(admin, "Admin Ali", "Sara Member");
     const client = mcpClient(sara.accessToken);
     // A moment before, her token works, and she holds a cursor for the next page.
-    const page = dataOf<{ nextCursor: string }>(await client.callTool("list_orders", { limit: 5 }));
+    const page = dataOf<{ nextCursor: string }>(await client.callTool("list_purchase_orders", { limit: 5 }));
     expect(page.nextCursor).toBeTruthy();
 
     const reply = await mcpClient(admin.accessToken).callTool("remove_member", { email: sara.email });
@@ -483,29 +491,29 @@ describe("removing a member", () => {
 
     // The same token, one call later. It has not run out: the database says she is gone.
     for (const [tool, args] of [
-      ["list_orders", { cursor: page.nextCursor }],
-      ["get_sales_summary", { group_by: "month" }],
+      ["list_purchase_orders", { cursor: page.nextCursor }],
+      ["list_stock", {}],
       ["get_company_settings", {}],
       ["list_my_companies", {}],
       ["get_company_playbook", {}],
       // What a screen that is still open in her chat would ask for.
       ["open_order_form", {}],
-      ["create_order", { customer: "Lahore Traders", items: [{ product: "Sugar 5kg", quantity: 1 }] }],
+      ["create_purchase_order", { supplier: "Ravi Rice Mills", lines: [{ product: "SUGAR-5", quantity: 1 }] }],
     ] as const) {
       const response = await client.raw("tools/call", { name: tool, arguments: args });
       expect(response.status, tool).toBe(401);
-      expect(await response.text(), tool).not.toMatch(/SO-1|Lahore|Admin Ali/);
+      expect(await response.text(), tool).not.toMatch(/PO-1|Ravi Rice|Admin Ali/);
     }
     expect((await client.raw("tools/list")).status).toBe(401);
     // Nor is she handed the list of skills, a skill's entry or a skill's page, the company's playbook among them.
-    for (const [method, params] of [["skills/list", {}], ["skills/get", { uri: "skill://company-playbook/SKILL.md" }], ["resources/read", { uri: "skill://company-playbook/SKILL.md" }], ["resources/read", { uri: "skill://monthly-sales-review/SKILL.md" }]] as const) {
+    for (const [method, params] of [["skills/list", {}], ["skills/get", { uri: "skill://company-playbook/SKILL.md" }], ["resources/read", { uri: "skill://company-playbook/SKILL.md" }], ["resources/read", { uri: "skill://weekly-reorder-review/SKILL.md" }]] as const) {
       const response = await client.raw(method, params);
       expect(response.status, method).toBe(401);
-      expect(await response.text(), method).not.toMatch(/playbook|Monthly sales review/i);
+      expect(await response.text(), method).not.toMatch(/playbook|Weekly reorder review/i);
     }
     // Nor is she handed the page of a screen, or let record anything through one that is still open.
-    expect((await client.raw("resources/read", { uri: screenUri("order-form") })).status).toBe(401);
-    expect(await sql("select count(*)::int as n from orders where org_id = $1", [admin.orgId])).toEqual([{ n: 123 }]);
+    expect((await client.raw("resources/read", { uri: screenUri("dashboard") })).status).toBe(401);
+    expect(await sql("select count(*)::int as n from purchase_orders where org_id = $1", [admin.orgId])).toEqual([{ n: DISTRIBUTOR.orders.all }]);
 
     // Her app asks for a new token, as it does every few minutes. It gets none.
     const refreshed = await refresh(sara);
@@ -515,7 +523,7 @@ describe("removing a member", () => {
     // Connecting again, she can only be her own company, which holds nothing.
     const again = await connect(sara.browser);
     expect(again.orgId).not.toBe(admin.orgId);
-    expect(await revenueSeenBy(again)).toBe(0);
+    expect(await stockWorthSeenBy(again)).toBe(0);
     expect(dataOf<Companies>(await mcpClient(again.accessToken).callTool("list_my_companies")).companies).toEqual([
       { name: "Sara Member's company", role: "admin", connected: true },
     ]);
@@ -626,13 +634,13 @@ describe("removing a member", () => {
     const again = await connect(browser);
     expect(again.orgId).not.toBe(founder.orgId);
     expect(await isMember(founder.orgId, founder.userId)).toBe(false);
-    expect(await revenueSeenBy(again)).toBe(0);
+    expect(await stockWorthSeenBy(again)).toBe(0);
     expect(dataOf<Companies>(await mcpClient(again.accessToken).callTool("list_my_companies")).companies).toEqual([
       { name: "Founder Fatima's company", role: "admin", connected: true },
     ]);
     // The company she founded is still there, with its data, for the people in it.
     expect(await membersOf(second)).toEqual(["Second Admin: admin"]);
-    expect(await revenueSeenBy(second)).toBe(SAMPLE_REVENUE);
+    expect(await stockWorthSeenBy(second)).toBe(SAMPLE_VALUE);
 
     // And signing in a third time changes nothing more.
     const third = await connect(await signIn(founder.email));
@@ -716,7 +724,7 @@ describe("removing a member", () => {
     // The other company is exactly as it was.
     expect(await membersOf(other)).toEqual(["Other Omar: admin", "Their Member: member"]);
     expect((await invitationRows(other.orgId)).map((row) => row.status)).toEqual(["accepted", "pending"]);
-    expect(await revenueSeenBy(otherMember)).toBe(SAMPLE_REVENUE);
+    expect(await stockWorthSeenBy(otherMember)).toBe(SAMPLE_VALUE);
   });
 
   it("lists, invites into and removes from the company of the connection only", async () => {

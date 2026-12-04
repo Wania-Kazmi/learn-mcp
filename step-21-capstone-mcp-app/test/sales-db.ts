@@ -10,6 +10,7 @@ import { expect } from "vitest";
 import type { Connection } from "../src/connection";
 import type { Cell } from "../src/results";
 import type { TenantContext } from "../src/tenant";
+import type { SampleName } from "../scripts/sample-data";
 import type { TestDatabaseRequest } from "./database-server";
 
 export type Row = Record<string, Cell>;
@@ -36,7 +37,7 @@ export const sent: { sql: string; params: unknown[] }[] = [];
 /** One entry for each connection the server opened for its work, in order: a test counts them. */
 export const opened: "work"[] = [];
 /**
- * The same for the audit log's own connections (step 16): one after every
+ * The same for the audit log's own connections: one after every
  * call, which writes the call's audit row. Kept apart, so that a test of what
  * a tool asks the database sees only the tool's own statements.
  */
@@ -68,7 +69,7 @@ export async function openTestConnection(purpose: "work" | "audit" = "work"): Pr
   async function send(sql: string, params: unknown[]): Promise<{ rows: unknown[]; command: string }> {
     record.sent.push({ sql, params });
     if (/^begin\b/i.test(sql)) writing = !/read only/i.test(sql);
-    // A test's traps are for a tool's own work. The audit row written after every call (step 16) has its own
+    // A test's traps are for a tool's own work. The audit row written after every call has its own
     // connection, and would otherwise spring a trap meant for the next statement of the tool. Its own failure is
     // tried with breakNextAuditRow below.
     if (purpose === "audit") {
@@ -108,7 +109,7 @@ export async function openTestConnection(purpose: "work" | "audit" = "work"): Pr
   };
 }
 
-/** When true, the next audit row the server writes fails, as if the database had refused it (step 16). */
+/** When true, the next audit row the server writes fails, as if the database had refused it. */
 let breakAudit = false;
 
 /** Makes the next audit row fail to be written. */
@@ -209,9 +210,21 @@ export async function sqlAsServer(orgId: string | null, text: string, params: un
   });
 }
 
-/** Copies the sample sales data into a company, as "npm run db:seed" does. */
-export async function seedCompany(orgId: string): Promise<string> {
-  return (await ask<{ outcome: string }>({ action: "seed", orgId })).outcome;
+/** How a test asks for a sample company: which one, the last day of its history, and whose ids its rows carry. */
+export type SeedOptions = { sample?: SampleName; asOf?: string; manager?: string; staff?: string; again?: boolean; playbook?: boolean };
+
+/**
+ * Writes a sample company into a company, as "npm run db:seed" does: the
+ * grocery distributor unless another sample is named, with a history that
+ * ends today unless a day is given. With "again", the company's stockroom is
+ * emptied first. With "playbook: false", the sample's playbook is taken away
+ * again, for a test about a company that has set none.
+ */
+export async function seedCompany(orgId: string, options: SeedOptions = {}): Promise<string> {
+  const { sample = "distributor", asOf = new Date().toISOString().slice(0, 10), manager, staff, again, playbook = true } = options;
+  const outcome = (await ask<{ outcome: string }>({ action: "seed", orgId, sample, asOf, manager, staff, again })).outcome;
+  if (!playbook) await sql("delete from company_playbooks where org_id = $1", [orgId]);
+  return outcome;
 }
 
 /** Runs the migrations again and returns the ones that were applied. */

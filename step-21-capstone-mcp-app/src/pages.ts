@@ -135,13 +135,13 @@ export function messagePage(title: string, message: string, status = 400): Respo
  */
 export function signInPage(options: { forInvitation?: boolean; forUpgrade?: boolean } = {}): Response {
   const forInvitation = options.forInvitation === true;
-  // On an upgrade link (step 20): the person who asked for it signs in, and the same link then goes on to Stripe.
+  // On an upgrade link: the person who asked for it signs in, and the same link then goes on to Stripe.
   const forUpgrade = options.forUpgrade === true;
   const signInIntro = forInvitation
     ? "Sign in with the email address your invitation was sent to."
     : forUpgrade
-      ? "Sign in as the admin who asked to upgrade, to go on to Stripe's page."
-      : "Sign in to connect your company's sales data.";
+      ? "Sign in as the manager who asked to upgrade, to go on to Stripe's page."
+      : "Sign in to connect your company's stock and purchase orders.";
   const body = `
 <h1 id="heading">Sign in</h1>
 <p id="intro">${signInIntro}</p>
@@ -177,7 +177,7 @@ export function signInPage(options: { forInvitation?: boolean; forUpgrade?: bool
     form.elements.password.autocomplete = creating ? "new-password" : "current-password";
     document.getElementById("heading").textContent = creating ? "Create an account" : "Sign in";
     document.getElementById("intro").textContent = creating
-      ? (forInvitation ? "Use the email address your invitation was sent to. You also get a company of your own." : "You get your own company, with you as its admin.")
+      ? (forInvitation ? "Use the email address your invitation was sent to. You also get a company of your own." : "You get your own company, with you as its manager.")
       : signInIntro;
     submit.textContent = creating ? "Create account" : "Sign in";
     document.getElementById("switch-text").textContent = creating ? "Already have an account?" : "New to Stockroom?";
@@ -260,7 +260,7 @@ export type ConsentRequest = {
   companyToConfirm?: string;
   userEmail: string;
   /**
-   * The scopes the app asked for (step 16), from the request the sign-in
+   * The scopes the app asked for, from the request the sign-in
    * server signed. For an app that named none, the sign-in server names all
    * that this server allows. Null only for an address with no scope at all.
    */
@@ -269,7 +269,7 @@ export type ConsentRequest = {
 
 /**
  * What an app may do with the scopes it asked for: the lines of the consent
- * page (step 16). A broader scope includes the narrower ones, as at /mcp
+ * page. A broader scope includes the narrower ones, as at /mcp
  * (see scopes.ts). The lines are this file's own words, never the request's.
  */
 export function abilitiesFor(scopes: readonly string[] | null): { text: string; choice?: Scope }[] {
@@ -281,17 +281,17 @@ export function abilitiesFor(scopes: readonly string[] | null): { text: string; 
   // address names. (Without any scope in the address there is nothing to take from, and no box.)
   const choice = (scope: Scope) => (scopes === null ? {} : { choice: scope });
   const lines = [
-    ...(reads ? [{ text: "read your company's sales data, and, if you are its admin, see who belongs to it" }] : []),
+    ...(reads ? [{ text: "read your company's stock, suppliers and purchase orders, and, if you are one of its managers, see who belongs to it" }] : []),
     ...(writes
       ? [
           {
-            text: "record new orders and drafts in your name. It can <strong>not</strong> change or delete an order",
+            text: "record goods out, corrections, stock counts and deliveries, and ask for or cancel purchase orders, in your name. It can <strong>not</strong> delete anything that was recorded",
             ...choice("stockroom:write"),
           },
         ]
       : []),
     ...(manages
-      ? [{ text: "list, invite and remove the people in your company, change its settings and playbook and read its audit log, if you are its admin", ...choice("stockroom:admin") }]
+      ? [{ text: "approve purchase orders, keep the products and suppliers, invite and remove the people in your company, change its settings, playbook and plan and read its audit log, if you are one of its managers", ...choice("stockroom:admin") }]
       : []),
     ...(asked("profile") || asked("email") ? [{ text: "see your name and your email address" }] : []),
     ...(asked("offline_access") ? [{ text: "keep this access after you close this page, until you remove the connection in that app" }] : []),
@@ -305,17 +305,17 @@ function abilityItem(line: { text: string; choice?: Scope }): string {
 }
 
 /**
- * Asks the signed-in person whether this app may use their company's sales data.
+ * Asks the signed-in person whether this app may use their company's stock and purchase orders.
  *
  * The list says exactly what the scopes the app asked for let it do, and no
- * more. "It can not change or delete an order" is not a promise of this page:
- * the database user the server connects as has no right to (see
- * db/migrations/0007_server_role.sql).
+ * more. "It can not delete anything that was recorded" is not a promise of this
+ * page: the database user the server connects as has no right to (see
+ * db/migrations/0001_roles_and_base.sql and 0002_inventory.sql).
  */
 export function consentPage(request: ConsentRequest): Response {
   const abilities = abilitiesFor(request.scopes);
   const body = `
-<h1>Allow ${escapeHtml(request.clientName)} to use your company's sales data?</h1>
+<h1>Allow ${escapeHtml(request.clientName)} to use your company's stock and purchase orders?</h1>
 <p>It will be able to:</p>
 <ul>
 ${abilities.map(abilityItem).join("\n")}
@@ -347,7 +347,7 @@ ${abilities.some((line) => line.choice) ? '<p class="small">Untick what this app
       location.href = next.url;
     });
   }
-  // What the person left ticked (step 16): the scopes the app asked for, without the ones they unticked. Null when
+  // What the person left ticked: the scopes the app asked for, without the ones they unticked. Null when
   // they unticked nothing, and the app gets all it asked for. Managing includes writing, so it goes with it.
   function chosenScope() {
     const unticked = Array.from(document.querySelectorAll("input[data-scope]"))
@@ -398,7 +398,7 @@ export type InvitationToShow = {
 export function invitationPage(invitation: InvitationToShow): Response {
   const body = `
 <h1>Join ${escapeHtml(invitation.companyName)}?</h1>
-<p>You were invited to this company. If you join, you can connect Claude or ChatGPT to its sales data.</p>
+<p>You were invited to this company. If you join, you can connect Claude or ChatGPT to its stock and purchase orders.</p>
 <div class="facts">
   <div>Company: <strong>${escapeHtml(invitation.companyName)}</strong></div>
   <div>Your role: <strong>${escapeHtml(invitation.role)}</strong></div>
@@ -479,7 +479,7 @@ export function invitationUnusablePage(userEmail: string): Response {
     "This invitation cannot be used",
     [
       `You are signed in as <strong>${escapeHtml(userEmail)}</strong>. The invitation may be for another email address, may have been used or taken back already, or may have run out after 48 hours.`,
-      "If it was sent to another address of yours, sign out and sign in with that one. Otherwise ask an admin of the company for a new link.",
+      "If it was sent to another address of yours, sign out and sign in with that one. Otherwise ask a manager of the company for a new link.",
     ],
     "Sign out and use another account",
   );
@@ -501,11 +501,11 @@ export function noCompanyPage(userEmail: string): Response {
   );
 }
 
-/** One plan, as the plans page shows it (step 20). */
+/** One plan, as the plans page shows it. */
 export type PlanToShow = Readonly<{ title: string; dollarsAMonth: number; unitsAMonth: number; forWhom: string }>;
 
 /**
- * The page that only DESCRIBES the plans (step 20): what each includes and
+ * The page that only DESCRIBES the plans: what each includes and
  * costs. It has no checkout and no button to buy, so it is also the page an
  * app that may not be offered upgrades can point to (see billing-links.ts).
  */
@@ -518,10 +518,10 @@ export function plansPage(plans: readonly PlanToShow[]): Response {
     .join("\n");
   const body = `
 <h1>Stockroom's plans</h1>
-<p>Every call to Stockroom uses units of the company's month: 1 for most, 2 for a summary, 8 for a dashboard. The units start again on the first day of each month.</p>
+<p>Every call to Stockroom uses units of the company's month: 1 for most, 2 for the reorder form, 8 for a dashboard. The units start again on the first day of each month.</p>
 <ul>
 ${items}
 </ul>
-<p class="small">An admin of a company changes its plan. Payment is taken on Stripe's own page, never in the chat.</p>`;
+<p class="small">A manager of a company changes its plan. Payment is taken on Stripe's own page, never in the chat.</p>`;
   return page("Plans", body, "");
 }

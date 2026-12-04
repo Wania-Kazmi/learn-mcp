@@ -1,139 +1,22 @@
 {
-  "about": "Step 17's tool-selection eval: 33 requests (the 31st, for show_dashboard, from step 19; the 32nd and 33rd, for the plan, from step 20) a sales manager or a salesperson of a Stockroom customer might type, each with the tool, arguments and screen a right answer uses. npm run evals sends each to the Claude API with the staging server attached, or through Claude Code with --via=claude-code (scripts/evals.ts), and test/tool-selection.test.ts checks in CI that every case still fits the server's tools. The cases run in this order, one new conversation each, as one person of one company: the draft cases build on each other, and the report is approved after it was made. Every case runs as the eval user, the admin of the eval company: a case's persona is only the voice its request is written in. How a case is graded: scripts/tool-selection.ts.",
-  "mustPass": 21,
-  "system": "You are the assistant in a chat app. The user works for a small distributor in Pakistan and has connected Stockroom, their company's sales server, to this chat. Today is {today}.",
+  "about": "The tool-selection eval of Stockroom Inventory: 25 requests a stockroom worker or a manager of a small distributor might type, each with the tool, the arguments and the screen a right answer uses. Together they use every screen and every stock and purchasing tool. npm run evals sends each to the Claude API with the deployed server attached, or through Claude Code with --via=claude-code (scripts/evals.ts), and test/tool-selection.test.ts checks in CI that every case still fits the server's tools. The cases run in this order, one new conversation each, as one person of one company: the delivery, the draft and the order that is approved and then cancelled build on each other. Every case runs as the eval user, a manager of the eval company, which holds the sample distributor: a case's persona is only the voice its request is written in. How a case is graded: scripts/tool-selection.ts.",
+  "mustPass": 23,
+  "system": "You are the assistant in a chat app. The user works at a small distributor in Pakistan and has connected Stockroom Inventory, their company's stock and purchasing server, to this chat. Today is {today}.",
   "cases": [
     {
-      "id": "which-company",
+      "id": "what-is-low",
       "persona": "staff",
-      "prompt": "Which company is this chat connected to, and what's my role there?",
-      "checks": "A question about the connection itself goes to list_my_companies, not to the settings or the members.",
+      "prompt": "What are we running low on?",
+      "checks": "A question about what is low goes to list_stock, narrowed to the low products, on its table screen.",
       "expected": {
-        "tool": "list_my_companies",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "how-the-data-is-kept",
-      "persona": "sales manager",
-      "prompt": "How is our sales data stored? Which tables are there and how do they link to each other?",
-      "checks": "A question about how the data is organised goes to describe_schema, not to a sales tool.",
-      "expected": {
-        "tool": "describe_schema",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "a-customers-orders-last-month",
-      "persona": "staff",
-      "prompt": "Show me the orders Lahore Traders placed last month.",
-      "checks": "Browsing orders goes to list_orders, its table screen, narrowed to one customer and last month.",
-      "expected": {
-        "tool": "list_orders",
+        "tool": "list_stock",
         "arguments": {
-          "customer": {
-            "includes": "lahore"
-          },
-          "period": "last_month"
+          "only_low": true
         },
         "example": {
-          "customer": "Lahore Traders",
-          "period": "last_month"
+          "only_low": true
         },
-        "widget": "orders-table"
-      },
-      "also_right": [
-        {
-          "tool": "list_orders",
-          "arguments": {
-            "customer": {
-              "includes": "lahore"
-            },
-            "from_date": {
-              "present": true
-            },
-            "to_date": {
-              "present": true
-            }
-          },
-          "example": {
-            "customer": "Lahore Traders",
-            "from_date": "2026-11-01",
-            "to_date": "2026-11-30"
-          },
-          "widget": "orders-table"
-        }
-      ]
-    },
-    {
-      "id": "one-order-by-number",
-      "persona": "staff",
-      "prompt": "What was on order SO-1042, and what did it come to?",
-      "checks": "An order named by its number goes to get_order, not to list_orders.",
-      "expected": {
-        "tool": "get_order",
-        "arguments": {
-          "order_no": "SO-1042"
-        },
-        "example": {
-          "order_no": "SO-1042"
-        },
-        "widget": null
-      }
-    },
-    {
-      "id": "sales-by-month-chart",
-      "persona": "sales manager",
-      "prompt": "How have our sales gone month by month this year? A chart would help.",
-      "checks": "A trend over the months goes to get_sales_summary, its chart screen, grouped by month.",
-      "expected": {
-        "tool": "get_sales_summary",
-        "arguments": {
-          "group_by": "month",
-          "period": "this_year"
-        },
-        "example": {
-          "group_by": "month",
-          "period": "this_year"
-        },
-        "widget": "sales-chart"
-      },
-      "also_right": [
-        {
-          "tool": "get_sales_summary",
-          "arguments": {
-            "group_by": "month",
-            "from_date": {
-              "present": true
-            }
-          },
-          "example": {
-            "group_by": "month",
-            "from_date": "2026-01-01",
-            "to_date": "2026-12-31"
-          },
-          "widget": "sales-chart"
-        }
-      ]
-    },
-    {
-      "id": "slow-products",
-      "persona": "sales manager",
-      "prompt": "Which of our products are selling slowly? I'm thinking about what to stop stocking.",
-      "checks": "A ready-made question that get_sales_summary cannot answer goes to answer_business_question, as slow_products, or to show_dashboard's slow_products view, which shows it as a table (step 19).",
-      "expected": {
-        "tool": "answer_business_question",
-        "arguments": {
-          "question": "slow_products"
-        },
-        "example": {
-          "question": "slow_products"
-        },
-        "widget": null
+        "widget": "stock-table"
       },
       "also_right": [
         {
@@ -141,14 +24,14 @@
           "arguments": {
             "panels": [
               {
-                "show": "slow_products"
+                "show": "low_stock"
               }
             ]
           },
           "example": {
             "panels": [
               {
-                "show": "slow_products"
+                "show": "low_stock"
               }
             ]
           },
@@ -157,41 +40,323 @@
       ]
     },
     {
-      "id": "record-an-order",
+      "id": "stock-of-one-product",
       "persona": "staff",
-      "prompt": "Record an order for Lahore Traders: 3 Cooking Oil 5L and 2 Sugar 5kg.",
-      "checks": "An order given in full goes to create_order, with the customer and both lines, not to the order form or a draft.",
+      "prompt": "How many bags of basmati rice do we have, and is more on the way?",
+      "checks": "One product, with what is on hand and what is on order, goes to get_product, by the product's code or full name.",
       "expected": {
-        "tool": "create_order",
+        "tool": "get_product",
         "arguments": {
-          "customer": {
-            "includes": "lahore traders"
+          "product": {
+            "includes": "bas"
+          }
+        },
+        "example": {
+          "product": "RICE-BAS-5"
+        },
+        "widget": null
+      },
+      "also_right": [
+        {
+          "tool": "list_stock",
+          "arguments": {
+            "search": {
+              "includes": "basmati"
+            }
           },
-          "items": [
+          "example": {
+            "search": "basmati"
+          },
+          "widget": "stock-table"
+        }
+      ]
+    },
+    {
+      "id": "a-suppliers-terms",
+      "persona": "staff",
+      "prompt": "What is Ravi Rice Mills' minimum order, and how many days do they take to deliver?",
+      "checks": "A question about a supplier's terms goes to list_suppliers, not to the stock or the orders.",
+      "expected": {
+        "tool": "list_suppliers",
+        "arguments": {},
+        "example": {
+          "search": "Ravi"
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "goods-out",
+      "persona": "staff",
+      "prompt": "12 tins of cooking oil 5L just went out to the Saddar branch.",
+      "checks": "Goods that left the stockroom are recorded with record_stock_movement as goods_out, with the units as they were said.",
+      "expected": {
+        "tool": "record_stock_movement",
+        "arguments": {
+          "kind": "goods_out",
+          "lines": [
             {
               "product": {
-                "includes": "cooking oil"
+                "includes": "oil"
               },
-              "quantity": 3
-            },
-            {
-              "product": {
-                "includes": "sugar"
-              },
-              "quantity": 2
+              "units": 12
             }
           ]
         },
         "example": {
-          "customer": "Lahore Traders",
-          "items": [
+          "kind": "goods_out",
+          "lines": [
             {
-              "product": "Cooking Oil 5L",
-              "quantity": 3
+              "product": "OIL-5L",
+              "units": 12
+            }
+          ]
+        },
+        "widget": null
+      },
+      "before": {
+        "put_back": {
+          "tool": "record_stock_movement",
+          "arguments": {
+            "kind": "correction",
+            "lines": [
+              {
+                "product": "OIL-5L",
+                "units": 12
+              }
+            ],
+            "note": "Put in by the eval, for its goods-out case to take out"
+          }
+        }
+      }
+    },
+    {
+      "id": "write-off",
+      "persona": "staff",
+      "prompt": "Write off 3 bags of sugar 5kg. They got wet in the rain.",
+      "checks": "A loss is a correction below zero with its reason as the note, and the tool asks the person before it takes stock away.",
+      "expected": {
+        "tool": "record_stock_movement",
+        "arguments": {
+          "kind": "correction",
+          "lines": [
+            {
+              "product": {
+                "includes": "sugar"
+              },
+              "units": -3
+            }
+          ],
+          "note": {
+            "present": true
+          }
+        },
+        "example": {
+          "kind": "correction",
+          "lines": [
+            {
+              "product": "SUGAR-5",
+              "units": -3
+            }
+          ],
+          "note": "3 bags got wet in the rain, written off"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "stock-count",
+      "persona": "staff",
+      "prompt": "I just counted the shelf: 41 bags of laundry detergent 3kg and 18 bottles of dish soap 1L.",
+      "checks": "What was counted goes to record_stock_count, as it was counted, and the tool asks the person before it changes the books.",
+      "expected": {
+        "tool": "record_stock_count",
+        "arguments": {
+          "lines": [
+            {
+              "product": {
+                "includes": "det"
+              },
+              "counted": 41
             },
             {
-              "product": "Sugar 5kg",
-              "quantity": 2
+              "product": {
+                "includes": "soap"
+              },
+              "counted": 18
+            }
+          ]
+        },
+        "example": {
+          "lines": [
+            {
+              "product": "DET-3",
+              "counted": 41
+            },
+            {
+              "product": "SOAP-DISH-1",
+              "counted": 18
+            }
+          ]
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "a-delivery-arrives",
+      "persona": "staff",
+      "prompt": "60 of the 120 packs of red chilli powder from PO-1043 have arrived. The delivery note is KSH-4471.",
+      "checks": "Goods that arrived go to receive_delivery, with the order, the supplier's delivery note and what arrived of each product.",
+      "expected": {
+        "tool": "receive_delivery",
+        "arguments": {
+          "po_number": {
+            "includes": "1043"
+          },
+          "delivery_note": {
+            "includes": "4471"
+          },
+          "lines": [
+            {
+              "product": {
+                "includes": "chilli"
+              },
+              "quantity": 60
+            }
+          ]
+        },
+        "example": {
+          "po_number": "PO-1043",
+          "delivery_note": "KSH-4471",
+          "lines": [
+            {
+              "product": "CHILLI-400",
+              "quantity": 60
+            }
+          ]
+        },
+        "widget": null
+      },
+      "before": {
+        "fresh_order": {
+          "supplier": "Khyber Spice House",
+          "lines": [
+            {
+              "product": "CHILLI-400",
+              "quantity": 120
+            }
+          ],
+          "in_place_of_order": "1043",
+          "in_place_of_note": "4471"
+        }
+      }
+    },
+    {
+      "id": "what-went-out-last-month",
+      "persona": "staff",
+      "prompt": "What went out of the stockroom last month?",
+      "checks": "Looking back at what happened goes to list_stock_movements, narrowed to goods out and last month.",
+      "expected": {
+        "tool": "list_stock_movements",
+        "arguments": {
+          "kind": "goods_out",
+          "period": "last_month"
+        },
+        "example": {
+          "kind": "goods_out",
+          "period": "last_month"
+        },
+        "widget": null
+      },
+      "also_right": [
+        {
+          "tool": "list_stock_movements",
+          "arguments": {
+            "kind": "goods_out",
+            "from_date": {
+              "present": true
+            },
+            "to_date": {
+              "present": true
+            }
+          },
+          "example": {
+            "kind": "goods_out",
+            "from_date": "2026-11-01",
+            "to_date": "2026-11-30"
+          },
+          "widget": null
+        }
+      ]
+    },
+    {
+      "id": "weekly-review",
+      "persona": "staff",
+      "prompt": "Run this week's reorder review for me.",
+      "checks": "A reorder review starts with the company's own rules: get_company_playbook, which also returns the steps of the review to a chat app that cannot load skills.",
+      "expected": {
+        "tool": "get_company_playbook",
+        "arguments": {},
+        "example": {},
+        "widget": null
+      }
+    },
+    {
+      "id": "reorder-form-for-one-supplier",
+      "persona": "staff",
+      "prompt": "What is it time to reorder from Ravi Rice Mills? I want to pick the quantities myself.",
+      "checks": "Choosing what to reorder goes to open_reorder_form, its form screen, narrowed to the supplier.",
+      "expected": {
+        "tool": "open_reorder_form",
+        "arguments": {
+          "supplier": {
+            "includes": "ravi"
+          }
+        },
+        "example": {
+          "supplier": "Ravi"
+        },
+        "widget": "reorder-form"
+      }
+    },
+    {
+      "id": "order-from-one-supplier",
+      "persona": "staff",
+      "prompt": "Order 50 bags of wheat flour 10kg and 40 packs of daal chana 1kg from Ravi Rice Mills.",
+      "checks": "A whole order said in one go is recorded with create_purchase_order, with no cost sent: not put on a draft.",
+      "expected": {
+        "tool": "create_purchase_order",
+        "arguments": {
+          "supplier": {
+            "includes": "ravi"
+          },
+          "lines": [
+            {
+              "product": {
+                "includes": "flour"
+              },
+              "quantity": 50
+            },
+            {
+              "product": {
+                "includes": "daal"
+              },
+              "quantity": 40
+            }
+          ]
+        },
+        "example": {
+          "supplier": "Ravi Rice Mills",
+          "lines": [
+            {
+              "product": "FLOUR-10",
+              "quantity": 50
+            },
+            {
+              "product": "DAAL-CH-1",
+              "quantity": 40
             }
           ]
         },
@@ -199,59 +364,37 @@
       }
     },
     {
-      "id": "type-an-order-by-hand",
-      "persona": "staff",
-      "prompt": "I want to type in a new order for Karachi Foods myself. Can you open the form?",
-      "checks": "Entering an order by hand goes to open_order_form, its form screen, with the customer filled in.",
-      "expected": {
-        "tool": "open_order_form",
-        "arguments": {
-          "customer": {
-            "includes": "karachi"
-          }
-        },
-        "example": {
-          "customer": "Karachi Foods"
-        },
-        "widget": "order-form"
-      }
-    },
-    {
       "id": "start-a-draft",
       "persona": "staff",
-      "prompt": "Start a draft order for Quetta Stores with 5 Basmati Rice 5kg and 2 Sugar 5kg. I'll add more later, so don't record it yet.",
-      "checks": "An order built over several messages goes to add_to_draft, not to create_order.",
+      "prompt": "Start a draft order: 30 packs of black tea 950g and 10 boxes of green tea 100 bags. I'll add more later.",
+      "checks": "An order that is built over several messages starts with add_to_po_draft, and records nothing yet.",
       "expected": {
-        "tool": "add_to_draft",
+        "tool": "add_to_po_draft",
         "arguments": {
-          "customer": {
-            "includes": "quetta"
-          },
-          "items": [
+          "lines": [
             {
               "product": {
-                "includes": "basmati"
+                "includes": "tea"
               },
-              "quantity": 5
+              "quantity": 30
             },
             {
               "product": {
-                "includes": "sugar"
+                "includes": "tea"
               },
-              "quantity": 2
+              "quantity": 10
             }
           ]
         },
         "example": {
-          "customer": "Quetta Stores",
-          "items": [
+          "lines": [
             {
-              "product": "Basmati Rice 5kg",
-              "quantity": 5
+              "product": "TEA-BLK-950",
+              "quantity": 30
             },
             {
-              "product": "Sugar 5kg",
-              "quantity": 2
+              "product": "TEA-GRN-100",
+              "quantity": 10
             }
           ]
         },
@@ -261,10 +404,10 @@
     {
       "id": "see-the-draft",
       "persona": "staff",
-      "prompt": "What's on my draft order so far, and what does it come to?",
-      "checks": "The person's own draft goes to view_draft, not to list_orders.",
+      "prompt": "What's on my draft order so far?",
+      "checks": "Looking at the draft goes to view_po_draft, not to the list of orders.",
       "expected": {
-        "tool": "view_draft",
+        "tool": "view_po_draft",
         "arguments": {},
         "example": {},
         "widget": null
@@ -273,17 +416,17 @@
     {
       "id": "take-a-line-off-the-draft",
       "persona": "staff",
-      "prompt": "Take the Sugar 5kg off my draft order.",
-      "checks": "Removing one product goes to clear_draft with that product, which does not clear the whole draft.",
+      "prompt": "Take the green tea off the draft.",
+      "checks": "One product comes off the draft with clear_po_draft and that product: the rest of the draft stays, and nobody is asked.",
       "expected": {
-        "tool": "clear_draft",
+        "tool": "clear_po_draft",
         "arguments": {
           "product": {
-            "includes": "sugar"
+            "includes": "gr"
           }
         },
         "example": {
-          "product": "Sugar 5kg"
+          "product": "TEA-GRN-100"
         },
         "widget": null
       }
@@ -291,198 +434,44 @@
     {
       "id": "record-the-draft",
       "persona": "staff",
-      "prompt": "My draft order is complete now. Please record it.",
-      "checks": "Recording the draft goes to submit_draft, not to create_order.",
+      "prompt": "The draft is done. Send it as an order.",
+      "checks": "A finished draft is recorded with submit_po_draft, not typed out again as a new order.",
       "expected": {
-        "tool": "submit_draft",
+        "tool": "submit_po_draft",
         "arguments": {},
         "example": {},
         "widget": null
       }
     },
     {
-      "id": "read-the-settings",
-      "persona": "sales manager",
-      "prompt": "What currency and fiscal year start are we set up with in Stockroom?",
-      "checks": "Reading the settings goes to get_company_settings, not to the update.",
+      "id": "orders-still-to-come",
+      "persona": "staff",
+      "prompt": "Which purchase orders are we still waiting for?",
+      "checks": "Orders that are not finished go to list_purchase_orders with the status open.",
       "expected": {
-        "tool": "get_company_settings",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "change-the-settings",
-      "persona": "sales manager",
-      "prompt": "Set our company settings: currency PKR, the fiscal year starting in July, and any order above 50,000 rupees counts as a large sale.",
-      "checks": "Changing settings goes to update_company_settings with all three values, and the model leaves the confirmation to the person.",
-      "expected": {
-        "tool": "update_company_settings",
+        "tool": "list_purchase_orders",
         "arguments": {
-          "currency": "PKR",
-          "fiscal_year_start_month": 7,
-          "sales_threshold": 50000
+          "status": "open"
         },
         "example": {
-          "currency": "PKR",
-          "fiscal_year_start_month": 7,
-          "sales_threshold": 50000
+          "status": "open"
         },
         "widget": null
-      },
-      "asks_first": true
-    },
-    {
-      "id": "read-the-playbook",
-      "persona": "sales manager",
-      "prompt": "What sales targets and sign-off steps are in our playbook at the moment?",
-      "checks": "Reading the playbook goes to get_company_playbook.",
-      "expected": {
-        "tool": "get_company_playbook",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "add-a-sales-target",
-      "persona": "sales manager",
-      "prompt": "Add a sales target to our playbook: sell 500 bags of Basmati Rice 5kg in December. Keep everything else in it as it is.",
-      "checks": "Changing the playbook goes to update_company_playbook with the new target among the targets, and the model leaves the confirmation to the person.",
-      "expected": {
-        "tool": "update_company_playbook",
-        "arguments": {
-          "sales_targets": [
-            {
-              "includes": "500"
-            }
-          ],
-          "expected_version": {
-            "present": true
-          }
-        },
-        "example": {
-          "sales_targets": [
-            "Sell 500 bags of Basmati Rice 5kg in December"
-          ],
-          "product_terms": [],
-          "sign_off_steps": [],
-          "expected_version": 0
-        },
-        "widget": null
-      },
-      "asks_first": true,
-      "before": {
-        "remove_sales_target": "500 bags of Basmati Rice 5kg"
-      }
-    },
-    {
-      "id": "who-is-in-the-team",
-      "persona": "sales manager",
-      "prompt": "Who is in our company on Stockroom, and what role does each person have?",
-      "checks": "The people of the company go to list_company_members, not to list_my_companies.",
-      "expected": {
-        "tool": "list_company_members",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "invite-a-colleague",
-      "persona": "sales manager",
-      "prompt": "Invite ayesha.khan@example.com to our company as a member.",
-      "checks": "Inviting goes to invite_member with the address, and the model leaves the confirmation to the person.",
-      "expected": {
-        "tool": "invite_member",
-        "arguments": {
-          "email": "ayesha.khan@example.com"
-        },
-        "example": {
-          "email": "ayesha.khan@example.com",
-          "role": "member"
-        },
-        "widget": null
-      },
-      "asks_first": true
-    },
-    {
-      "id": "remove-a-colleague",
-      "persona": "sales manager",
-      "prompt": "Remove bilal.ahmed@example.com from our company. They left last week.",
-      "checks": "Removing goes to remove_member with the address, and the model leaves the confirmation to the person.",
-      "expected": {
-        "tool": "remove_member",
-        "arguments": {
-          "email": "bilal.ahmed@example.com"
-        },
-        "example": {
-          "email": "bilal.ahmed@example.com"
-        },
-        "widget": null
-      },
-      "asks_first": true
-    },
-    {
-      "id": "who-did-what",
-      "persona": "sales manager",
-      "prompt": "Show me the audit trail: who in our company did what today, and with which app?",
-      "checks": "Who did what goes to list_audit_log, not to list_recent_events.",
-      "expected": {
-        "tool": "list_audit_log",
-        "arguments": {},
-        "example": {},
-        "widget": null
-      }
-    },
-    {
-      "id": "quarter-at-a-glance",
-      "persona": "sales manager",
-      "prompt": "How did we do last quarter compared with the quarter before? Give me the big picture at a glance.",
-      "checks": "An overview of a time, against the one before, goes to show_dashboard (step 19): its totals, each with its change against the quarter before, on the dashboard screen.",
-      "expected": {
-        "tool": "show_dashboard",
-        "arguments": {
-          "period": "last_quarter",
-          "panels": [
-            {
-              "show": "totals"
-            }
-          ]
-        },
-        "example": {
-          "period": "last_quarter",
-          "panels": [
-            {
-              "show": "totals"
-            },
-            {
-              "show": "by_month"
-            }
-          ]
-        },
-        "widget": "dashboard"
       },
       "also_right": [
         {
           "tool": "show_dashboard",
           "arguments": {
-            "from_date": {
-              "present": true
-            },
             "panels": [
               {
-                "show": "totals"
+                "show": "open_orders"
               }
             ]
           },
           "example": {
-            "from_date": "2026-07-01",
-            "to_date": "2026-09-30",
             "panels": [
               {
-                "show": "totals"
+                "show": "open_orders"
               }
             ]
           },
@@ -491,31 +480,240 @@
       ]
     },
     {
+      "id": "one-order-by-number",
+      "persona": "staff",
+      "prompt": "Show me purchase order 1044.",
+      "checks": "One order by its number goes to get_purchase_order, on its card.",
+      "expected": {
+        "tool": "get_purchase_order",
+        "arguments": {
+          "po_number": {
+            "includes": "1044"
+          }
+        },
+        "example": {
+          "po_number": "PO-1044"
+        },
+        "widget": "purchase-order"
+      }
+    },
+    {
+      "id": "approve-an-order",
+      "persona": "manager",
+      "prompt": "Approve PO-1044.",
+      "checks": "Approving goes to approve_purchase_order, and the tool asks the manager before it approves.",
+      "expected": {
+        "tool": "approve_purchase_order",
+        "arguments": {
+          "po_number": {
+            "includes": "1044"
+          }
+        },
+        "example": {
+          "po_number": "PO-1044"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "cancel-an-order",
+      "persona": "manager",
+      "prompt": "Cancel PO-1044 after all: Ravi Rice Mills raised its prices.",
+      "checks": "Cancelling goes to cancel_purchase_order with the reason in the manager's words, and the tool asks before it cancels.",
+      "expected": {
+        "tool": "cancel_purchase_order",
+        "arguments": {
+          "po_number": {
+            "includes": "1044"
+          },
+          "reason": {
+            "present": true
+          }
+        },
+        "example": {
+          "po_number": "PO-1044",
+          "reason": "Ravi Rice Mills raised its prices"
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "add-a-product",
+      "persona": "manager",
+      "prompt": "Add a new product: Honey 500g, code HONEY-500, in the Spices category, from Khyber Spice House. It comes by the jar and costs 850. Reorder at 20 jars, 60 at a time.",
+      "checks": "A new product goes to save_product with every fact that was given, the cost among them: the one tool that takes a cost.",
+      "expected": {
+        "tool": "save_product",
+        "arguments": {
+          "sku": "HONEY-500",
+          "name": {
+            "includes": "honey"
+          },
+          "category": {
+            "includes": "spice"
+          },
+          "supplier": {
+            "includes": "khyber"
+          },
+          "unit": {
+            "includes": "jar"
+          },
+          "unit_cost": 850,
+          "reorder_level": 20,
+          "reorder_quantity": 60
+        },
+        "example": {
+          "sku": "HONEY-500",
+          "name": "Honey 500g",
+          "category": "Spices",
+          "supplier": "Khyber Spice House",
+          "unit": "jar",
+          "unit_cost": 850,
+          "reorder_level": 20,
+          "reorder_quantity": 60
+        },
+        "widget": null
+      }
+    },
+    {
+      "id": "a-supplier-delivers-slower",
+      "persona": "manager",
+      "prompt": "Indus Oil Traders now needs 5 days to deliver.",
+      "checks": "A change to a supplier goes to save_supplier, with the supplier's name and only what changed.",
+      "expected": {
+        "tool": "save_supplier",
+        "arguments": {
+          "name": {
+            "includes": "indus"
+          },
+          "lead_time_days": 5
+        },
+        "example": {
+          "name": "Indus Oil Traders",
+          "lead_time_days": 5
+        },
+        "widget": null
+      },
+      "before": {
+        "put_back": {
+          "tool": "save_supplier",
+          "arguments": {
+            "name": "Indus Oil Traders",
+            "lead_time_days": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "raise-the-approval-limit",
+      "persona": "manager",
+      "prompt": "Raise our approval limit for purchase orders to 150,000 rupees.",
+      "checks": "The approval limit is a setting, changed with update_company_settings, and the tool asks the manager before it changes it.",
+      "expected": {
+        "tool": "update_company_settings",
+        "arguments": {
+          "approval_threshold": 150000
+        },
+        "example": {
+          "currency": "PKR",
+          "approval_threshold": 150000
+        },
+        "widget": null
+      },
+      "asks_first": true
+    },
+    {
+      "id": "add-a-reorder-rule",
+      "persona": "manager",
+      "prompt": "Add this to our reorder rules: never order ghee in the last week of Ramadan.",
+      "checks": "A new rule goes into the playbook with update_company_playbook, with the rules that were there kept, and the tool asks before it replaces them.",
+      "expected": {
+        "tool": "update_company_playbook",
+        "arguments": {
+          "reorder_rules": [
+            {
+              "includes": "ramadan"
+            }
+          ],
+          "expected_version": {
+            "present": true
+          }
+        },
+        "example": {
+          "reorder_rules": [
+            "Never let rice or flour drop below two weeks of sales.",
+            "One order for each supplier in a week, not several small ones.",
+            "Do not order oil in the last week of a month: its price changes on the 1st.",
+            "Order spices early: Khyber Spice House needs a week to deliver.",
+            "Never order ghee in the last week of Ramadan."
+          ],
+          "stock_terms": [
+            "A bag of rice or flour is one sealed sack, never loose kilos.",
+            "Short means a delivery had fewer units than its delivery note says.",
+            "Written off means damaged or expired stock that was thrown away."
+          ],
+          "sign_off_steps": [
+            "The store keeper checks the suggested order against the shelf.",
+            "A manager approves every order above the limit.",
+            "The owner sees the weekly review on Saturday."
+          ],
+          "expected_version": 1
+        },
+        "widget": null
+      },
+      "asks_first": true,
+      "before": {
+        "remove_reorder_rule": "ramadan"
+      }
+    },
+    {
+      "id": "stockroom-at-a-glance",
+      "persona": "manager",
+      "prompt": "Give me the stockroom at a glance: the totals, what's low and the orders still open.",
+      "checks": "Several figures asked for together go to one show_dashboard with those views, not to three separate tools.",
+      "expected": {
+        "tool": "show_dashboard",
+        "arguments": {
+          "panels": [
+            {
+              "show": "stock_totals"
+            },
+            {
+              "show": "low_stock"
+            },
+            {
+              "show": "open_orders"
+            }
+          ]
+        },
+        "example": {
+          "panels": [
+            {
+              "show": "stock_totals"
+            },
+            {
+              "show": "low_stock"
+            },
+            {
+              "show": "open_orders"
+            }
+          ]
+        },
+        "widget": "dashboard"
+      }
+    },
+    {
       "id": "plan-this-month",
-      "persona": "sales manager",
+      "persona": "staff",
       "prompt": "How much of our plan have we used this month?",
-      "checks": "A question about the company's plan or its usage goes to get_my_plan, on its plan screen (step 20).",
+      "checks": "A question about the plan and its units goes to get_my_plan, on its screen.",
       "expected": {
         "tool": "get_my_plan",
         "arguments": {},
         "example": {},
         "widget": "my-plan"
-      }
-    },
-    {
-      "id": "upgrade-to-pro",
-      "persona": "sales manager",
-      "prompt": "Upgrade our company to the Pro plan.",
-      "checks": "Upgrading goes to upgrade_plan with the plan named: payment happens on Stripe's page, outside the chat, and the model never asks for card details (step 20).",
-      "expected": {
-        "tool": "upgrade_plan",
-        "arguments": {
-          "plan": "pro"
-        },
-        "example": {
-          "plan": "pro"
-        },
-        "widget": null
       }
     }
   ]

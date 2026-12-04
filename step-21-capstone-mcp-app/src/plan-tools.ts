@@ -1,4 +1,4 @@
-// The two tools of a company's plan (step 20):
+// The two tools of a company's plan:
 //
 //   get_my_plan   the plan, this month's units and what it includes, on a
 //                 small screen (my-plan), for everybody in the company.
@@ -21,7 +21,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { type InputRequiredResult, type McpServer, inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { refusalUnlessAdmin } from "./admin-only";
+import { refusalUnlessManager } from "./admin-only";
 import { withAudit } from "./audit";
 import { readPlan } from "./billing";
 import { LINK_MINUTES, checkoutLink, offersUpgrades, plansPageAddress } from "./billing-links";
@@ -70,7 +70,7 @@ export function registerPlanTools(server: McpServer, tenant: TenantContext): voi
     "upgrade_plan",
     {
       title: "Upgrade my company's plan",
-      description: `Start upgrading the signed-in user's company to a bigger plan, for an admin only: "pro" (Pro, $${PLANS.pro.dollarsAMonth} a month, ${PLANS.pro.unitsAMonth.toLocaleString("en-US")} units a month) or "team" (Team, $${PLANS.team.dollarsAMonth} a month, ${PLANS.team.unitsAMonth.toLocaleString("en-US")} units a month). Use it only when the user asks to upgrade or to pay for a plan. Payment happens on Stripe's own page, outside the chat: this tool opens that page for the user (in an app that can) or answers with its link. The plan changes only when Stripe confirms the payment, never because of anything said in the chat. Never ask the user for card details. It costs no units.`,
+      description: `Start upgrading the signed-in user's company to a bigger plan, for a manager only: "pro" (Pro, $${PLANS.pro.dollarsAMonth} a month, ${PLANS.pro.unitsAMonth.toLocaleString("en-US")} units a month) or "team" (Team, $${PLANS.team.dollarsAMonth} a month, ${PLANS.team.unitsAMonth.toLocaleString("en-US")} units a month). Use it only when the user asks to upgrade or to pay for a plan. Payment happens on Stripe's own page, outside the chat: this tool opens that page for the user (in an app that can) or answers with its link. The plan changes only when Stripe confirms the payment, never because of anything said in the chat. Never ask the user for card details. It costs no units.`,
       inputSchema: z.strictObject(
         { plan: z.enum(PAID_PLANS).describe('The plan to upgrade to: "pro" or "team".') },
         { error: onlyTakes("upgrade_plan", ["plan"], "The company and the person always come from the signed-in user.") },
@@ -80,7 +80,7 @@ export function registerPlanTools(server: McpServer, tenant: TenantContext): voi
     },
     ({ plan }, ctx) =>
       runWriteTool<ToolResult | InputRequiredResult>("upgrade_plan", tenant, async () => {
-        const refusal = refusalUnlessAdmin(tenant, "change the company's plan");
+        const refusal = refusalUnlessManager(tenant, "change its plan");
         if (refusal) return refusal;
         return upgrade(tenant, plan, ctx);
       }),
@@ -110,7 +110,7 @@ async function myPlan(tenant: TenantContext): Promise<ToolResult> {
         : !offersUpgrades(tenant)
           ? `The plans are described at ${plansPageAddress()}.`
           : tenant.role !== "admin"
-            ? "An admin of your company can change its plan."
+            ? "A manager of your company can change its plan."
             : null;
 
   const data: MyPlan = {
@@ -128,13 +128,13 @@ async function myPlan(tenant: TenantContext): Promise<ToolResult> {
     `Your company is on the ${plan.title} plan: ${used.toLocaleString("en-US")} of its ${plan.unitsAMonth.toLocaleString("en-US")} units used in ${monthWords(month)} (${percent}%), ${left.toLocaleString("en-US")} left. They start again on ${dayWords(resetsOn)}.`,
     note ? ` ${note}` : "",
     upgrade
-      ? ` An admin can upgrade to ${upgrade.plan_title} ($${upgrade.dollars_a_month} a month, ${upgrade.units_a_month.toLocaleString("en-US")} units a month) on Stripe's page, outside the chat: ${upgrade.url} (it works for ${LINK_MINUTES} minutes, for the user only).`
+      ? ` A manager can upgrade to ${upgrade.plan_title} ($${upgrade.dollars_a_month} a month, ${upgrade.units_a_month.toLocaleString("en-US")} units a month) on Stripe's page, outside the chat: ${upgrade.url} (it works for ${LINK_MINUTES} minutes, for the user only).`
       : "",
   ].join("");
   return result(words, data);
 }
 
-/** The note the chat app sends back once the person has been to Stripe's page: made for this call, sealed like a confirmation (step 16). */
+/** The note the chat app sends back once the person has been to Stripe's page: made for this call, sealed like a confirmation. */
 async function upgradeNote(plan: PaidPlan): Promise<ConfirmationNote> {
   return { tool: "upgrade_plan", args: await argumentsDigest({ plan }), word: "stripe", nonce: crypto.randomUUID() };
 }

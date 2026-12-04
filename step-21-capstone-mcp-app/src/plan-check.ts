@@ -1,5 +1,5 @@
-// The plan check (step 20): on every tool call, after the token and before the
-// tool does anything, the server decides whether the company's plan allows it.
+// The plan check: on every tool call, after the token and before the tool does
+// anything, the server decides whether the company's plan allows it.
 //
 // WHERE IT RUNS. In runCall (see tool-call.ts), which every tool goes through,
 // so no tool can be added without it. Not in a screen, a skill or a tool's
@@ -14,11 +14,18 @@
 //      past the month's units between them (see user-state.ts).
 //
 // A REFUSAL IS A TOOL'S ANSWER, NOT AN HTTP ERROR: what ran out, when it starts
-// again, and the one thing that fixes it. For an admin whose app may be
-// offered one, that is a link to Stripe's page, outside the chat; a member is
-// told an admin can change the plan; an app that may not be offered upgrades
+// again, and the one thing that fixes it. For a manager whose app may be
+// offered one, that is a link to Stripe's page, outside the chat; staff are
+// told a manager can change the plan; an app that may not be offered upgrades
 // gets the page that only describes the plans (see billing-links.ts). The
 // model can pass that on; nothing else gets the call through.
+//
+// WHAT HAPPENED IS ALWAYS RECORDED. A delivery that arrived, goods that went
+// out and a count of the shelf are facts. A stockroom whose books stop being
+// true on the 25th of the month, because a plan ran out, is worse than no
+// stockroom. So the three tools that record them are counted like any other
+// call, and never refused: the plan's limit holds back asking and looking,
+// never the truth about the stock (see ALWAYS_RECORDED).
 //
 // A call that only asked the person to confirm, was declined, or failed on the
 // server's side gets its units back (see runCall): it did no work.
@@ -30,11 +37,17 @@ import { companyState } from "./my-state";
 import { type PaidPlan, PLANS, type PlanName, dayWords, monthOf, monthWords, resetDayOf } from "./plans";
 import type { TenantContext } from "./tenant";
 
-/** Tools that always answer and cost nothing: a person can always see the plan, and an admin can always pay for a bigger one. */
+/** Tools that always answer and cost nothing: a person can always see the plan, and a manager can always pay for a bigger one. */
 export const NOT_COUNTED: ReadonlySet<string> = new Set(["get_my_plan", "upgrade_plan"]);
 
+/** Tools that record what happened to the stock. They use units like any call, and are never refused for want of them. */
+export const ALWAYS_RECORDED: ReadonlySet<string> = new Set(["record_stock_movement", "record_stock_count", "receive_delivery"]);
+
+/** An allowance nothing can reach: how a call that is always recorded is counted without ever being refused. */
+const NO_LIMIT = Number.MAX_SAFE_INTEGER;
+
 /** The words when the plan or the count could not be read: nothing is done on a guess. */
-export const PLAN_NOT_CHECKED = "The server could not check your company's plan just now, so nothing was done. Try again in a moment.";
+export const PLAN_NOT_CHECKED = "The server could not check your company's plan just now. Nothing was done. Try again in a moment.";
 
 /** Units a call spent, so that they can be given back if it did no work. */
 export type Spent = Readonly<{ month: string; units: number }>;
@@ -45,7 +58,7 @@ export type PlanVerdict = { go: true; spent: Spent | null } | { go: false; messa
 export async function checkPlan(tenant: TenantContext, tool: string, now = new Date()): Promise<PlanVerdict> {
   if (NOT_COUNTED.has(tool)) return { go: true, spent: null };
   const { plan } = await readPlan(tenant.orgId);
-  return spend(tenant, plan, unitsOf(tool), now);
+  return spend(tenant, plan, unitsOf(tool), now, ALWAYS_RECORDED.has(tool));
 }
 
 /** Gives back the units of a call that did no work. */
@@ -53,10 +66,10 @@ export async function giveBack(tenant: TenantContext, spent: Spent | null): Prom
   if (spent) await companyState(tenant).companyGiveBackUnits(tenant.orgId, spent.month, spent.units);
 }
 
-/** Spends units of the company's month in its Durable Object. */
-async function spend(tenant: TenantContext, plan: PlanName, units: number, now: Date): Promise<PlanVerdict> {
+/** Spends units of the company's month in its Durable Object. A call that is always recorded spends them whatever the count. */
+async function spend(tenant: TenantContext, plan: PlanName, units: number, now: Date, always: boolean): Promise<PlanVerdict> {
   const month = monthOf(now);
-  const answer = await companyState(tenant).companySpendUnits(tenant.orgId, month, units, PLANS[plan].unitsAMonth);
+  const answer = await companyState(tenant).companySpendUnits(tenant.orgId, month, units, always ? NO_LIMIT : PLANS[plan].unitsAMonth);
   if (answer.spent) return { go: true, spent: { month, units } };
   return { go: false, message: await usedUp(tenant, plan, month, answer.used, units) };
 }
@@ -65,7 +78,7 @@ async function spend(tenant: TenantContext, plan: PlanName, units: number, now: 
 async function usedUp(tenant: TenantContext, plan: PlanName, month: string, used: number, units: number): Promise<string> {
   const allowance = PLANS[plan].unitsAMonth;
   return [
-    `Your company has used ${used.toLocaleString("en-US")} of the ${allowance.toLocaleString("en-US")} units of its ${PLANS[plan].title} plan for ${monthWords(month)}, and this needs ${units.toLocaleString("en-US")}, so nothing was done.`,
+    `Your company has used ${used.toLocaleString("en-US")} of the ${allowance.toLocaleString("en-US")} units of its ${PLANS[plan].title} plan for ${monthWords(month)}, and this needs ${units.toLocaleString("en-US")}. Nothing was done.`,
     `The units start again on ${dayWords(resetDayOf(month))}.${await nextStep(tenant, plan)}`,
   ].join(" ");
 }
@@ -80,7 +93,7 @@ async function nextStep(tenant: TenantContext, plan: PlanName): Promise<string> 
   const next = nextPlanAfter(plan);
   if (next === null) return ` ${PLANS[plan].title} is the largest plan.`;
   if (!offersUpgrades(tenant)) return ` The plans are described at ${plansPageAddress()}.`;
-  if (tenant.role !== "admin") return " An admin of your company can change its plan.";
+  if (tenant.role !== "admin") return " A manager of your company can change its plan.";
   const { title, dollarsAMonth, unitsAMonth } = PLANS[next];
-  return ` An admin can upgrade to ${title} ($${dollarsAMonth} a month, ${unitsAMonth.toLocaleString("en-US")} units a month) on Stripe's page, outside the chat: ${await checkoutLink(tenant, next)} (it works for ${LINK_MINUTES} minutes, for you only). The plan changes when Stripe confirms the payment.`;
+  return ` A manager can upgrade to ${title} ($${dollarsAMonth} a month, ${unitsAMonth.toLocaleString("en-US")} units a month) on Stripe's page, outside the chat: ${await checkoutLink(tenant, next)} (it works for ${LINK_MINUTES} minutes, for you only). The plan changes when Stripe confirms the payment.`;
 }

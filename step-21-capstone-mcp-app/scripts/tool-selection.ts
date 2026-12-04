@@ -1,4 +1,4 @@
-// The tool-selection eval (step 17): what a case expects, and how a model's
+// The tool-selection eval: what a case expects, and how a model's
 // tool calls are graded against it. The cases are in evals/tool-selection.json.
 //
 // Two programs use this file, so it imports nothing:
@@ -43,25 +43,57 @@ export type Expectation = {
 
 export type EvalCase = {
   id: string;
-  persona: "sales manager" | "staff";
+  /** Whose voice the request is written in: a manager, or a stockroom worker. */
+  persona: "manager" | "staff";
   prompt: string;
   /** What the case catches, in one sentence. */
   checks: string;
   expected: Expectation;
   /** Other answers that are just as right, when two tools fit the request. */
   also_right?: Expectation[];
-  /** The tool asks the person before it changes anything (step 16). */
+  /** The tool asks the person before it changes anything. */
   asks_first?: boolean;
   /**
-   * What the runner puts right in the eval company before the case, outside the grade (step 19). The cases
-   * run for real, so a case can find what an earlier run left: a sales target it is about to add, already
-   * there. Then the model rightly adds nothing, and the case could never pass again on that company.
-   * remove_sales_target: any sales target that contains this text is taken out of the playbook first.
+   * What the runner puts right in the eval company before the case, outside the grade. The cases run for
+   * real, so a case can find what an earlier run left: a reorder rule it is about to add, already there, or a
+   * delivery it is about to record, recorded already. Then the model rightly does nothing, and the case
+   * could never pass again on that company.
+   *
+   * remove_reorder_rule: any reorder rule that contains this text is taken out of the playbook first.
+   * fresh_order: a new purchase order is made first, for the run to record a delivery on, and it stands in
+   *   for the order and the delivery note the case names (see inPlaceOf). The order must be worth less than
+   *   the eval company's approval limit, so that it is approved at once and goods can arrive on it.
+   * put_back: one tool call the runner makes first, as the eval user, to undo what the case's own call
+   *   changes for good: the tins that the case takes out are put in, a lead time the case changes is set
+   *   back. When the tool asks first, the runner, as that person, says yes.
    */
-  before?: { remove_sales_target: string };
+  before?: { remove_reorder_rule?: string; fresh_order?: FreshOrder; put_back?: { tool: string; arguments: Record<string, unknown> } };
 };
 
-/** mustPass: the fewest cases a full run may pass before a release is blocked (step 18). */
+/** An order the runner makes before a case, and the two numbers of the case it stands in for. */
+export type FreshOrder = {
+  supplier: string;
+  lines: { product: string; quantity: number }[];
+  /** The digits of the order's number as the case writes it: "1043" for PO-1043. */
+  in_place_of_order: string;
+  /** The digits of the delivery note's number as the case writes it: "4471" for KSH-4471. */
+  in_place_of_note: string;
+};
+
+/**
+ * The same case, with a run's own order and delivery note in the place of the ones it names: in its prompt and in
+ * everything it expects. The case in the file stays as a person reads and types it (the manual pass uses it as it
+ * is, on a company whose sample was just put back).
+ */
+export function inPlaceOf(testCase: EvalCase, order: string, note: string): EvalCase {
+  const fresh = testCase.before?.fresh_order;
+  if (fresh === undefined) return testCase;
+  if (!/^\d+$/.test(order) || !/^\d+$/.test(note)) throw new Error("An order's number and a delivery note's number are digits only.");
+  // Digits for digits, inside the case's own JSON: they cannot end a text or start a field.
+  return JSON.parse(JSON.stringify(testCase).replaceAll(fresh.in_place_of_order, order).replaceAll(fresh.in_place_of_note, note)) as EvalCase;
+}
+
+/** mustPass: the fewest cases a full run may pass before a release is blocked. */
 export type EvalSet = { about: string; system: string; mustPass: number; cases: EvalCase[] };
 
 /** One tool call the model made, and whether the server refused it for its arguments (its answer began "Input validation error"). */
@@ -152,35 +184,34 @@ export function grade(testCase: EvalCase, calls: ToolCall[], screens: ReadonlyMa
   return { pass: argumentsOk && widgetOk && askedFirst, firstTool, matched, toolOk: true, argumentsOk, widgetOk, askedFirst, reasons };
 }
 
-// BEFORE A CASE, AND A CASE ASKED AGAIN (step 19). Neither is part of the
-// grade: both only make sure that what is graded is the model's choice.
+// BEFORE A CASE, AND A CASE ASKED AGAIN. Neither is part of the grade: both
+// only make sure that what is graded is the model's choice.
 
 /** The playbook's lines and version, as get_company_playbook returns them. */
-export type PlaybookLines = { salesTargets: string[]; productTerms: string[]; signOffSteps: string[]; version: number };
+export type PlaybookLines = { reorderRules: string[]; stockTerms: string[]; signOffSteps: string[]; version: number };
 
 /**
- * The sales target that takes the place of the ones taken out when nothing else would be left: a playbook
- * needs at least one line. It is the tool's own example of a sales target.
+ * The reorder rule that takes the place of the ones taken out when nothing else would be left: a playbook
+ * needs at least one line. It is the tool's own example of a reorder rule.
  */
-export const STANDING_TARGET = "Monthly revenue of Rs 600,000";
+export const STANDING_RULE = "One order for each supplier in a week, not several small ones";
 
 /**
- * The arguments of update_company_playbook that take out every sales target containing `target` (without
+ * The arguments of update_company_playbook that take out every reorder rule containing `rule` (without
  * case, like the grader's "includes") and keep every other line, or null when there is nothing to take out.
  */
-export function withoutSalesTarget(playbook: PlaybookLines | null, target: string): Record<string, unknown> | null {
+export function withoutReorderRule(playbook: PlaybookLines | null, rule: string): Record<string, unknown> | null {
   if (playbook === null) return null;
-  const kept = playbook.salesTargets.filter((line) => !line.toLowerCase().includes(target.toLowerCase()));
-  if (kept.length === playbook.salesTargets.length) return null;
-  const nothingLeft = kept.length + playbook.productTerms.length + playbook.signOffSteps.length === 0;
+  const kept = playbook.reorderRules.filter((line) => !line.toLowerCase().includes(rule.toLowerCase()));
+  if (kept.length === playbook.reorderRules.length) return null;
+  const nothingLeft = kept.length + playbook.stockTerms.length + playbook.signOffSteps.length === 0;
   return {
-    sales_targets: nothingLeft ? [STANDING_TARGET] : kept,
-    product_terms: playbook.productTerms,
+    reorder_rules: nothingLeft ? [STANDING_RULE] : kept,
+    stock_terms: playbook.stockTerms,
     sign_off_steps: playbook.signOffSteps,
     expected_version: playbook.version,
   };
 }
-
 /** How many times a case is started at most, when Claude Code had not connected to the server yet. */
 export const CONNECT_TRIES = 3;
 

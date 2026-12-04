@@ -5,9 +5,9 @@
 //   /sign-in, /select-company, /consent   the pages a person sees while connecting
 //   /invitation                   the page for accepting an invitation to a company
 //   /sign-in-error                the page shown when connecting cannot continue
-//   /stripe/webhook               Stripe's signed events, the only way a plan changes (step 20, see stripe-webhook.ts)
-//   /billing/checkout             the door to Stripe's page behind an upgrade link (step 20, see billing-pages.ts)
-//   /billing/done, /billing/cancelled, /plans   the plain pages of paying (step 20)
+//   /stripe/webhook               Stripe's signed events, the only way a plan changes (see stripe-webhook.ts)
+//   /billing/checkout             the door to Stripe's page behind an upgrade link (see billing-pages.ts)
+//   /billing/done, /billing/cancelled, /plans   the plain pages of paying
 //
 // Anything else gets "Not found".
 //
@@ -56,7 +56,7 @@ const mcpHandler = createMcpHandler(
     // web page. So no page on any site is given permission to read its
     // answers, and no CORS header is sent, here or on the sign-in routes.
     corsOptions: false,
-    // The same bound as the door's (step 16), so that the two never disagree.
+    // The same bound as the door's, so that the two never disagree.
     maxRequestBodySize: MOST_BODY_BYTES,
     // When the handler itself fails, the client gets a plain "internal error".
     // Without this line nothing would be written down. Only the kind of error
@@ -131,7 +131,7 @@ export default {
         return await createAuth(env).handler(request);
       }
 
-      // Stripe's events (step 20). Checked by their signature, not by a sign-in: Stripe has none.
+      // Stripe's events. Checked by their signature, not by a sign-in: Stripe has none.
       if (url.pathname === "/stripe/webhook") return await stripeWebhook(request);
 
       if (request.method === "GET") {
@@ -146,7 +146,7 @@ export default {
           return await shownOrTryAgain("invitation", () => showInvitation(request, env));
         }
         if (url.pathname === "/sign-in-error") return showError(url);
-        // Paying, outside the chat (step 20).
+        // Paying, outside the chat.
         if (url.pathname === "/billing/checkout") return await shownOrTryAgain("checkout", () => showCheckout(request, env));
         if (url.pathname === "/billing/done") return checkoutDone();
         if (url.pathname === "/billing/cancelled") return checkoutCancelled();
@@ -218,9 +218,9 @@ function failureToLog(error: unknown): Record<string, string> {
  *   2. The token is real: signed by this server's sign-in server, made for
  *      this exact address, and not expired (see token.ts).
  *   3. The database says the token's user still belongs to the token's company.
- *   4. The token's scopes allow what the request asks for (step 16, see
+ *   4. The token's scopes allow what the request asks for (see
  *      scopes.ts): the person gave this app that right on the consent page.
- *   5. The person has not used up their calls of this minute (step 16, see
+ *   5. The person has not used up their calls of this minute (see
  *      call-limit.ts).
  *
  * A request that fails 1 to 3 gets a 401 that tells the client where to sign
@@ -250,7 +250,7 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
 
   // What the request asks for, read from its body without using it up.
   const call = await methodOf(request);
-  // The request's own span (step 17) says who and what, so a trace can be found by company or by tool. Ids and names
+  // The request's own span says who and what, so a trace can be found by company or by tool. Ids and names
   // of this server's only: a tool's name is put there only when it is one of the server's (see auditAction).
   describeRequest({
     "stockroom.tenant": tenantKey(tenant),
@@ -259,14 +259,14 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
     ...(call && typeof call === "object" ? { "mcp.method.name": call.method === "tools/call" ? "tools/call" : auditAction({ method: call.method }), "mcp.tool.name": call.toolName === undefined ? undefined : auditAction(call) } : {}),
   });
 
-  // One message per request (step 16). MCP dropped JSON-RPC batches in its 2025-06-18 revision, but the SDK still
+  // One message per request. MCP dropped JSON-RPC batches in its 2025-06-18 revision, but the SDK still
   // serves them to older clients. A batch would carry its calls past the scope check and the call limit below, which
   // read one method from the body, so it is refused before either.
   if (call === "batch") return turnedAway("batch", batchRefused());
-  // A body larger than any real request is refused before it is parsed (step 16).
+  // A body larger than any real request is refused before it is parsed.
   if (call === "too large") return turnedAway("too large", tooLarge());
 
-  // 4. The limit on all calls (step 16), before anything else is done for the call. Not written to the audit log, only
+  // 4. The limit on all calls, before anything else is done for the call. Not written to the audit log, only
   // logged: a row for each call of a flood would make the flood twice as heavy. It comes before the scope check, so
   // that calls the scope refuses are counted too, and their audit rows cannot flood the log.
   if (await callLimitReached(tenant, call?.toolName)) {
@@ -274,7 +274,7 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
     return turnedAway("call limit", tooManyCalls());
   }
 
-  // 5. The scope (step 16). A refusal goes into the company's audit log: an app asking for more than it was given is
+  // 5. The scope. A refusal goes into the company's audit log: an app asking for more than it was given is
   // worth knowing about.
   if (call) {
     const needed = scopeNeeded(call.method, call.toolName);
@@ -305,7 +305,7 @@ async function protectedMcp(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * The log line of a tool call the MCP SDK answered by itself (step 17, see unrun-calls.ts): arguments the tool's
+ * The log line of a tool call the MCP SDK answered by itself (see unrun-calls.ts): arguments the tool's
  * input schema refuses, or a tool the server does not have, which the tool never saw; or an answer that broke the
  * tool's own output schema, which the tool logged as ok. Only the kind is logged, never the SDK's words.
  */
@@ -317,9 +317,13 @@ async function logUnrunCall(answer: Response, tenant: TenantContext, call: { met
   const { level, line } = lineFor(why, facts);
   console[level](JSON.stringify(line));
   describeRequest({ "stockroom.outcome": why === "InvalidOutput" ? "failed" : "refused", "error.type": why });
+  // A confirmation's answer that did not fit is worth a row in the company's audit log too: somebody sent a state that
+  // was changed, had run out, or was made for another person. (Refused arguments are logged only: the tool's own
+  // schema refused them, and nothing about them is the company's business.)
+  if (why === "InvalidRequestState") await recordAudit(tenant, { action: auditAction(call), outcome: "refused" });
 }
 
-/** A request the door turned away (step 17): the request's span says why, so such traces can be counted. */
+/** A request the door turned away: the request's span says why, so such traces can be counted. */
 function turnedAway(why: string, response: Response): Response {
   describeRequest({ "stockroom.turned_away": why });
   return response;
@@ -337,7 +341,7 @@ function metadataOf(resource: string): string {
  *
  * The WWW-Authenticate header is how an MCP client learns where to sign in:
  * it names a document that describes this server and its sign-in server, and
- * the scopes to ask for (step 16). When a token was sent but refused, the
+ * the scopes to ask for. When a token was sent but refused, the
  * header also says why.
  */
 function unauthorized(resource: string, reason?: string): Response {
@@ -354,7 +358,7 @@ function unauthorized(resource: string, reason?: string): Response {
 }
 
 /**
- * The answer to a request whose token lacks the scope it needs (step 16).
+ * The answer to a request whose token lacks the scope it needs.
  *
  * 403 with an insufficient_scope challenge, as the MCP spec says: it names the
  * one scope the request needs, so that the app can ask the person for it and
@@ -366,17 +370,17 @@ function insufficientScope(resource: string, needed: Scope): Response {
   return Response.json({ jsonrpc: "2.0", error: { code: -32000, message: words }, id: null }, { status: 403, headers: { "WWW-Authenticate": `Bearer ${challenge}` } });
 }
 
-/** The answer to a request body over MOST_BODY_BYTES (step 16): 413, and the bound. */
+/** The answer to a request body over MOST_BODY_BYTES: 413, and the bound. */
 function tooLarge(): Response {
   return Response.json({ jsonrpc: "2.0", error: { code: -32600, message: `The request is too large: at most ${MOST_BODY_BYTES.toLocaleString("en-US")} bytes.` }, id: null }, { status: 413 });
 }
 
-/** The answer to a JSON-RPC batch (step 16): 400, and what to send instead. */
+/** The answer to a JSON-RPC batch: 400, and what to send instead. */
 function batchRefused(): Response {
   return Response.json({ jsonrpc: "2.0", error: { code: -32600, message: "Send one JSON-RPC message per request: this server does not accept batches." }, id: null }, { status: 400 });
 }
 
-/** The answer to a call over the person's limit (step 16): 429, and when to try again. */
+/** The answer to a call over the person's limit: 429, and when to try again. */
 function tooManyCalls(): Response {
   return Response.json(
     { jsonrpc: "2.0", error: { code: -32000, message: "Too many calls in one minute from this person. Wait a minute, then try again." }, id: null },
@@ -466,7 +470,7 @@ async function showConsent(request: Request, env: Env, auth: Auth): Promise<Resp
     // press Allow, so the token is for the company the page showed.
     companyToConfirm: companies.length > 1 ? company.id : undefined,
     userEmail: session.user.email,
-    // What the app asked for (step 16), so that the page says what the token will allow, and the person can untick some
+    // What the app asked for, so that the page says what the token will allow, and the person can untick some
     // of it. The address was signed by the sign-in server, so the app cannot show the person less than it gets.
     scopes: url.searchParams.has("scope") ? (url.searchParams.get("scope") ?? "").split(" ").filter((scope) => scope !== "") : null,
   });
