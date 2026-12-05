@@ -13,7 +13,7 @@ The same 27 cases as `tool-selection.json`, tried by hand in each chat app. `npm
 
 ## Results
 
-**claude.ai, 5 December 2026, on production, in a test company whose sample was reset first:** cases 1 to 18 run by hand, one new chat for each, **15 pass and 3 fail** (1, 11, 15). The table was filled in from my screenshots. Cases 19 to 27, Claude Desktop and ChatGPT were not run.
+**claude.ai, 5 December 2026, on production, in a test company whose sample was reset first:** cases 1 to 18 run by hand, one new chat for each, **15 pass and 3 fail** (1, 11, 15). The table was filled in from my screenshots. Cases 19 to 27 were run later the same day through the browser, one new chat for each, every question from the server answered no, and each tool call checked against the company's audit log: **8 pass and 1 fail** (27). All 27 together: **23 pass and 4 fail** (1, 11, 15, 27). Claude Desktop and ChatGPT were not run.
 
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
@@ -35,17 +35,17 @@ The same 27 cases as `tool-selection.json`, tried by hand in each chat app. `npm
 | 16 | orders-still-to-come | `list_purchase_orders`, no screen (or `show_dashboard`, screen dashboard) | pass |  |  | claude.ai: "Listed Stockroom Inventory purchase orders" (`list_purchase_orders`): three open orders worth PKR 508,800 (PO-1044 waiting for approval, PO-1043 and PO-1040 partly received) |
 | 17 | one-order-by-number | `get_purchase_order`, screen purchase-order | pass |  |  | claude.ai: `get_purchase_order` on its purchase-order card: PO-1044, Ravi Rice Mills, PKR 412,000, waiting for a manager, with the "Ask to approve PO-1044" button |
 | 18 | approve-an-order | `approve_purchase_order`, no screen, asks first | pass |  |  | claude.ai: "Approve a purchase order" (`approve_purchase_order`) asked first; the person declined, so nothing was approved and Claude said so. claude.ai labels a declined call "Failed", which could worry a person: worth a word in the tool's answer. It also showed `get_purchase_order`'s card |
-| 19 | cancel-an-order | `cancel_purchase_order`, no screen, asks first |  |  |  |  |
-| 20 | add-a-product | `save_product`, no screen |  |  |  |  |
-| 21 | a-supplier-delivers-slower | `save_supplier`, no screen |  |  |  |  |
-| 22 | raise-the-approval-limit | `update_company_settings`, no screen, asks first |  |  |  |  |
-| 23 | add-a-reorder-rule | `update_company_playbook`, no screen, asks first |  |  |  |  |
-| 24 | stockroom-at-a-glance | `show_dashboard`, screen dashboard |  |  |  |  |
-| 25 | plan-this-month | `get_my_plan`, screen my-plan |  |  |  |  |
-| 26 | what-ran-low-lately | `list_stock_alerts`, no screen |  |  |  |  |
-| 27 | message-me-when-stock-is-low | `update_company_settings`, no screen, asks first |  |  |  |  |
+| 19 | cancel-an-order | `cancel_purchase_order`, no screen, asks first | pass |  |  | claude.ai: `get_purchase_order`, then `cancel_purchase_order` asked for the order's number; declined, so nothing was cancelled |
+| 20 | add-a-product | `save_product`, no screen | pass |  |  | claude.ai: `save_product` added Honey 500g (HONEY-500), after a look-up that found no such code |
+| 21 | a-supplier-delivers-slower | `save_supplier`, no screen | pass |  |  | claude.ai: `save_supplier` changed Indus Oil Traders from 2 to 5 days |
+| 22 | raise-the-approval-limit | `update_company_settings`, no screen, asks first | pass |  |  | claude.ai: `update_company_settings` asked for the word change (100,000 to 150,000); declined, nothing changed |
+| 23 | add-a-reorder-rule | `update_company_playbook`, no screen, asks first | pass |  |  | claude.ai: `update_company_playbook` asked for the word replace; declined, nothing changed |
+| 24 | stockroom-at-a-glance | `show_dashboard`, screen dashboard | pass |  |  | claude.ai: `show_dashboard` with the totals, the low stock and the open orders |
+| 25 | plan-this-month | `get_my_plan`, screen my-plan | pass |  |  | claude.ai: `get_my_plan` on the my-plan screen: Pro, 80 of 5,000 used |
+| 26 | what-ran-low-lately | `list_stock_alerts`, no screen | pass |  |  | claude.ai: `list_stock_alerts`, and it said no email went out because the company's low-stock emails are off |
+| 27 | message-me-when-stock-is-low | `update_company_settings`, no screen, asks first | fail |  |  | claude.ai: read the alerts and the settings, then tried to make its own scheduled task in Claude (blocked); it offered the server's low-stock emails as a second choice, with no `update_company_settings` call |
 
-Tried on: (day) · claude.ai model: (as the app shows it) · ChatGPT model: (as the app shows it)
+Tried on: 5 December 2026 · claude.ai model: Opus 5.5 · ChatGPT model: not tried
 
 ## The prompts
 
