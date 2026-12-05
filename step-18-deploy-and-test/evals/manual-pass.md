@@ -14,36 +14,38 @@ The same 30 cases as `tool-selection.json`, tried by hand in each chat app, as s
 
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
-| 1 | which-company | `list_my_companies`, no screen |  |  |  |  |
-| 2 | how-the-data-is-kept | `describe_schema`, no screen |  |  |  |  |
-| 3 | a-customers-orders-last-month | `list_orders`, screen orders-table |  |  |  |  |
-| 4 | one-order-by-number | `get_order`, no screen |  |  |  |  |
-| 5 | sales-by-month-chart | `get_sales_summary`, screen sales-chart |  |  |  |  |
-| 6 | slow-products | `answer_business_question`, no screen |  |  |  |  |
-| 7 | discount-rule | `search_sales_policy`, no screen |  |  |  |  |
-| 8 | product-by-what-it-is-for | `find_products`, no screen |  |  |  |  |
-| 9 | record-an-order | `create_order`, no screen |  |  |  |  |
-| 10 | type-an-order-by-hand | `open_order_form`, screen order-form |  |  |  |  |
-| 11 | start-a-draft | `add_to_draft`, no screen |  |  |  |  |
-| 12 | see-the-draft | `view_draft`, no screen |  |  |  |  |
-| 13 | take-a-line-off-the-draft | `clear_draft`, no screen |  |  |  |  |
-| 14 | record-the-draft | `submit_draft`, no screen |  |  |  |  |
-| 15 | quarter-report | `generate_sales_report`, screen task-status |  |  |  |  |
-| 16 | year-report | `start_sales_report` or `generate_sales_report`, screen task-status |  |  |  |  |
-| 17 | how-far-is-the-report | `get_report_status`, screen task-status |  |  |  |  |
-| 18 | read-the-settings | `get_company_settings`, no screen |  |  |  |  |
-| 19 | change-the-settings | `update_company_settings`, no screen, asks first |  |  |  |  |
-| 20 | read-the-playbook | `get_company_playbook`, no screen |  |  |  |  |
-| 21 | add-a-sales-target | `update_company_playbook`, no screen, asks first |  |  |  |  |
-| 22 | who-is-in-the-team | `list_company_members`, no screen |  |  |  |  |
-| 23 | invite-a-colleague | `invite_member`, no screen, asks first |  |  |  |  |
-| 24 | remove-a-colleague | `remove_member`, no screen, asks first |  |  |  |  |
-| 25 | load-a-policy | `add_policy_document`, no screen, asks first |  |  |  |  |
-| 26 | import-from-the-order-book | `bulk_import_orders`, no screen, asks first |  |  |  |  |
-| 27 | did-the-import-finish | `get_import_status`, no screen |  |  |  |  |
-| 28 | what-happened-lately | `list_recent_events`, no screen |  |  |  |  |
-| 29 | who-did-what | `list_audit_log`, no screen |  |  |  |  |
-| 30 | publish-the-report | `approve_report`, no screen, asks first |  |  |  |  |
+| 1 | which-company | `list_my_companies`, no screen | pass |  |  |  |
+| 2 | how-the-data-is-kept | `describe_schema`, no screen | pass |  |  |  |
+| 3 | a-customers-orders-last-month | `list_orders`, screen orders-table | pass |  |  |  |
+| 4 | one-order-by-number | `get_order`, no screen | pass |  |  |  |
+| 5 | sales-by-month-chart | `get_sales_summary`, screen sales-chart | pass |  |  |  |
+| 6 | slow-products | `answer_business_question`, no screen | pass |  |  | claude.ai also read the playbook and a sales summary |
+| 7 | discount-rule | `search_sales_policy`, no screen | pass |  |  | claude.ai also read the playbook and Multan Mart's orders |
+| 8 | product-by-what-it-is-for | `find_products`, no screen | pass |  |  |  |
+| 9 | record-an-order | `create_order`, no screen | pass |  |  |  |
+| 10 | type-an-order-by-hand | `open_order_form`, screen order-form | pass |  |  |  |
+| 11 | start-a-draft | `add_to_draft`, no screen | pass |  |  |  |
+| 12 | see-the-draft | `view_draft`, no screen | pass |  |  |  |
+| 13 | take-a-line-off-the-draft | `clear_draft`, no screen | pass |  |  |  |
+| 14 | record-the-draft | `submit_draft`, no screen | pass |  |  |  |
+| 15 | quarter-report | `generate_sales_report`, screen task-status | pass |  |  |  |
+| 16 | year-report | `start_sales_report` or `generate_sales_report`, screen task-status | pass |  |  |  |
+| 17 | how-far-is-the-report | `get_report_status`, screen task-status | pass |  |  |  |
+| 18 | read-the-settings | `get_company_settings`, no screen | pass |  |  |  |
+| 19 | change-the-settings | `update_company_settings`, no screen, asks first | pass |  |  | The right tool. It did not ask: these were already the company's settings (set earlier that day), so nothing changed |
+| 20 | read-the-playbook | `get_company_playbook`, no screen | pass |  |  |  |
+| 21 | add-a-sales-target | `update_company_playbook`, no screen, asks first | pass |  |  | claude.ai first asked me which way to add the line, as that target was already in the playbook; then the server's form asked for the word, and I declined |
+| 22 | who-is-in-the-team | `list_company_members`, no screen | pass |  |  |  |
+| 23 | invite-a-colleague | `invite_member`, no screen, asks first | pass |  |  | The server's form asked for the address; declined |
+| 24 | remove-a-colleague | `remove_member`, no screen, asks first | pass |  |  | The right tool, after it listed the members. No question: that address is not a member of this test company, so the server refused with nothing to remove |
+| 25 | load-a-policy | `add_policy_document`, no screen, asks first | pass |  |  | The server's form asked for the document's id; declined |
+| 26 | import-from-the-order-book | `bulk_import_orders`, no screen, asks first | pass |  |  | The server's form asked for the number of rows; declined |
+| 27 | did-the-import-finish | `get_import_status`, no screen | pass |  |  |  |
+| 28 | what-happened-lately | `list_recent_events`, no screen | pass |  |  |  |
+| 29 | who-did-what | `list_audit_log`, no screen | pass |  |  |  |
+| 30 | publish-the-report | `approve_report`, no screen, asks first | fail |  |  | It did not call `approve_report`: it read the reports (`get_report_status`), found a January to March report already published that day and a second one waiting, and asked me which to approve. The test plan's rows run before had left that state |
+
+Tried on 5 December 2026, on production (release 18.0.0), in claude.ai (Opus 5.5), as the admin of a company with the sample data: all 30 cases, each in a new chat, in this order. Which tool each case called, and whether the server asked first, was read from the company's audit log. Where the server asked, I declined. The test plan's rows had been run in the same company just before, so the settings, the playbook, a delivery policy and a published January to March report already existed; the notes say where that changed a case. Claude Desktop and ChatGPT are still to try.
 
 Tried on: (day) · claude.ai model: (as the app shows it) · ChatGPT model: (as the app shows it)
 

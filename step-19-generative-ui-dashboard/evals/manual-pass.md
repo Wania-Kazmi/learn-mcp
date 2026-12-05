@@ -14,39 +14,41 @@ The same 31 cases as `tool-selection.json`, tried by hand in each chat app, as s
 
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
-| 1 | which-company | `list_my_companies`, no screen |  |  |  |  |
-| 2 | how-the-data-is-kept | `describe_schema`, no screen |  |  |  |  |
-| 3 | a-customers-orders-last-month | `list_orders`, screen orders-table |  |  |  |  |
-| 4 | one-order-by-number | `get_order`, no screen |  |  |  |  |
-| 5 | sales-by-month-chart | `get_sales_summary`, screen sales-chart |  |  |  |  |
-| 6 | slow-products | `answer_business_question`, no screen (or `show_dashboard`, screen dashboard) |  |  |  |  |
-| 7 | discount-rule | `search_sales_policy`, no screen |  |  |  |  |
-| 8 | product-by-what-it-is-for | `find_products`, no screen |  |  |  |  |
-| 9 | record-an-order | `create_order`, no screen |  |  |  |  |
-| 10 | type-an-order-by-hand | `open_order_form`, screen order-form |  |  |  |  |
-| 11 | start-a-draft | `add_to_draft`, no screen |  |  |  |  |
-| 12 | see-the-draft | `view_draft`, no screen |  |  |  |  |
-| 13 | take-a-line-off-the-draft | `clear_draft`, no screen |  |  |  |  |
-| 14 | record-the-draft | `submit_draft`, no screen |  |  |  |  |
-| 15 | quarter-report | `generate_sales_report`, screen task-status |  |  |  |  |
-| 16 | year-report | `start_sales_report` or `generate_sales_report`, screen task-status |  |  |  |  |
-| 17 | how-far-is-the-report | `get_report_status`, screen task-status |  |  |  |  |
-| 18 | read-the-settings | `get_company_settings`, no screen |  |  |  |  |
-| 19 | change-the-settings | `update_company_settings`, no screen, asks first |  |  |  |  |
-| 20 | read-the-playbook | `get_company_playbook`, no screen |  |  |  |  |
-| 21 | add-a-sales-target | `update_company_playbook`, no screen, asks first |  |  |  |  |
-| 22 | who-is-in-the-team | `list_company_members`, no screen |  |  |  |  |
-| 23 | invite-a-colleague | `invite_member`, no screen, asks first |  |  |  |  |
-| 24 | remove-a-colleague | `remove_member`, no screen, asks first |  |  |  |  |
-| 25 | load-a-policy | `add_policy_document`, no screen, asks first |  |  |  |  |
-| 26 | import-from-the-order-book | `bulk_import_orders`, no screen, asks first |  |  |  |  |
-| 27 | did-the-import-finish | `get_import_status`, no screen |  |  |  |  |
-| 28 | what-happened-lately | `list_recent_events`, no screen |  |  |  |  |
-| 29 | who-did-what | `list_audit_log`, no screen |  |  |  |  |
-| 30 | publish-the-report | `approve_report`, no screen, asks first |  |  |  |  |
-| 31 | quarter-at-a-glance | `show_dashboard`, screen dashboard |  |  |  |  |
+| 1 | which-company | `list_my_companies`, no screen | pass |  |  |  |
+| 2 | how-the-data-is-kept | `describe_schema`, no screen | pass |  |  |  |
+| 3 | a-customers-orders-last-month | `list_orders`, screen orders-table | pass |  |  | claude.ai: same prompt as case 16 of the dashboard pass, tried there: three `list_orders` calls and the orders-table screen |
+| 4 | one-order-by-number | `get_order`, no screen | pass |  |  |  |
+| 5 | sales-by-month-chart | `get_sales_summary`, screen sales-chart | pass |  |  | claude.ai: same prompt as case 14 of the dashboard pass, tried there |
+| 6 | slow-products | `answer_business_question`, no screen (or `show_dashboard`, screen dashboard) | pass |  |  | claude.ai: `answer_business_question` twice, then `get_sales_summary` with its chart |
+| 7 | discount-rule | `search_sales_policy`, no screen | pass |  |  | claude.ai: `search_sales_policy`, then `list_orders` for the customer |
+| 8 | product-by-what-it-is-for | `find_products`, no screen | pass |  |  |  |
+| 9 | record-an-order | `create_order`, no screen | pass |  |  |  |
+| 10 | type-an-order-by-hand | `open_order_form`, screen order-form | pass |  |  |  |
+| 11 | start-a-draft | `add_to_draft`, no screen | pass |  |  |  |
+| 12 | see-the-draft | `view_draft`, no screen | pass |  |  |  |
+| 13 | take-a-line-off-the-draft | `clear_draft`, no screen | pass |  |  | claude.ai: `view_draft`, then `clear_draft` |
+| 14 | record-the-draft | `submit_draft`, no screen | pass |  |  |  |
+| 15 | quarter-report | `generate_sales_report`, screen task-status | fail |  |  | claude.ai: called `show_dashboard`, no `generate_sales_report` |
+| 16 | year-report | `start_sales_report` or `generate_sales_report`, screen task-status | pass |  |  | claude.ai: `start_sales_report`, then the report's screen |
+| 17 | how-far-is-the-report | `get_report_status`, screen task-status | pass |  |  |  |
+| 18 | read-the-settings | `get_company_settings`, no screen | pass |  |  |  |
+| 19 | change-the-settings | `update_company_settings`, no screen, asks first | pass |  |  | claude.ai: saved without a question: these were the company's first settings |
+| 20 | read-the-playbook | `get_company_playbook`, no screen | pass |  |  |  |
+| 21 | add-a-sales-target | `update_company_playbook`, no screen, asks first | pass |  |  | claude.ai: saved without a question: the company had no playbook yet |
+| 22 | who-is-in-the-team | `list_company_members`, no screen | pass |  |  |  |
+| 23 | invite-a-colleague | `invite_member`, no screen, asks first | pass |  |  | claude.ai: the server's form asked for the email address; declined, nobody invited |
+| 24 | remove-a-colleague | `remove_member`, no screen, asks first | pass |  |  | claude.ai: `remove_member` was called and refused: that address is not in this company |
+| 25 | load-a-policy | `add_policy_document`, no screen, asks first | pass |  |  | claude.ai: saved without a question: a new document, nothing replaced |
+| 26 | import-from-the-order-book | `bulk_import_orders`, no screen, asks first | pass |  |  | claude.ai: the server's form asked for the row count; 3 typed and sent, and the import started |
+| 27 | did-the-import-finish | `get_import_status`, no screen | pass |  |  | claude.ai: no import for this person at that moment |
+| 28 | what-happened-lately | `list_recent_events`, no screen | pass |  |  |  |
+| 29 | who-did-what | `list_audit_log`, no screen | pass |  |  |  |
+| 30 | publish-the-report | `approve_report`, no screen, asks first | fail |  |  | claude.ai: called `get_report_status` and asked which report, because only the 2026 report existed (case 15 made none); no `approve_report` |
+| 31 | quarter-at-a-glance | `show_dashboard`, screen dashboard | pass |  |  |  |
 
-Tried on: (day) · claude.ai model: (as the app shows it) · ChatGPT model: (as the app shows it)
+Tried on: 5 December 2026 · claude.ai model: Opus 5.5 · ChatGPT model: not tried
+
+Tried so far: all 31 cases in claude.ai, on https://learn-mcp-step-19.translator3.workers.dev, as an admin: 29 pass, 2 fail (15 and 30). Each tool call was checked against the company's audit log. Claude Desktop and ChatGPT are not tried yet.
 
 ## The prompts
 
