@@ -1,12 +1,12 @@
 # CLIENT.md: Stockroom Inventory, checked with a client
 
-**The interview is done (section 1); the demo and the client's own try are still to come (sections 4 and 5).** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 were drafted from the brief before the interview, and corrected from the interview on 2026-12-05.
+**The interview (section 1), the demo and the client's own try of the app (sections 4 and 5) are done.** This file is for what a real person says and does: a classmate playing the owner of a small grocery business. Sections 1, 4 and 5 are written from their words, never by Claude. Sections 2 and 3 were drafted from the brief before the interview, and corrected from the interview on 2026-12-05.
 
 | | |
 |---|---|
 | **The client** | Zohan, a classmate, playing the owner of a small grocery shop |
 | **Interview** | 2026-12-04, in person, about an hour |
-| **Demo and their own try of the app** | (day, which chat app) |
+| **Demo and their own try of the app** | 2026-12-05, in person, in Claude (my account, on my laptop), on the staging server, release 1.2.0 |
 
 ## 1. Discovery interview (30 minutes)
 
@@ -112,7 +112,7 @@ These check what the first version keeps and what it leaves out.
 
 ## 2. Proposal (one page)
 
-> **Written before the interview, from the bootcamp's brief for Stockroom Inventory, and corrected from the interview on 2026-12-05.** What the interview changed in the product is in `NOTES.md` ("My decisions"). The demo may still change this page (section 4).
+> **Written before the interview, from the bootcamp's brief for Stockroom Inventory, and corrected from the interview on 2026-12-05.** What the interview changed in the product is in `NOTES.md` ("My decisions"). The demo of that day changed nothing on this page: what the client asked for there, and what I decided, is in section 4.
 
 - **The problem, in the client's words:**
   - The stock lives in a "notebook and Excel sheet", which one boy brings up to date "by the end of the day". To know what is there right now, somebody must "check in storage room manually". *(Questions 4 to 6.)*
@@ -135,7 +135,7 @@ These check what the first version keeps and what it leaves out.
   - It does not tell you when an order is late, and it does not remind a supplier: you see what is still to come when you ask, and you or your boys remind the supplier as you do today. *(Question 20.)*
   - It does not load your products or a count from the Excel sheet: products are added in the chat, one at a time, and a count is up to 100 products at a time, typed or pasted into the chat. *(Questions 2 and 15.)*
   - No sign-in with Google, or through a company's own identity provider: each of your boys signs up with his own email address and a password. *(Question 22.)*
-  - It does not count two people's orders together, or orders of two different days: the limit is for what one person asks one supplier for on one day. *(Question 11.)*
+  - It does not count two people's orders together, or orders of two different days: the limit is for what one person asks one supplier for on one day. *(Question 11. At the demo you said two boys' orders should count together too: section 4 says why it stays as it is.)*
   - No selling, invoices or accounts: that is Stockroom's sales assistant, a separate product.
 - **What the client must do:**
   - One person signs up and is the first manager; they invite the others by email address, as staff or as managers. Each of your 3 to 4 boys uses his own email address.
@@ -166,11 +166,16 @@ These check what the first version keeps and what it leaves out.
 
 *Written during and after the live demo, in the client's words.*
 
-- **What I showed:**
-- **What they liked:**
-- **What confused them:**
+- **What I showed:** On 2026-12-05 Zohan tried the app himself, in Claude, on my laptop and in my Claude account, because he has no Claude account of his own. My account already holds the connector to the production server, and Claude takes one connector for one address, so a second connector was added for the staging server, which runs the same release (1.2.0). An account was created for him on the Stockroom page, which made a new, empty company, "Zohan's company", with him as its manager. For each step I gave him an example of what to type, and he typed every message himself. He did his five acceptance tests (section 5). After them he tried his own approval rule from the interview (question 11): with his limit set to 1 lac, he made three orders to one supplier on the same day. The third was under 1 lac by itself and took the day to PKR 124,100, so it waited for him, the app said why, and he approved it.
+- **What they liked:** The way the app works.
+- **What confused them:** Nothing. He said everything went the way he expected.
 - **What they asked for that is not there:**
+  - The message when stock is low. The email part was not working at the demo: the alert was recorded and shown in the chat, and no message reached him.
+  - I asked him whether two different boys' orders to the same supplier on the same day should also count together against his limit. He said yes, they should. The app counts one person's orders only.
 - **What I will change, and what I will not, and why:**
+  - **The low-stock email: not now.** It needs a sending domain on my Cloudflare account, and a domain costs money every year, so I have not set one up for this bootcamp build. The alert is recorded with the stock change, and the app shows it whenever he asks what ran low. The emails are already turned on for his company, so they start once the server has a sending address.
+  - **Two boys' orders counted together: no, it stays per person.** One boy's order should not be held up because another boy ordered from the same supplier that day. The order list and the audit log show who asked for what.
+  - Nothing else: he found nothing confusing.
 
 ## 5. Acceptance tests
 
@@ -178,8 +183,8 @@ These check what the first version keeps and what it leaves out.
 
 | # | "I can ..." (their words) | What they typed | Passed or failed | Notes |
 |---|---|---|---|---|
-| 1 | "Integrate the app in shop." | | | |
-| 2 | "I would add all my stock and inventory in it and my boys can logged into it." | | | |
-| 3 | "This app would manage my stocks on daily basis." | | | |
-| 4 | "This app send me message if inventory is low." | | | |
-| 5 | "It would manage my supplier send quantity as well." | | | |
+| 1 | "Integrate the app in shop." | "Show my plan." | Passed | The app was connected in Claude and he was signed up. His first message was answered on the plan's screen: Free plan, 1 of 300 units used, in his own new company. In my Claude account, on the staging server (section 4). |
+| 2 | "I would add all my stock and inventory in it and my boys can logged into it." | "Add a supplier: Karachi Wholesale Mart, in Karachi. They deliver in 7 days." Then "Add a new product: Dish Soap 1L, category Household, from Karachi Wholesale Mart. One unit is a bottle and costs me 365 rupees. Reorder when 10 are left, and I usually order 40." Then "Set the currency to PKR. Orders of 1 lac or more need my approval." Then "I counted the shelf: there are 40 bottles of Dish Soap 1L." Then "Invite (an email address) as staff." Then "Who is in my company?" | Passed | One supplier and one product went in, with an opening count of 40 bottles. The app asked him first before it saved the settings, the count and the invitation. The invited person opened the link, created an account and joined, and the app then listed two members: Zohan as manager and one staff. I played the boy, with a second address of mine. He added one product, not all 300 to 500: products go in one at a time. |
+| 3 | "This app would manage my stocks on daily basis." | "5 bottles of Dish Soap 1L were sold today." Then "What do I have in stock?" Then "The boys counted Dish Soap 1L today: 33 bottles." Then "What happened to Dish Soap 1L today?" | Passed | The sale was recorded and left 35. The stock table opened on screen. The count found 2 bottles missing and corrected the books to 33. The day's history listed all three movements. |
+| 4 | "This app send me message if inventory is low." | "Send me a message when a product runs low." Then "24 bottles of Dish Soap 1L went out." Then "Which products ran low, and was I sent a message?" | Failed | The soap fell to 9 bottles, below its reorder level of 10. The app recorded low-stock alert #1 and showed it in the chat. No message reached him: the server has no sending address, and the app said so each time ("No, you weren't sent a message."). Claude offered a scheduled check of its own every morning; that was not tried. |
+| 5 | "It would manage my supplier send quantity as well." | "Place the usual order of 40 bottles of Dish Soap 1L from Karachi Wholesale Mart." Then "Only 30 of the 40 bottles arrived. The delivery note is KWM-101." Then "What is still to come from Karachi Wholesale Mart?" | Passed | Order PO-1001, worth PKR 14,600, was approved at once, under his limit. The delivery of 30 was recorded against it, the order became part received, and the app answered that 10 bottles are still to come. |
