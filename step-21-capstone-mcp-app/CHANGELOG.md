@@ -2,9 +2,19 @@
 
 What changed in each release of Stockroom Inventory, newest first. The number is the one the server tells chat apps when they connect (`src/release.ts`). How a release goes out is in [RELEASES.md](RELEASES.md).
 
+## 1.2.2
+
+The compatibility date put back to what it was before 1.2.1. Nothing a client would notice: no tool, input, table or setting changed.
+
+- `compatibility_date` in `wrangler.jsonc` is 2026-12-03 again, the day this server was created, in UTC. The server was copied from step 20 on 2026-12-03 at 22:20 UTC (03:20 on 4 December in Pakistan) and first committed at 23:53 UTC that day (`025afc9`).
+- Release 1.2.1 had changed the date to 2026-12-04. That was a mistake by Claude, which took the day from the first deployment and from when the config file was last saved, both after midnight UTC. The date before 1.2.1 was right.
+- The comment beside the date stays as 1.2.1 left it.
+
 ## 1.2.1
 
-The compatibility date corrected, after the Examination Board's feedback of 2026-12-06. Nothing a client would notice: no tool, input, table or setting changed.
+**Corrected by 1.2.2:** the date this release set was wrong, and 1.2.2 puts the earlier one back.
+
+The compatibility date changed, after the Examination Board's feedback of 2026-12-06. Nothing a client would notice: no tool, input, table or setting changed.
 
 - `compatibility_date` in `wrangler.jsonc` is now 2026-12-04, the day this server was created, in UTC. It said 2026-12-03, one day early.
 - The comment beside it no longer names the Node.js compatibility flag. This server never set that flag: the comment only said so.

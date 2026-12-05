@@ -66,7 +66,7 @@ npx wrangler queues create learn-mcp-step-12-order-imports-dlq
 
 **The first version took four messages of 50 rows at once.** The second model's review found that this could not work on the Free plan: one message of 50 rows needs 51 D1 queries, one more than an invocation may make, so its last row would fail on every try. `wrangler dev` does not enforce these limits, which is why the runs on this computer passed. Cloudflare's current limits pages confirm the numbers above.
 
-The compatibility date is `2026-11-30`, the same as Step 11's. This step was made on 2026-12-01, but the Workers runtime that this step's pinned Wrangler runs locally only takes dates up to 2026-11-30, and `npm run dev` refused to start with the newer one.
+The compatibility date is `2026-12-01`, the day this step was made. Until 2026-12-06 it was `2026-11-30`, the same as Step 11's: the Workers runtime that this step's pinned Wrangler (4.168.0) ran locally only took dates up to 2026-11-30, and `npm run dev` refused to start with the newer one. Wrangler is now 4.170.0, which takes the real day (see "Tags").
 
 ## One message
 
@@ -329,6 +329,11 @@ Each finding was checked against the code, and the limits against Cloudflare's c
 Not changed: the reasons of failed rows are not grouped (20 at most are shown), imported orders are priced at today's list price (written down above), and the server keeps its right to change any column of an import (TENANCY.md now says so).
 
 **What the review could not check:** the test results (it was asked not to run them), the live server, and whether a Hyperdrive connection counts as a subrequest.
+
+## Tags
+
+- `step-12-done`: the step as built.
+- `step-12-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC (it was copied from step 11 on 2026-12-01 at 09:51 UTC). The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 859 tests, the type check and the deploy dry run pass. No tool, table or test changed.
 
 ## Reflection
 

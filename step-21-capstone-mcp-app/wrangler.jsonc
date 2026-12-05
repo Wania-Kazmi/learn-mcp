@@ -35,7 +35,7 @@
 
   // The day this server was created, in UTC. Node.js compatibility is on by
   // default for dates from 2026-08-04, so no compatibility flag is set for it.
-  "compatibility_date": "2026-12-04",
+  "compatibility_date": "2026-12-03",
 
   // This Worker answers at one public address only: its workers.dev address.
   // Preview addresses are off, because a sign-in server should not also be

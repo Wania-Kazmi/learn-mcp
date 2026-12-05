@@ -220,7 +220,7 @@ Left as they were, and said in SECURITY.md: taking products off a draft one by o
 ## Tags
 
 - `step-16-done`: the step as built.
-- `step-16-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,078 tests, the type check and the deploy dry run pass. No tool, table or test changed. After my commit (`18dd1ac`) and GitHub's tests on it, Claude deployed the step again that day, as version `d09d1e7a-c33e-42b0-acb5-1fa24eb8a1bc`, and the server answers as before: it asks for sign-in.
+- `step-16-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC (it was copied from step 15 on 2026-12-02 at 08:05 UTC). The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,078 tests, the type check and the deploy dry run pass. No tool, table or test changed. Claude first set 2026-12-01, one day early, from a wrong reading of when the folder was made, and deployed that after my commit `18dd1ac` (version `d09d1e7a-c33e-42b0-acb5-1fa24eb8a1bc`); the same day it found the copy's time in its session records and set 2026-12-02.
 
 ## Reflection
 

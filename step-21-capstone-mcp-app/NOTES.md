@@ -507,7 +507,7 @@ The first service I would sell is a full shelf, not an app. I would sell it to s
 ## Tags
 
 - `step-21-done`: the capstone as submitted, release 1.2.0.
-- `step-21-done-v2` (2026-12-06): release 1.2.1. The compatibility date is now 2026-12-04, the day this server was made, in UTC; it said 2026-12-03, one day early. The Examination Board's feedback asked for it. All 890 tests, the type check, both bundles and the architecture check pass. No tool, table or test changed. After my commit (`18dd1ac`) and GitHub's tests on it, Claude deployed staging, checked it there (the smoke check, the cross-company check, 74 of 74, and the burst check), and then deployed production, which says release 1.2.1 (`CHANGELOG.md`).
+- `step-21-done-v2` (2026-12-06): release 1.2.2, which changes nothing a client would notice. After the Examination Board's feedback I asked Claude to correct the compatibility dates of my steps. This server's date, 2026-12-03, was right: it was copied from step 20 on 2026-12-03 at 22:20 UTC (03:20 on 4 December in Pakistan). Release 1.2.1 changed it to 2026-12-04 by Claude's mistake, and release 1.2.2 put it back the same day. What stays from the two releases: the comment beside the date no longer names the Node.js compatibility flag, which this server never set. All 890 tests, the type check, both bundles and the architecture check pass. No tool, table or test changed. The tag also carries the line in `CLIENT.md` on when my classmate will start (`05883ee`). Both releases are in `CHANGELOG.md`.
 
 ## Reflection
 
