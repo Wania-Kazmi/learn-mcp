@@ -94,7 +94,7 @@ Deployed on 2 December 2026 as version `5ed60b79`, on the third Cloudflare accou
 ![The tool-selection eval through Claude Code on 2 December 2026: 30 of 30 cases passed with Claude Opus 5.5. A table lists each case, the tool expected, the tools called, and whether the arguments, the screen and asking first were right](screenshots/eval-results.png)
 
 - **Ready but never run: the Claude API way** (`npm run evals`). Its request follows the MCP connector docs and the SDK's types, and its dry run passes on the live server, but it has not been sent to the real API.
-- **Not done yet: the manual pass** in claude.ai, Claude Desktop and ChatGPT ([evals/manual-pass.md](evals/manual-pass.md)).
+- **The manual pass, on 5 December 2026, on the live server: claude.ai 30 of 30, ChatGPT 29 of 30** ([evals/manual-pass.md](evals/manual-pass.md)). ChatGPT's one fail is case 5: it drew a chart of its own instead of opening the sales chart. I typed most cases myself; claude.ai's cases 16 to 30 were typed by Claude in Chrome in my browser, in the real claude.ai. Which tool each case called was read from the screen, or from the company's audit log when the app folded the calls away. Claude Desktop was not tried: the step asks for claude.ai or Claude Desktop.
 
 ## Trying it in Claude and ChatGPT
 
@@ -108,7 +108,7 @@ The screenshots from Claude and ChatGPT are at the top of these notes, and the e
 
 ![A trace in the Cloudflare dashboard (learn-mcp-step-17, Observability, Traces): POST /mcp, 633 ms, with the spans d1 SELECT from jwks, d1 SELECT role FROM member, kv get, ratelimit_run, then mcp tool search_sales_policy holding workers ai embed, two postgresql postgres connect with hyperdrive_connect, and two postgresql postgres transaction](trace.png)
 
-**Still to do:** the manual pass ([evals/manual-pass.md](evals/manual-pass.md)).
+**Still to do:** the tag `step-17-done`.
 
 ## The files
 
