@@ -112,7 +112,7 @@ These check what the first version keeps and what it leaves out.
 
 ## 2. Proposal (one page)
 
-> **Written before the interview, from the bootcamp's brief for Stockroom Inventory, and corrected from the interview on 2026-12-05.** What the interview changed in the product is in `NOTES.md` ("My decisions"). The demo of that day changed nothing on this page: what the client asked for there, and what I decided, is in section 4.
+> **Written before the interview, from the bootcamp's brief for Stockroom Inventory, and corrected from the interview on 2026-12-05.** What the interview changed in the product is in `NOTES.md` ("My decisions"). The demo of that day changed nothing on this page except the "When" line, which was agreed after it: what the client asked for there, and what I decided, is in section 4.
 
 - **The problem, in the client's words:**
   - The stock lives in a "notebook and Excel sheet", which one boy brings up to date "by the end of the day". To know what is there right now, somebody must "check in storage room manually". *(Questions 4 to 6.)*
@@ -143,7 +143,7 @@ These check what the first version keeps and what it leaves out.
   - A manager sets the approval limit (1 lac), and writes the reorder rules.
   - One opening stock count puts in what is on the shelf today.
   - For the low-stock emails: a manager turns them on in the chat ("Send me a message when a product runs low"). In this bootcamp build, which runs on the hosting's free plan, I must also add each manager's email address once, and its owner clicks a link in a mail from Cloudflare.
-- **When:** *(agree after the demo)*
+- **When:** Right away. You said at the demo on 2026-12-05 that you would start using it straight away. *(Agreed after the demo.)*
 
 ## 3. Price
 
