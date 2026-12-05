@@ -9,6 +9,19 @@ Each step's notes have the same parts:
 - **Decision cards:** each architectural choice, with its problem, options, choice, who decided, why, and trade-off.
 - **Self-check questions:** answers hidden, for revision.
 
+## My own work
+
+Claude wrote much of the code, to plans I approved. This is what I did myself:
+
+- **Studied all 21 steps from my own code,** lesson by lesson, and wrote the reflection of every step in my own words.
+- **Made the decisions.** Some examples: the rule for step 19 (a question may be answered in words, a request to see something gets a screen), the billing plan for step 20, and in step 21 counting one person's orders to one supplier on one day together, and sending no email until I have a domain.
+- **Worked with a real client.** I interviewed my classmate Zohan on 4 December 2026 and ran the demo with him on 5 December, where he tried his five acceptance tests himself (`step-21-capstone-mcp-app/CLIENT.md`). Four passed and one failed, and I recorded both.
+- **Tested in Claude and ChatGPT by hand.** I connected each server in both apps and took the screenshots for steps 8 to 21. I ran step 17's 30 cases in ChatGPT, cases 1 to 18 of step 21's manual pass in claude.ai, the test purchase in step 20 with Stripe's test card, and the usage limit as a second test person in ChatGPT.
+- **Kept the accounts and secrets in my own hands.** I made the Cloudflare, Neon and Stripe (test mode) accounts, typed in every secret myself and ran the deploys.
+- **Reviewed and committed everything myself,** with my own git commands.
+
+What Claude did besides the code: it typed the long manual passes into claude.ai through the browser (step 17's cases 16 to 30, and steps 18 to 21), checked each call against the audit log, and the tables say so. Where a case failed, the table says fail.
+
 ## Progress
 
 | Step | Notes | What I can now do |
@@ -34,6 +47,23 @@ Each step's notes have the same parts:
 | 19 | [Generative UI: an Intent-Driven Sales Dashboard](step-19-generative-ui-dashboard.md) | Explain approved-parts generative UI (the model chooses, the server fills), `show_dashboard` and its catalog of views, the period before and the forecast, my words-or-screen rule and the dashboard evals, what keeps the screen safe and companies apart, and when a fixed screen or words are better |
 | 20 | [Billing and Distribution](step-20-billing-and-distribution.md) | Explain plans and units, the plan check on every call with units counted in a Durable Object, paying only on Stripe's page with a link that isn't a pass, the signed webhook that finds the company from the server's own record and acts on each event once, the billing attack tests, and listing in Claude's and ChatGPT's directories |
 | 21 | [Capstone: Stockroom Inventory](step-21-capstone-mcp-app.md) | Explain the capstone's core and my justified extras, what I left out and the fallbacks, stock data that can't go wrong (nothing derived stored, nothing deleted, one lock per company), what asks first, how the product was checked, and how the client's interview and acceptance tests can change the design |
+
+## These notes and the exam (steps 22 to 24)
+
+Steps 22 to 24 prepare for the CCDV-F exam. They are optional for the hackathon, which judges steps 1 to 21, so I will do them after I submit. On 6 December 2026 these notes were compared with the exam's eight domains (`docs/ccdv-f-skills-map.md`). They cover about half of the exam by weight.
+
+| Domain | Weight | What these notes give me |
+| --- | --- | --- |
+| 8. Tools and MCP | 10% | Strong: steps 1 to 4, 10 and 20 |
+| 7. Security and Safety | 8% | Strong: row-level security in 16 of the 21 files, plus injection, least privilege and secrets |
+| 4. Eval, Testing, and Debugging | 10% | Good: evals in steps 8, 17 and 21, traces in step 17 |
+| 6. Prompt and Context Engineering | 15% | Partly: grounding and citing (step 8) is strong; structured output and context management are thin |
+| 2. Applications and Integration | 20% | Partly: CI, environments and retries are here; the Messages API is not |
+| 3. Claude Code | 8% | Partly: I practised it in every step, but plugins, hooks and handovers are thin |
+| 1. Agents and Workflows | 17% | Almost nothing: the Agent SDK, hooks and agent patterns are in the book, not in this bootcamp |
+| 5. Model Selection and Optimization | 12% | Almost nothing: tokens, model tiers and model cost are in the book |
+
+How I will use them: every step from 1 to 21 ends with ten practice questions, which step 22 has me answer without AI and without opening the answers. The **Self-check questions** and **Decision cards** in each file are my revision for those. For domains 1 and 5, and the gaps in 2, 3 and 6, I will study the book lessons that step 22's README links.
 
 ## Study log
 
