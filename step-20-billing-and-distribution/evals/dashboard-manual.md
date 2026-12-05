@@ -16,28 +16,30 @@ For the screenshots of this step (`claude.png`, `chatgpt.png`): two of the dashb
 
 | # | Case | Expected | claude.ai | Claude Desktop | ChatGPT | Notes |
 |---|---|---|---|---|---|---|
-| 1 | quarter-at-a-glance | `show_dashboard` (totals), screen dashboard |  |  |  |  |
-| 2 | forecast-from-last-quarter | `show_dashboard` (forecast), screen dashboard |  |  |  |  |
-| 3 | month-against-month | `show_dashboard` (totals), screen dashboard (or `get_sales_summary` by month, screen sales-chart; or `answer_business_question`, no screen) |  |  |  |  |
-| 4 | categories-this-year | `show_dashboard` (by_category), screen dashboard (or `answer_business_question`, no screen) |  |  |  |  |
-| 5 | sales-by-city | `show_dashboard` (by_city), screen dashboard (or `answer_business_question`, no screen) |  |  |  |  |
-| 6 | slow-sellers-on-screen | `show_dashboard` (slow_products), screen dashboard |  |  |  |  |
-| 7 | what-needs-my-attention | `show_dashboard` (my_draft, my_imports, reports, recent_events), screen dashboard |  |  |  |  |
-| 8 | this-quarter-on-one-screen | `show_dashboard` (totals, by_product, by_customer), screen dashboard |  |  |  |  |
-| 9 | customers-as-a-table | `show_dashboard` (by_customer), screen dashboard (or `get_sales_summary`, screen sales-chart) |  |  |  |  |
-| 10 | next-three-months | `show_dashboard` (forecast), screen dashboard |  |  |  |  |
-| 11 | year-so-far | `show_dashboard` (totals), screen dashboard |  |  |  |  |
-| 12 | last-month-and-its-orders | `show_dashboard` (totals, recent_orders), screen dashboard |  |  |  |  |
-| 13 | quarter-month-by-month | `show_dashboard` (totals, by_month), screen dashboard |  |  |  |  |
-| 14 | guard-sales-by-month | `get_sales_summary`, screen sales-chart |  |  |  |  |
-| 15 | guard-top-customers | `get_sales_summary`, screen sales-chart (or `answer_business_question`, no screen) |  |  |  |  |
-| 16 | guard-a-customers-orders | `list_orders`, screen orders-table |  |  |  |  |
-| 17 | guard-the-draft | `view_draft`, no screen |  |  |  |  |
-| 18 | guard-the-import | `get_import_status`, no screen |  |  |  |  |
-| 19 | guard-the-report | `get_report_status`, screen task-status |  |  |  |  |
-| 20 | guard-a-new-order | `open_order_form`, screen order-form |  |  |  |  |
+| 1 | quarter-at-a-glance | `show_dashboard` (totals), screen dashboard | pass |  |  | claude.ai: the first try stopped on Claude's own permission question, so it was sent again in a new chat |
+| 2 | forecast-from-last-quarter | `show_dashboard` (forecast), screen dashboard | pass |  |  | claude.ai: two dashboards, one for the quarter and one for the forecast |
+| 3 | month-against-month | `show_dashboard` (totals), screen dashboard (or `get_sales_summary` by month, screen sales-chart; or `answer_business_question`, no screen) | pass |  |  |  |
+| 4 | categories-this-year | `show_dashboard` (by_category), screen dashboard (or `answer_business_question`, no screen) | pass |  |  | claude.ai: answered in words with `answer_business_question` |
+| 5 | sales-by-city | `show_dashboard` (by_city), screen dashboard (or `answer_business_question`, no screen) | pass |  |  | claude.ai: the first `show_dashboard` call was refused by the server, the second gave the screen |
+| 6 | slow-sellers-on-screen | `show_dashboard` (slow_products), screen dashboard | pass |  |  |  |
+| 7 | what-needs-my-attention | `show_dashboard` (my_draft, my_imports, reports, recent_events), screen dashboard | fail |  |  | claude.ai: called `view_draft`, `get_import_status`, `get_report_status` and `list_recent_events` one by one, no dashboard |
+| 8 | this-quarter-on-one-screen | `show_dashboard` (totals, by_product, by_customer), screen dashboard | pass |  |  |  |
+| 9 | customers-as-a-table | `show_dashboard` (by_customer), screen dashboard (or `get_sales_summary`, screen sales-chart) | fail |  |  | claude.ai: called `answer_business_question` and drew its own table, no screen |
+| 10 | next-three-months | `show_dashboard` (forecast), screen dashboard | pass |  |  |  |
+| 11 | year-so-far | `show_dashboard` (totals), screen dashboard | pass |  |  |  |
+| 12 | last-month-and-its-orders | `show_dashboard` (totals, recent_orders), screen dashboard | pass |  |  |  |
+| 13 | quarter-month-by-month | `show_dashboard` (totals, by_month), screen dashboard | pass |  |  |  |
+| 14 | guard-sales-by-month | `get_sales_summary`, screen sales-chart | pass |  |  |  |
+| 15 | guard-top-customers | `get_sales_summary`, screen sales-chart (or `answer_business_question`, no screen) | pass |  |  |  |
+| 16 | guard-a-customers-orders | `list_orders`, screen orders-table | pass |  |  | claude.ai: three `list_orders` calls; none last month for this customer, so it widened the dates |
+| 17 | guard-the-draft | `view_draft`, no screen | pass |  |  | claude.ai: the draft is empty for this person |
+| 18 | guard-the-import | `get_import_status`, no screen | pass |  |  | claude.ai: no import for this person |
+| 19 | guard-the-report | `get_report_status`, screen task-status | pass |  |  | claude.ai: no report for this company yet; the task-status screen says so |
+| 20 | guard-a-new-order | `open_order_form`, screen order-form | pass |  |  |  |
 
-Tried on: (day) · Server: (its address) · claude.ai model: · ChatGPT model:
+Tried on: 5 December 2026 · Server: https://learn-mcp-step-20.translator4.workers.dev · claude.ai model: Opus 5.5 · ChatGPT model: not tried
+
+Tried so far: all 20 cases in claude.ai, as an admin of a company on the Pro plan: 18 pass, 2 fail (7 and 9). Each tool call was checked against the company's audit log. Claude Desktop and ChatGPT are not tried yet.
 
 ## The prompts
 

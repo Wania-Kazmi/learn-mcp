@@ -54,6 +54,10 @@ The company's audit log shows what happened: `show_dashboard`, which costs 8 uni
 
 The refusal says what ran out and when it starts again, and shows no upgrade link and no checkout: in ChatGPT the plan screen links only to the page that describes the plans.
 
+**ChatGPT, as the rival test person: the plan can still be read at zero units** (`chatgpt-6.png`)
+
+![ChatGPT asked how much of the plan was used this month. It opens the company's plan: Free plan, 300 of 300 units used, 0 left, starting again on 1 January 2027, and where the plans are described, with no upgrade button](chatgpt-6.png)
+
 ## Set up from step 19 (instruction 1)
 
 - Copied step 19 (281 files) into this folder and renamed what deploys: the Worker `learn-mcp-step-20`, its queues and Workflow, the rate-limit namespace `2001`, release `20.0.0`. Comments that say "(step 19)" stay: they record when something came.
