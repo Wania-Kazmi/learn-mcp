@@ -142,6 +142,11 @@ Before the first deploy, I asked for a second review at max effort: another Clau
 15. **The Cloudflare token's rights:** RELEASES.md and the workflow name them.
 16. **Two comments were out of date.** Corrected.
 
+## Tags
+
+- `step-18-done`: the step as built.
+- `step-18-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,130 tests, the type check and the deploy dry run pass. The architecture check passes too, and the server is release 18.0.1 (`CHANGELOG.md`). No tool, table or test changed.
+
 ## Reflection
 
 **Learned:** We have 3 environments (dev, staging and production) completely separate from each other, every environment has its own Worker, database, data, KV, queues, workflows and so on. Every script names its environment such as --env=staging. Staging is never reset from production. The path to customers is: tests -> staging checks -> a person approves -> production. Rollback puts back the code not the database, so migrations may only add. The snapshot check needs a control, because a broken snapshot would always match, hiding a leak.

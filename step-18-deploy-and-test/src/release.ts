@@ -9,4 +9,4 @@
 // The first number is the bootcamp step; the second goes up with a change a
 // client would notice (a new tool, a changed description or screen); the
 // third with a fix only.
-export const RELEASE = "18.0.0";
+export const RELEASE = "18.0.1";

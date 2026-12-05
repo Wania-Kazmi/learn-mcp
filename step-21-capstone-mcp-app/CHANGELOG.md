@@ -2,6 +2,13 @@
 
 What changed in each release of Stockroom Inventory, newest first. The number is the one the server tells chat apps when they connect (`src/release.ts`). How a release goes out is in [RELEASES.md](RELEASES.md).
 
+## 1.2.1
+
+The compatibility date corrected, after the Examination Board's feedback of 2026-12-06. Nothing a client would notice: no tool, input, table or setting changed.
+
+- `compatibility_date` in `wrangler.jsonc` is now 2026-12-04, the day this server was created, in UTC. It said 2026-12-03, one day early.
+- The comment beside it no longer names the Node.js compatibility flag. This server never set that flag: the comment only said so.
+
 ## 1.2.0
 
 One person's orders to one supplier on one day now count together against the company's approval limit. In the interview the client was asked about one of his staff making three small orders to the same supplier on the same day, each under the limit and together over it, and said that together they must stay under it (`CLIENT.md`, question 11). Until this release the limit looked at one order at a time, so a purchase could be split into pieces that each went through.

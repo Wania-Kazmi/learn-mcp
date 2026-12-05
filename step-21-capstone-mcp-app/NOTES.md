@@ -504,6 +504,11 @@ The first service I would sell is a full shelf, not an app. I would sell it to s
 | **Who does the work** | Claude or ChatGPT, with this server's tools, the stock on the shelf and each product's reorder level. I check the list every week and answer for it |
 | **What it costs me** | The hosting, about $20 a month for all shops together (see "The price"), and my time to check each shop's list |
 
+## Tags
+
+- `step-21-done`: the capstone as submitted, release 1.2.0.
+- `step-21-done-v2` (2026-12-06): release 1.2.1. The compatibility date is now 2026-12-04, the day this server was made, in UTC; it said 2026-12-03, one day early. The Examination Board's feedback asked for it. All 890 tests, the type check, both bundles and the architecture check pass. No tool, table or test changed.
+
 ## Reflection
 
 **Learned:** I created a real app named "Stockroom Inventory" for a grocery shop owner, for buying and stocking daily grocery items. Zohan, a classmate playing the shop owner, gave me his answers in the interview. I dropped the enterprise tier because the customers are small shops. The draft stays out of Neon because a draft can still change, it's an order that's half-made and can be thrown away, so it lives in a Durable Object. Zohan's interview changed my design: Zohan wants a message on WhatsApp when stock is low. I changed the idea because it's hard to get WhatsApp API permissions: Meta has to approve the business account and each message, and every message costs money, but email is free. So the alert is a `stock.low` event and an email to the manager.

@@ -1,6 +1,6 @@
 {
   "name": "learn-mcp-step-18",
-  "version": "18.0.0",
+  "version": "18.0.1",
   "private": true,
   "type": "module",
   "description": "Step 18: Deploying and testing: staging and production environments with their own databases, CI/CD that tests before it deploys, safe releases with rollbacks, and a cross-client test plan.",
@@ -61,6 +61,6 @@
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "wrangler": "4.168.0"
+    "wrangler": "4.170.0"
   }
 }

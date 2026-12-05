@@ -161,7 +161,7 @@ The full table is in [TENANCY.md](TENANCY.md).
 - **"The last threshold sent" is kept in the event log,** not in each person's object: the event is the company's, it happens once per month and target, and its id lets nobody get it twice. What each person's object keeps is their subscriptions and where each delivery stands.
 - **Push is not built** (above), and the README's own note says to plan for all three: poll and webhook are here.
 - **Bulk imports record no `order.created`** (above), but they do reach the monthly target.
-- **The compatibility date** stays 2026-11-30, the newest the pinned runtime accepts. This step was created on 2026-12-01.
+- **The compatibility date** is 2026-12-01, the day this step was created. Until 2026-12-06 it stayed 2026-11-30, the newest the pinned runtime accepted; wrangler is now 4.170.0, which accepts the real day (see "Tags").
 
 ## Queue, Workflow, Durable Object, Task, Event
 
@@ -311,6 +311,11 @@ An independent review by another Claude model, in a separate session that could 
 ## Project defence
 
 Step 15 is a milestone.
+
+## Tags
+
+- `step-15-done`: the step as built.
+- `step-15-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,010 tests, the type check and the deploy dry run pass. No tool, table or test changed.
 
 ## Reflection
 

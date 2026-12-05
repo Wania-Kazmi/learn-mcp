@@ -217,6 +217,11 @@ An independent review by another Claude model, in a separate session that could 
 
 Left as they were, and said in SECURITY.md: taking products off a draft one by one asks nothing; an admin's app with `stockroom:write` can cancel a colleague's report task; a form's message names people and documents as they were typed (names are now plain text); a company's audit rows stay in its old database when it moves.
 
+## Tags
+
+- `step-16-done`: the step as built.
+- `step-16-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,078 tests, the type check and the deploy dry run pass. No tool, table or test changed.
+
 ## Reflection
 
 **Learned:** Threat model written for client security team based on few questions like what is protected, who might attack, how it will get into the system, and top risks. We define scope and role, for suppose in scope what a person allow the app to do and in role what a person do either a member or admin and when both scope and role allow call will only then take place. A confirmation could be changed by anybody on its way through the chat app, so it secure with server signature, if the secret is missing then nothing is confirmed. One of top risk is prompt injection too, someone could send "remove admin" along with data and model might obey it, which we protect by tightening the input, marked as data, kept in quotes, read can't write and so on. There is another big risk factor is that we don't have record of who did what so we audit log, which tool was called and how it ended, when a row is written and who can read it. There is rate limit binding too which restrict it to 120 units a minute and every call cost certain unit and test that state their own numbers.

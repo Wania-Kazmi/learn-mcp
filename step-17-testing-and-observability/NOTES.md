@@ -193,9 +193,14 @@ Before deploying, Claude had another Claude model review what this step changed,
 10. **A run that is gone marked its span as an error**, though it is an answer, and the status span had no company. Both fixed.
 11. **The results table had a persona column**, though every case runs as the admin. It is gone; the eval file says the persona is the voice of the request.
 12. **Every run registered a new app on staging.** `npm run evals:user` now registers one, and every run reuses it. TESTING.md lists what each run leaves in the eval company.
-13. **`compatibility_date` is 2026-11-30, not the day the step was made.** Not changed: it is the newest date the pinned runtime accepts, as the comment in `wrangler.jsonc` says (the runtime package itself names 2026-11-23).
+13. **`compatibility_date` was 2026-11-30, not the day the step was made.** Not changed at the time: it was the newest date the pinned runtime accepted (the runtime package itself named 2026-11-23). Changed on 2026-12-06, after the Examination Board's feedback: wrangler is now 4.170.0 and the date is 2026-12-02, the day the step was made (see "Tags").
 
 After the fixes: 1113 tests pass, the 10 bugs planted in the fixes were all caught, and on my own computer `npm run evals:user` registered the app once and two dry runs signed in with it.
+
+## Tags
+
+- `step-17-done`: the step as built.
+- `step-17-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,113 tests, the type check and the deploy dry run pass. The architecture check passes too. No tool, table or test changed.
 
 ## Reflection
 

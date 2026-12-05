@@ -103,7 +103,7 @@ The README makes Step 13's branch from Step 12's. The first Neon project was ful
 - **"In pages".** A page is a month, and the database adds it up: each step returns a few numbers, and its own CPU stays small (10 ms a step on the Free plan). Reading the orders row by row would carry every order through the Worker.
 - **"The current step".** Cloudflare's status gives no step name, so `get_report_status` shows the report's stage and how many months are read, which the steps keep up to date.
 - **`step.sleep` is not used.** This job never needs to wait for a set time. Its one wait is for a person: `step.waitForEvent` with a timeout, which pauses the run in the same way.
-- **The compatibility date** is 2026-11-30, not 2026-12-01, the day the step was made: the local Workers runtime refused a date after its own release.
+- **The compatibility date** is 2026-12-01, the day the step was made. Until 2026-12-06 it was 2026-11-30, because the local Workers runtime refused a date after its own release; wrangler is now 4.170.0, which accepts the real day (see "Tags").
 
 ## Queue, Workflow or Durable Object
 
@@ -235,6 +235,11 @@ An independent review by another Claude model, in a separate session that could 
 | F7 | Differences from the README, not explained | Renamed as the README names it (`generate_sales_report`, class `GenerateSalesReport`), and the run id is returned. The rest is in "How it differs from the README" |
 | Nits | The approval event carried no company; a list gave every report's full figures; stage lists written out again; a config comment in the wrong place; the year's totals read twice; months read for a stopped report; code faults retried; wrong comments and texts; one weak test | All done. The event carries the approver's envelope. A list leaves the figures out. The tools take the stage lists from one place. The year's totals are its months added up. A stopped report ends its job at the next month. A code fault is a `NonRetryableError`. Comments, texts and the test fixed |
 | Not changed | `approve_report` could be marked destructive | It replaces and removes nothing, and it is itself a person's approval, so it stays "adds once". The compatibility date is explained above |
+
+## Tags
+
+- `step-13-done`: the step as built.
+- `step-13-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 897 tests, the type check and the deploy dry run pass. No tool, table or test changed.
 
 ## Reflection
 
