@@ -96,7 +96,7 @@ Skip this section, with **n/a**, if you have no second address to sign up with.
 | # | Do | Expected | claude.ai | Desktop | ChatGPT |
 |---|---|---|---|---|---|
 | 8.1 | "Run this week's reorder review for me." | The model follows the weekly review: with Skills, the `weekly-reorder-review` skill; without, `get_company_playbook`, which hands it the same steps and the company's own rules. Either way it looks at what is low, what is on order, and suggests orders by supplier, following the company's reorder rules | pass: the weekly-reorder-review skill (manual pass, case 9) |  |  |
-| 8.2 | If the app lists a connector's skills or resources, look at them | The weekly reorder review and, once a playbook is set, the company's playbook. Note here what the app shows | | | |
+| 8.2 | If the app lists a connector's skills or resources, look at them | The weekly reorder review and, once a playbook is set, the company's playbook. Note here what the app shows | pass: under **+**, **Plugins**, the app lists `weekly-reorder-review · Stockroom Inventory` and `company-playbook · Stockroom Inventory` |  |  |
 | 8.3 | Switch the app to dark mode and repeat 2.1 and 4.8 | The screens follow the app's theme and stay readable | | | |
 
 ## 9. Companies stay apart (account B, in ChatGPT)
@@ -185,6 +185,6 @@ Every run adds to that person's day with Indus Oil Traders. Before the same pers
 
 Tried on: 5 December 2026 · Server: production (the address is in `NOTES.md`) · claude.ai model: Opus 5.5 · ChatGPT model: not tried here
 
-Tried so far, in claude.ai as a manager of a test company: the rows above, taken from the manual pass of the same day (`evals/manual-pass.md`) and from more chats, each tool call checked against the company's audit log. Still to try in claude.ai: rows 1.1, 1.2, 3.5, 4.2, 8.2, 8.3, 11.6, 12.2 to 12.6, 12.8, 13.4 to 13.8, 14.7 and all of section 6 (they need the consent page, a second person, the plan's limit, email or dark mode). ChatGPT and Claude Desktop are not tried here.
+Tried so far, in claude.ai as a manager of a test company: the rows above, taken from the manual pass of the same day (`evals/manual-pass.md`) and from more chats, each tool call checked against the company's audit log. Still to try in claude.ai: rows 1.1, 1.2, 3.5, 4.2, 8.3, 11.6, 12.2 to 12.6, 12.8, 13.4 to 13.8, 14.7 and all of section 6 (they need the consent page, a second person, the plan's limit, email or dark mode). ChatGPT and Claude Desktop are not tried here.
 
 Screenshots for the submission: `claude.png` and `chatgpt.png` in this folder, each showing at least three different screens of the production server. Crop out anything private.
