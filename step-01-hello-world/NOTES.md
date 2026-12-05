@@ -57,6 +57,14 @@ I built this step with Claude Code as my coding partner, following the step's pr
 - Called the live server with `curl` to check it answers.
 - Connected the server to Claude and to ChatGPT, tested `greet` in both and took the screenshots.
 
+## Tags
+
+- `step-01-done` (2026-11-28): the step as built.
+- `step-01-done-v2` (2026-11-28): the screenshots shown in these notes.
+- `step-01-done-v3` (2026-12-04): the reflection below.
+
+The code has not changed since `step-01-done`. Between the tags, only these notes and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** Why Claude and ChatGPT need an MCP with 3 parts: client (Claude/ChatGPT), server (my Worker on Cloudflare), tool (a function the client can call). The importance of the input schema (the rule that tells what is allowed to send); for that rule we used the library Zod. Now Claude knows what to send, it protects the server too, and Claude corrects its mistake and tries again. The tool's reply could be in text form and in a structured form, i.e. the output schema, just like an input schema, returns the answer in a structured form. If something goes wrong, our code should handle the error gracefully, like:

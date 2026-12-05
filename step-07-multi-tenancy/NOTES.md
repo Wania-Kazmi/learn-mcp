@@ -374,6 +374,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Deployed the server to Cloudflare with a command I ran myself. The same command set its secret and created its sign-in tables.
 - Connected Claude as one account and ChatGPT as a second one, and ran the test prompts in both: settings, recording orders, and asking each company for the other's order.
 
+## Tags
+
+- `step-07-done` (2026-11-30): the step as built.
+- `step-07-done-v2` (2026-12-04): the reflection below.
+
+The code has not changed since `step-07-done`. Between the two tags, only these notes and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** How we can keep companies apart using the tenant router (that sends its queries to the right database). A company's real settings are in the Neon database, whereas the copy is in KV just for showing, not deciding. If we revoke the membership of any member, his request will be refused immediately, because his token might be valid but his role will be missing, so his request will be refused. The cross-tenant test trap proves that one company never reaches another's data by any chance.

@@ -330,6 +330,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Connected the server in ChatGPT with a second account, and asked it to explain the schema and to name the three products that earned the most.
 - Reported the error page I got while connecting ChatGPT, which led to a fix (see "Found while testing in ChatGPT").
 
+## Tags
+
+- `step-05-done` (2026-11-30): the step as built.
+- `step-05-done-v2` (2026-12-04): the reflection below.
+
+The code has not changed since `step-05-done`. Between the two tags, only these notes and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** KV is simply a key value, so it can't search for "which customer bought the most oil?"; only SQL can search inside the data, so KV can't answer this question. Neon is a serverless Postgres database. A foreign key refuses an order for a customer that does not exist. A spreadsheet repeating facts causes a duplication problem that we have solved with normalization in the database, and we learned how we went from 1NF → 2NF → 3NF and removed the duplication issue. Then we moved to the concept of the composite primary key and composite foreign key, and how we deal with the problem of list_price and the order's unit price if both have different prices. Claude never writes SQL, as it is refused by Gate 1.

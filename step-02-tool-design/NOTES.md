@@ -90,6 +90,15 @@ I built this step with Claude Code as my coding partner, following the step's pr
 - Connected the server to Claude and to ChatGPT.
 - Ran the test prompts in both and took the screenshots.
 
+## Tags
+
+- `step-02-done` (2026-11-28): the step as built.
+- `step-02-done-v2` (2026-11-28): the extra screenshots moved into `screenshots/` and listed in these notes.
+- `step-02-done-v3` (2026-11-28): the screenshots shown in these notes.
+- `step-02-done-v4` (2026-12-04): the reflection below.
+
+The code has not changed since `step-02-done`. Between the tags, only these notes, the screenshots' folder and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** In this I learned about Cloudflare Workers KV (key, value). As copies are temporary and the Worker is stateless, here KV is the permanent part to save your notes. Check the `wrangler.jsonc`: there we have "binding", which connects the name used in your code, "NOTES", with the resource on Cloudflare, that is "id".

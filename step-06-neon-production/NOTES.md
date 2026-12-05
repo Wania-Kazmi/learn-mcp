@@ -470,6 +470,13 @@ I built this step with Claude Code as my coding partner. I did these parts mysel
 - Connected the server in Claude, created my account, paged through the orders and recorded an order.
 - Connected the server in ChatGPT with a second account, saw that its new company was empty, then paged through its orders and recorded an order.
 
+## Tags
+
+- `step-06-done` (2026-11-30): the step as built.
+- `step-06-done-v2` (2026-12-04): the reflection below.
+
+The code has not changed since `step-06-done`. Between the two tags, only these notes and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** The company from the sign-in token is set for the transaction only; row-level security refuses any change to another company's rows. The server writes the company on the sticky note, and every rule shows only the rows that match it. Companies share connections through Hyperdrive, so the note must be wiped, using `set_config(…, true)`.

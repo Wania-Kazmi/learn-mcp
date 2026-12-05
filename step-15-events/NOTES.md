@@ -310,7 +310,7 @@ An independent review by another Claude model, in a separate session that could 
 
 ## Project defence
 
-Step 15 is a milestone. DEFENCE_HERE
+Step 15 is a milestone.
 
 ## Reflection
 

@@ -166,6 +166,13 @@ I built this step with Claude Code as my coding partner, following the step's pr
 - Connected the server to ChatGPT, ran a summary there and checked what ChatGPT found on the server.
 - Took the screenshots.
 
+## Tags
+
+- `step-03-done` (2026-11-28): the step as built.
+- `step-03-done-v2` (2026-12-04): the reflection below.
+
+The code has not changed since `step-03-done`. Between the two tags, only these notes and the bootcamp's own `README.md` (synced from upstream) changed.
+
 ## Reflection
 
 **Learned:** There are 3 things that a server can offer: tools, resources and prompts, and each one has a different chooser; right now Claude chooses tools.
