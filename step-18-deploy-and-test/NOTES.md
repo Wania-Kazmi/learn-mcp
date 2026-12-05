@@ -145,7 +145,7 @@ Before the first deploy, I asked for a second review at max effort: another Clau
 ## Tags
 
 - `step-18-done`: the step as built.
-- `step-18-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,130 tests, the type check and the deploy dry run pass. The architecture check passes too, and the server is release 18.0.1 (`CHANGELOG.md`). No tool, table or test changed.
+- `step-18-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,130 tests, the type check and the deploy dry run pass. The architecture check passes too, and the server is release 18.0.1 (`CHANGELOG.md`). No tool, table or test changed. After my commit (`18dd1ac`) the pipeline ran the tests, deployed staging and checked it there, and, after my approval, deployed production (`CHANGELOG.md`, 18.0.1).
 
 ## Reflection
 

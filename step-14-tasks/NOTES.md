@@ -298,7 +298,7 @@ An independent review by another Claude model, in a separate session that could 
 ## Tags
 
 - `step-14-done`: the step as built.
-- `step-14-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 952 tests, the type check and the deploy dry run pass. No tool, table or test changed.
+- `step-14-done-v2` (2026-12-06): the compatibility date is now 2026-12-01, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 952 tests, the type check and the deploy dry run pass. No tool, table or test changed. After my commit (`18dd1ac`) and GitHub's tests on it, Claude deployed the step again that day, as version `0173be6a-fd1a-41b8-8216-c3cd53869f55`, and the server answers as before: it asks for sign-in.
 
 ## Reflection
 

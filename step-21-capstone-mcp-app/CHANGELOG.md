@@ -9,6 +9,10 @@ The compatibility date corrected, after the Examination Board's feedback of 2026
 - `compatibility_date` in `wrangler.jsonc` is now 2026-12-04, the day this server was created, in UTC. It said 2026-12-03, one day early.
 - The comment beside it no longer names the Node.js compatibility flag. This server never set that flag: the comment only said so.
 
+**Staging, 2026-12-06:** deployed from commit `18dd1ac` as version `e25a269a-514d-4288-929d-f5d4354346e7` (before it: `2dfd7762-799f-4d25-aa33-b2712542056d`, release 1.2.0), and checked there: the smoke check, the cross-company check (74 of 74) and the burst check (24 changes sent together answered in 1.1 seconds: 18 written, 6 over the limit, none waited). The eval was not run again: no tool's name, description or input changed.
+
+**Production, 2026-12-06:** deployed from the same commit as version `7d622517-c576-4cd0-b823-f9e921fce698` (before it: `03b26393-41c6-437e-b475-f8239958c29a`, release 1.2.0). The smoke check passed there, signed in, and the server says release 1.2.1, with 32 tools and 5 screens.
+
 ## 1.2.0
 
 One person's orders to one supplier on one day now count together against the company's approval limit. In the interview the client was asked about one of his staff making three small orders to the same supplier on the same day, each under the limit and together over it, and said that together they must stay under it (`CLIENT.md`, question 11). Until this release the limit looked at one order at a time, so a purchase could be split into pieces that each went through.

@@ -200,7 +200,7 @@ After the fixes: 1113 tests pass, the 10 bugs planted in the fixes were all caug
 ## Tags
 
 - `step-17-done`: the step as built.
-- `step-17-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,113 tests, the type check and the deploy dry run pass. The architecture check passes too. No tool, table or test changed.
+- `step-17-done-v2` (2026-12-06): the compatibility date is now 2026-12-02, the day the step was made, in UTC. The Examination Board's feedback asked for it. The date had been 2026-11-30 because the pinned wrangler (4.168.0) refused a later one, so Claude raised wrangler to 4.170.0, the version steps 19 to 21 use, and ran the step's checks again: all 1,113 tests, the type check and the deploy dry run pass. The architecture check passes too. No tool, table or test changed. After my commit (`18dd1ac`) and GitHub's tests on it, Claude deployed the step again that day, as version `0e62aac4-26a8-41fd-ac01-c0c18b9244c3`, and the server answers as before: it asks for sign-in.
 
 ## Reflection
 
