@@ -83,7 +83,7 @@ Deployed on 2 December 2026 as version `5ed60b79`, on the third Cloudflare accou
 - Eight tool calls as the eval user wrote eight `tool_call` lines in the live logs (`wrangler tail`): five `ok`, `remove_member` refused (no such member), `get_order` with arguments its schema refuses (`InvalidArguments`) and a tool the server does not have (`tool` `unknown`, `UnknownTool`). No name, email address, token, note, customer name or sent argument was in the server's lines. Cloudflare's own record of each request has the `Mcp-Name` header, which holds the tool name the client sent; `Authorization` is hidden there.
 - An older client (protocol 2025-11-25) got its answers as a stream, as the review said. Its first refused call never reached `wrangler tail` at all, not even as a request; three more tries each arrived with their `InvalidArguments` line.
 - All 60 requests of the check ended `ok`, though most used more than the Free plan's 10 ms of CPU (25 ms in the middle for `/mcp`); none was stopped this time.
-- Traces are on, but not looked at yet: they are in the Cloudflare dashboard (**Workers & Pages**, then **Observability**). A screenshot of one is still to take.
+- Traces are on, in the Cloudflare dashboard (**Workers & Pages**, then **Observability**). A screenshot of one, `trace.png`, is under "Trying it in Claude and ChatGPT" below.
 
 ## The evals: done and still to do
 

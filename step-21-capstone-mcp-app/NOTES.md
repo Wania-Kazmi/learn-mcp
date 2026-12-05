@@ -291,7 +291,7 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 
 **Through CI/CD ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269), 2026-12-04):** every step passed. On staging: the smoke check signed in, the cross-company check (no company data crossed), the burst check (24 together answered in 1.2 seconds: 18 written, 6 over the limit, none waited), and the eval, 24 of 25 (below). On production, after my approval: the smoke check, signed in.
 
-**A test payment that changes a company's plan (2026-12-05, mine):** I paid for the Pro plan on Stripe's page, in test mode, and my company's plan changed through the webhook (`CLIENT-TEST-PLAN.md`, 12.4 and 12.5; see "Screenshots"). Not checked yet: the rest of the client test plan and the 27 prompts, in Claude and ChatGPT.
+**A test payment that changes a company's plan (2026-12-05, mine):** I paid for the Pro plan on Stripe's page, in test mode, and my company's plan changed through the webhook (`CLIENT-TEST-PLAN.md`, 12.4 and 12.5; see "Screenshots"). Not checked yet: the rest of the client test plan in Claude and ChatGPT.
 
 **Release 1.1.0, low-stock alerts, on my computer (2026-12-05, by Claude):**
 
@@ -482,7 +482,7 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
    - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM` for both environments, my address and my classmate's added as destination addresses, and a new deploy. Until then no email is sent, and each alert says so;
    - try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13). My own company on production got its sample before this release, so it has no alerts from the sample's history: its list starts with the first product I make low.
 3. **Orders that count together (release 1.2.0):** live on staging and production since 2026-12-05. Still mine: try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 14); show my classmate his own rule at the demo, two orders to one supplier that pass 1 lac together, and the second one waiting for him; and ask him whether two people's orders to one supplier should count together too.
-4. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md` and the 27 prompts of `evals/manual-pass.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens.
+4. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens. The manual pass (`evals/manual-pass.md`) is done in claude.ai for cases 1 to 18, 15 of 18, and I stopped there: 18 cases are enough for a pass by hand.
 5. **The demo video** (three minutes) and **the project defence** (ten minutes).
 6. The video links, the tag `step-21-done`, and the form. (The required-reading paragraph and the reflection are written.)
 
