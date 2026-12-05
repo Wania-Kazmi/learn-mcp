@@ -4,7 +4,7 @@
 
 **Done when** every Core row of the step's table is built, the extras I chose are justified here, two sample companies are proven to stay apart, the product works in Claude and ChatGPT, and `CLIENT.md` holds a real client's acceptance tests.
 
-**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Not done yet: my own tests in Claude and ChatGPT, and my classmate's. What is still mine is in [Still to do](#still-to-do-mine). Of the three things at the end of this file, the required-reading paragraph and the reflection are written, and the two video links are still to come.
+**Where it stands (2026-12-04).** The product is built, and **both servers are deployed and checked:** production at the address above, and staging at `https://learn-mcp-step-21-staging.translator4.workers.dev/mcp`. Stripe's two webhooks are made, and a real test event proved both. CI/CD has released once from end to end: tests, staging and its checks, my approval, production. Done since, on 2026-12-05: my classmate's demo with his five acceptance tests, and my own tests in claude.ai. Not done yet: my tests in ChatGPT and Claude Desktop. What is still mine is in [Still to do](#still-to-do-mine). Of the three things at the end of this file, the required-reading paragraph and the reflection are written, and the two video links are still to come.
 
 **Release 1.1.0 (2026-12-05): low-stock alerts.** My classmate asked in the interview to be messaged when stock runs low. Claude built it by the plan I approved: an alert recorded with the stock change, the event `stock.low`, the tool `list_stock_alerts`, and an email to the company's managers. **Both servers were on 1.1.0 on 2026-12-05, and answer as 1.1.1 since later that day:** after I told Claude to complete everything, it deployed staging, ran the checks there (all passed, the eval 27 of 27), and then deployed production. **No email is sent yet:** the server has no sender address, because my Cloudflare account has no domain onboarded for sending. Until it has, alerts are recorded and listed, and each says that email is not set up. **Release 1.1.1** is a fix to the words around that (below): I committed it, and Claude deployed it to staging, checked it there, and then deployed it to production.
 
@@ -326,7 +326,7 @@ How each place gets its company is in `TENANCY.md`; the threat model, with a tes
 - **The eval was not run again:** no tool's name, description or input changed since the 27 of 27 on 1.1.0.
 - **Production:** the smoke check, 4 of 4, signed in; and a look that only reads: release 1.1.1, 32 tools, 5 screens.
 
-Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a domain; the alerts in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13); and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
+Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a domain; the alerts in ChatGPT and in Claude Desktop, and the rows of `CLIENT-TEST-PLAN.md`, section 13, that need the email (13.4 to 13.8; in claude.ai rows 13.1 to 13.3 were tried on 2026-12-05); and whether the Cloudflare token CI holds may deploy a Worker with the email binding.
 
 **Release 1.2.0, orders that count together, on my computer (2026-12-05, by Claude):**
 
@@ -343,7 +343,7 @@ Not checked yet for 1.1.0 and 1.1.1: a real email in a real inbox, which needs a
 - **The eval on staging:** 26 of 27 (below). It also showed the rule at work. The order the runner makes for the delivery case was the eval user's fourth to that supplier that day, so it waited; the runner approved it, as the company's manager, and the case passed.
 - **Production:** the smoke check, 4 of 4, signed in as production's test person; and a look that only reads: release 1.2.0, 32 tools, 5 screens, and the description of `create_purchase_order` saying that a person's orders count together.
 
-Not checked yet for 1.2.0: the rule in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 14).
+Tried since then, in claude.ai (2026-12-05): the rule at my classmate's demo, on staging, and section 14 of `CLIENT-TEST-PLAN.md` on production, all rows but 14.7. Six rows passed. In 14.1 Claude asked in words before it ordered, and in 14.4 Claude itself would not date an order back, so the server's rule for an order dated back was not reached there: the tests and the end-to-end check above cover it. Not checked yet for 1.2.0: the rule in ChatGPT and in Claude Desktop.
 
 ## Evaluation results
 
@@ -358,7 +358,7 @@ Until release 1.1.0 the set had 25 cases and a floor of 23: the runs in the tabl
 | Automated, through Claude Code, in CI ([the run](https://github.com/Wania-Kazmi/learn-mcp/actions/runs/47335877269)), 2026-12-04 | staging | `claude-opus-5-5` | **24 of 25**, above the floor of 23, about 1.15 dollars of plan usage. "Order from one supplier" failed, for the eval's own reason (below). Its results are the run's artifact `eval-results-staging` |
 | Automated, through Claude Code, 2026-12-05, by Claude, release 1.1.0 | staging | `claude-opus-5-5` | **27 of 27**, the two new cases among them (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging-1.1.0.md`; its name carries the day in UTC), about 1.26 dollars of plan usage at API prices |
 | Automated, through Claude Code, 2026-12-05, by Claude, release 1.2.0 | staging | `claude-opus-5-5` | **26 of 27**, above the floor of 25 (`evals/results/claude-code-2026-12-04-claude-opus-5-5-staging-1.2.0.md`; its name carries the day in UTC), about 1.32 dollars of plan usage at API prices. "Raise the approval limit" failed, for the eval's own reason (below) |
-| By hand in claude.ai, 2026-12-05, by me | production, a test company with the sample reset first | | **15 of 18**: cases 1 to 18, one new chat each; 1, 11 and 15 failed (`evals/manual-pass.md`). Cases 19 to 27 not run yet |
+| By hand in claude.ai, 2026-12-05, by me | production, a test company with the sample reset first | | **23 of 27**: one new chat each; 1, 11, 15 and 27 failed (`evals/manual-pass.md`). Cases 1 to 18 by hand, cases 19 to 27 later the same day through the browser |
 | By hand in Claude Desktop | production | | not run yet (mine) |
 | By hand in ChatGPT | production | | not run yet (mine) |
 
@@ -484,8 +484,8 @@ More: `TESTING.md` (every kind of test and how to run it), `PRODUCTION.md` (the 
 2. **Low-stock alerts (releases 1.1.0 and 1.1.1):** live on staging and production since 2026-12-05. Still mine:
    - for the email itself: a domain on my Cloudflare account, onboarded under Email Service, its address as `ALERT_EMAIL_FROM` for both environments, the managers' addresses added as destination addresses, and a new deploy. I decided on 2026-12-05 not to do this for now (a domain costs money every year). Until it is done no email is sent, and each alert says so;
    - try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 13). My own company on production got its sample before this release, so it has no alerts from the sample's history: its list starts with the first product I make low.
-3. **Orders that count together (release 1.2.0):** live on staging and production since 2026-12-05, and my classmate tried it at the demo. Still mine: try it in Claude and ChatGPT (`CLIENT-TEST-PLAN.md`, section 14).
-4. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens. The manual pass (`evals/manual-pass.md`) is done in claude.ai for cases 1 to 18, 15 of 18, and I stopped there: 18 cases are enough for a pass by hand.
+3. **Orders that count together (release 1.2.0):** live on staging and production since 2026-12-05, and my classmate tried it at the demo. It is tried in claude.ai (`CLIENT-TEST-PLAN.md`, section 14, all rows but 14.7). Still mine: try it in ChatGPT.
+4. **In Claude and ChatGPT:** `CLIENT-TEST-PLAN.md`, then `claude.png` and `chatgpt.png`, each showing at least three different screens. Done in claude.ai on 2026-12-05: the manual pass (`evals/manual-pass.md`), all 27 cases, 23 pass and 4 fail; and most of the test plan (what is left is listed under its "Results").
 5. **The demo video** (three minutes) and **the project defence** (ten minutes).
 6. The video links, the tag `step-21-done`, and the form. (The required-reading paragraph and the reflection are written.)
 
